@@ -408,28 +408,79 @@ def contains_if(_t, _p, c, e):
     case False{}:
       e
 
+law contains_pre_starts:
+  for +p: String
+  for +s: String
+  for b: Bool
+  {String.contains.pre(p, s, b) == String.starts_with.go.if(p, s, b) : Bool}
+
+def contains_pre_starts(p, s, b):
+  match p s:
+    case SNil{} SNil{}:
+      match b:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case SNil{} SCon{_h, _t}:
+      match b:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case SCon{_h, _t} SNil{}:
+      match b:
+        case False{}:
+          {==}
+        case True{}:
+          {==}
+    case SCon{y, +yt} SCon{x, +xt}:
+      match b:
+        case False{}:
+          {==}
+        case True{}:
+          contains_pre_starts(yt, xt, Char.is_eq(x, y))
+
+law contains_at:
+  for +p: String
+  for h: Char
+  for +t: String
+  {String.contains.at(p, h, t) == String.starts_with(SCon{h, t}, p) : Bool}
+
+def contains_at(p, h, t):
+  match p:
+    case SNil{}:
+      {==}
+    case SCon{y, +yt}:
+      contains_pre_starts(yt, t, Char.is_eq(h, y))
+
 law contains_app.arm:
   for +h: Char
   for +t: String
   for +p: String
   for +b: String
   for c: Bool
-  for +ec: {c == String.starts_with(SCon{h, t}, p) : Bool}
+  for +ec: {c == String.contains.at(p, h, t) : Bool}
   for e: {True{} == String.contains.if(t, p, c) : Bool}
   for ih: @e2: {True{} == String.contains(t, p) : Bool} ->
     {String.contains(t ++ b, p) == True{} : Bool}
-  {String.contains.if(t ++ b, p, String.starts_with(SCon{h, t ++ b}, p))
+  {String.contains.if(t ++ b, p, String.contains.at(p, h, t ++ b))
     == True{} : Bool}
 
 def contains_app.arm(h, t, p, b, c, ec, e, ih):
   match c:
     case True{}:
-      %Equal.sym(Bool, String.starts_with(SCon{h, t} ++ b, p), True{},
-        sw_app(SCon{h, t}, p, b, ec))
+      %Equal.sym(Bool, String.contains.at(p, h, t ++ b), True{},
+        Equal.trans(Bool, String.contains.at(p, h, t ++ b),
+          String.starts_with(SCon{h, t} ++ b, p), True{},
+          contains_at(p, h, t ++ b),
+          sw_app(SCon{h, t}, p, b,
+            Equal.trans(Bool, True{}, String.contains.at(p, h, t),
+              String.starts_with(SCon{h, t}, p), ec, contains_at(p, h, t)))))
         : {String.contains.if(t ++ b, p, _) == True{} : Bool}
       {==}
     case False{}:
-      contains_if(t ++ b, p, String.starts_with(SCon{h, t ++ b}, p), ih(e))
+      contains_if(t ++ b, p, String.contains.at(p, h, t ++ b), ih(e))
 
 law contains_app:
   for s: String
@@ -446,7 +497,7 @@ def contains_app(s, p, b, e):
       M1.eq.bit.absurd(&2, {String.contains(b, SCon{y, yt}) == True{} : Bool},
         Equal.sym(Bool, True{}, False{}, e))
     case SCon{+h, +t} _:
-      contains_app.arm(h, t, p, b, String.starts_with(SCon{h, t}, p), {==}, e,
+      contains_app.arm(h, t, p, b, String.contains.at(p, h, t), {==}, e,
         e2 => contains_app(t, p, b, e2))
 
 law or_true:

@@ -1,20 +1,20 @@
 # a string against itself, for the cookie path rules: it starts with itself
-# and orders equal to itself
+# and equals itself
 import Base
 import ./BaseEqualities.bend as M1
 
-law order_self:
+law eq_self:
   for +s: String
-  {String.order.go(s, s, EQ{}) == EQ{} : Cmp}
+  {String.eq(s, s) == True{} : Bool}
 
-def order_self(s):
+def eq_self(s):
   match s:
     case SNil{}:
       {==}
-    case SCon{Chr{+x}, +t}:
-      %Equal.sym(Cmp, U32.cmp(x, x), EQ{}, M1.eq.u32_cmp_self(x))
-        : {String.order.go(t, t, _) == EQ{} : Cmp}
-      order_self(t)
+    case SCon{+h, +t}:
+      %Equal.sym(Bool, Char.is_eq(h, h), True{}, M1.eq.char_eq_self(h))
+        : {String.eq.go(t, t, _) == True{} : Bool}
+      eq_self(t)
 
 law starts_self:
   for +s: String
