@@ -45,6 +45,23 @@ kind = "hub"
 "bend-kit-dns@0.6.0.2" = "0x9bf2c4100bf9328348d215e7ae1657de"
 "bend-kit-wire@0.4.6.1" = "0x1afdf90dbe41c30b1df4594db039b02a"
 "ezjson@1.5.0.0" = "0x597f8af3f77d8983aacfa076df42d235"
+[deps]
+[deps.bend-kit-wire]
+hash = "0x1afdf90dbe41c30b1df4594db039b02a"
+hub = "bend-kit-wire@0.4.6.1"
+entry = "wire.bend"
+[deps.bend-kit-bytes]
+hash = "0x185ae03c75e3e75be1171471f68b43cb"
+hub = "bend-kit-bytes@0.3.2.0"
+entry = "bytes.bend"
+[deps.bend-kit-dns]
+hash = "0x9bf2c4100bf9328348d215e7ae1657de"
+hub = "bend-kit-dns@0.6.0.2"
+entry = "dns.bend"
+[deps.ezjson]
+hash = "0x597f8af3f77d8983aacfa076df42d235"
+hub = "ezjson@1.5.0.0"
+entry = "main.bend"
 [tools]
 [tools.bolt]
 git = "https://github.com/Emerging-Patterns/bolt"
