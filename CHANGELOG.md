@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.26.0...v0.27.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **lint:** bolt 1.88.0, shorter ez.toml ([#79](https://github.com/Emerging-Patterns/ezhttp/issues/79)) ([56ea9f3](https://github.com/Emerging-Patterns/ezhttp/commit/56ea9f33390f89439c208b7fc6e8f0b3b3370814))
+
 ## [0.26.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.25.0...v0.26.0) (2026-11-16)
 
 
