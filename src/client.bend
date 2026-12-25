@@ -90,7 +90,7 @@ def http.send(ex: Spec.Exchange, tail: Bytes.Bytes) -> IO(Response):
     case Spec.Exchange{secure, host, port, +method, req}:
       do IO<Response>:
         a : Wire.Answer <- Wire.wire.talk(secure, host, port, method, req, tail)
-        IO.pure(Response, http.answer(method, a))
+        return http.answer(method, a)
 
 # an exchange for a body of this shape, sent with the body's octets
 def http.loc.shaped(
@@ -125,7 +125,7 @@ def http.send.timed(
       do IO<Response>:
         a : Wire.Answer <- Wire.wire.talk.timed(secure, ms, host, port, method,
           req, tail)
-        IO.pure(Response, http.answer(method, a))
+        return http.answer(method, a)
 
 # a timed exchange for a body of this shape
 def client.timed.shaped(
