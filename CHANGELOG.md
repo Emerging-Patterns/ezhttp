@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.28.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.27.0...v0.28.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **client:** bound HTTPS sends by the exchange's timeout ([#81](https://github.com/Emerging-Patterns/ezhttp/issues/81)) ([68e9baa](https://github.com/Emerging-Patterns/ezhttp/commit/68e9baabd7ed903c29544c9554cd069a49ba7a15))
+
+
+### Performance Improvements
+
+* send small messages at once ([#82](https://github.com/Emerging-Patterns/ezhttp/issues/82)) ([2610484](https://github.com/Emerging-Patterns/ezhttp/commit/2610484baf698883f9b1c1cb010106ea98ec513e))
+
 ## [0.27.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.26.0...v0.27.0) (2026-12-25)
 
 
