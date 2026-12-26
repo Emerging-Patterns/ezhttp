@@ -42,7 +42,7 @@
 # runs when. The serve_forever defs are also `@unsafe` recursion, outside
 # the termination check.
 import Base
-import bend-kit-wire@0.4.6.1/wire.bend as W
+import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ./http.bend as Http
 import ./cors.bend as Cors

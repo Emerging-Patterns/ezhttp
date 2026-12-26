@@ -2,14 +2,14 @@
 name = "ezhttp"
 entry = "main.bend"
 [deps]
-[deps.bend-kit-wire]
-hub = "bend-kit-wire@0.4.6.1"
 [deps.bend-kit-bytes]
 hub = "bend-kit-bytes@0.3.2.0"
 [deps.bend-kit-dns]
 hub = "bend-kit-dns@0.6.0.2"
 [deps.ezjson]
 hub = "ezjson@1.5.0.0"
+[deps.bend-kit-wire]
+hub = "bend-kit-wire@0.4.9.0"
 [tools]
 [tools.bolt]
 git = "https://github.com/Emerging-Patterns/bolt"
