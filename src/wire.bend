@@ -54,6 +54,7 @@ import Base
 import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import bend-kit-dns@0.6.0.2/dns.bend as Dns
+import ./nodelay.bend as Sock
 import ./wirespec.bend as Spec
 import ./http.bend as Http
 
@@ -293,7 +294,8 @@ def wire.after.shake(
     case Done{_u}:
       wire.put(secure, s, host, port, ms, method, payload)
 
-# after the connect: the handshake, or the connect's failure
+# after the connect: the handshake, on a socket that sends at once
+# (src/nodelay.bend), or the connect's failure
 def wire.after.connect(
   +secure: Bool,
   +host: String,
@@ -308,9 +310,10 @@ def wire.after.connect(
       IO.pure(Answer,
         Failed{Spec.wire.fail(Spec.Connect{}, host, port, ms, n, why)})
     case Done{s}:
-      IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, Answer,
-        wire.shake(secure, s, host, ms),
-        r2 => wire.after.shake(secure, host, port, ms, method, payload, r2))
+      IO.bind(Socket, Answer, Sock.socket.nodelay(s), s2 =>
+        IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, Answer,
+          wire.shake(secure, s2, host, ms),
+          r2 => wire.after.shake(secure, host, port, ms, method, payload, r2)))
 
 # a connect that failed tries the next address; one that worked is kept
 def wire.dial.next(

@@ -6,8 +6,9 @@
 # src/wirespec.bend's answers in order. For a `NoUrl` they answer `Err` with
 # its reason and open nothing; otherwise they resolve the exchange's host
 # (`Dns.resolve.literal.all`, else `Dns.lookup.all`), connect to its
-# addresses in turn until one connects, run the TLS handshake with the host
-# when the exchange is secure, and send `wire.payload` of the request
+# addresses in turn until one connects, have that socket send at once
+# (src/nodelay.bend), run the TLS handshake with the host when the
+# exchange is secure, and send `wire.payload` of the request
 # followed by the body's octets (`body.shape`), each call with the deadline
 # `wire.ms.of` gives, a send with what `wire.ms.send` makes of it; a failed
 # call is answered `wire.fail` of its phase, its error number and its reason
