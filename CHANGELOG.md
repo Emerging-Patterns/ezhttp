@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.28.0...v0.29.0) (2026-12-26)
+
+
+### Features
+
+* **client:** keep connections open between GETs ([#84](https://github.com/Emerging-Patterns/ezhttp/issues/84)) ([4afb081](https://github.com/Emerging-Patterns/ezhttp/commit/4afb081116e78660031412cf42fe238c69e1898c))
+
 ## [0.28.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.27.0...v0.28.0) (2026-12-26)
 
 
