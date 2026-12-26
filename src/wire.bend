@@ -11,25 +11,28 @@
 # as (wire.fail) and when the response is whole (wire.read.count, else
 # wire.read.next on a copy of the receive as text), so a server that keeps the
 # connection open after a complete response is not waited on
-# (laws/DeadlineIsTimeout.bend, laws/ReadsJudgedByCount.bend,
-# laws/OctetBodiesSentUnchanged.bend, laws/FailuresReportedByPhase.bend;
-# the sequencing is trusted in src/client.bend).
+# (laws/DeadlineIsTimeout.bend, laws/SendDeadlineFits.bend,
+# laws/ReadsJudgedByCount.bend, laws/OctetBodiesSentUnchanged.bend,
+# laws/FailuresReportedByPhase.bend; the sequencing is trusted in
+# src/client.bend).
 #
-# Trusted, not proved: bend-kit-wire@0.4.6.1 (`Wire.connect`,
-# `Wire.tls.connect`, `Wire.send.words.deadline`, `Wire.tls.send.words`,
-# `Wire.recv.words`, `Wire.tls.recv.words`, `Wire.tls.close`),
+# Trusted, not proved: bend-kit-wire@0.4.9.0 (`Wire.connect`,
+# `Wire.tls.connect`, `Wire.send.words.deadline`,
+# `Wire.tls.send.words.deadline`, `Wire.recv.words`,
+# `Wire.tls.recv.words`, `Wire.tls.close`),
 # bend-kit-dns@0.6.0.2 (`Dns.resolve.literal.all`, `Dns.lookup.all`) and
 # bend-kit-bytes@0.3.2.0 (`Bytes.from_string`, `Bytes.to_string`,
 # `Bytes.length`, `Bytes.append`, `Bytes.concat`, `Bytes.find`,
 # `Bytes.find.from`, `Bytes.slice`, `Bytes.new`) do what their comments say:
 # `connect` connects to a numeric address within its deadline;
 # `tls.connect` checks the server's certificate chain and host name within
-# its deadline; `send.words.deadline` sends all `len` octets within its
-# deadline, and `tls.send.words` all of them with no deadline; `recv.words`
-# and `tls.recv.words` answer at least one octet that arrived within the
-# deadline, as many as are waiting up to `max`, and 0 octets once the server
-# has closed (over TLS, once it has sent close_notify); a deadline of 0 is
-# none; `from_string` packs one octet per character (its low 8 bits) and
+# its deadline; `send.words.deadline` and `tls.send.words.deadline` send all
+# `len` octets within their deadline, which is 1 to 2147483647 ms;
+# `recv.words` and `tls.recv.words` answer at least one octet that arrived
+# within the deadline, as many as are waiting up to `max`, and 0 octets once
+# the server has closed (over TLS, once it has sent close_notify); a deadline
+# of 0 is none; `tls.close` waits at most 250 ms for the server to close;
+# `from_string` packs one octet per character (its low 8 bits) and
 # `to_string` gives one character per octet; `length` answers the number of
 # octets, `append` and `concat` put octets together in order, `find`
 # answers where a run of octets first occurs (none when it does not) and
@@ -44,10 +47,11 @@
 # bend-kit-wire ships no LAWS file, so nothing proves its comments. What the
 # deadline is, what is sent, what a failure is reported as and when the
 # answer is complete are proved (laws/DeadlineIsTimeout.bend,
-# laws/OctetBodiesSentUnchanged.bend, laws/FailuresReportedByPhase.bend,
-# laws/ReadsJudgedByCount.bend); bend-kit decides none of them.
+# laws/SendDeadlineFits.bend, laws/OctetBodiesSentUnchanged.bend,
+# laws/FailuresReportedByPhase.bend, laws/ReadsJudgedByCount.bend); bend-kit
+# decides none of them.
 import Base
-import bend-kit-wire@0.4.6.1/wire.bend as W
+import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import bend-kit-dns@0.6.0.2/dns.bend as Dns
 import ./wirespec.bend as Spec
@@ -90,7 +94,7 @@ def wire.sent(
   (s, (n, res)) = r
   IO.pure(Socket & Result<&1, &1, U32 & String, Unit>, (s, res))
 
-# send octets, the plain send bounded by the deadline
+# send octets, bounded by the deadline (laws/SendDeadlineFits.bend)
 def wire.send(
   secure: Bool,
   s: Socket,
@@ -100,11 +104,14 @@ def wire.send(
 ) -> IO(Socket & Result<&1, &1, U32 & String, Unit>):
   match secure:
     case True{}:
-      W.tls.send.words(s, len, buf)
+      IO.bind(Socket & (U32 & Result<&1, &1, U32 & String, Unit>),
+        Socket & Result<&1, &1, U32 & String, Unit>,
+        W.tls.send.words.deadline(s, len, buf, Spec.wire.ms.send(ms)),
+        wire.sent)
     case False{}:
       IO.bind(Socket & (U32 & Result<&1, &1, U32 & String, Unit>),
         Socket & Result<&1, &1, U32 & String, Unit>,
-        W.send.words.deadline(s, len, buf, ms), wire.sent)
+        W.send.words.deadline(s, len, buf, Spec.wire.ms.send(ms)), wire.sent)
 
 # the TLS handshake with the host, when the exchange is secure
 def wire.shake(

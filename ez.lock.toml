@@ -40,16 +40,22 @@ kind = "hub"
 "dns.bend" = "4f13455fc5cb6150a23f431e8a2cc09c56ab0aa8a4b2935f1d89e689b1ff7843"
 "effs/dns.c" = "5d216d6c8c86e78e49fb84939790c496e68500f3e6fa18bf2b8b96aea5ab71af"
 "effs/dns.js" = "3abdd6528b6c8b885639b81a2542fdfb2668af78e2a16c70b45b94dfc50d1010"
+[packages.0xc1fb34aef5cf0595c94f35a289f8ab70]
+[packages.0xc1fb34aef5cf0595c94f35a289f8ab70.source]
+kind = "hub"
+[packages.0xc1fb34aef5cf0595c94f35a289f8ab70.files]
+LICENSE = "038e579fddcfc27fd7781bc7e9a951dff18e484b19e5f971906f83bcf2d9cbf1"
+"README.md" = "0a37ddd229666d2a8c8b7029b4b1393a52f60072b4cf751a5d3d2becc5c616e6"
+"effs/wire.c" = "4ca6114318e3333d136d4722cee47f1b9c6cc39a0654281c792bd2ffcabbe60c"
+"effs/wire.js" = "c77bf2842ee0c9d53fdda01c959e86b6a0ad150b5b5b2dd5395f747a0f375567"
+"wire.bend" = "1aabbbd3a742020e04b291c973df230f1fdf463f080d92042a8a86864ff3fe67"
 [names]
 "bend-kit-bytes@0.3.2.0" = "0x185ae03c75e3e75be1171471f68b43cb"
 "bend-kit-dns@0.6.0.2" = "0x9bf2c4100bf9328348d215e7ae1657de"
 "bend-kit-wire@0.4.6.1" = "0x1afdf90dbe41c30b1df4594db039b02a"
+"bend-kit-wire@0.4.9.0" = "0xc1fb34aef5cf0595c94f35a289f8ab70"
 "ezjson@1.5.0.0" = "0x597f8af3f77d8983aacfa076df42d235"
 [deps]
-[deps.bend-kit-wire]
-hash = "0x1afdf90dbe41c30b1df4594db039b02a"
-hub = "bend-kit-wire@0.4.6.1"
-entry = "wire.bend"
 [deps.bend-kit-bytes]
 hash = "0x185ae03c75e3e75be1171471f68b43cb"
 hub = "bend-kit-bytes@0.3.2.0"
@@ -62,6 +68,10 @@ entry = "dns.bend"
 hash = "0x597f8af3f77d8983aacfa076df42d235"
 hub = "ezjson@1.5.0.0"
 entry = "main.bend"
+[deps.bend-kit-wire]
+hash = "0xc1fb34aef5cf0595c94f35a289f8ab70"
+hub = "bend-kit-wire@0.4.9.0"
+entry = "wire.bend"
 [tools]
 [tools.bolt]
 git = "https://github.com/Emerging-Patterns/bolt"

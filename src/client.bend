@@ -9,9 +9,10 @@
 # addresses in turn until one connects, run the TLS handshake with the host
 # when the exchange is secure, and send `wire.payload` of the request
 # followed by the body's octets (`body.shape`), each call with the deadline
-# `wire.ms.of` gives; a failed call is answered `wire.fail` of its phase,
-# its error number and its reason (the last address's, for the connect), and
-# nothing after it is done. Then, from the state `wire.got(method)` for the
+# `wire.ms.of` gives, a send with what `wire.ms.send` makes of it; a failed
+# call is answered `wire.fail` of its phase, its error number and its reason
+# (the last address's, for the connect), and nothing after it is done. Then,
+# from the state `wire.got(method)` for the
 # exchange's method, they receive up to 65536 octets at a time and append
 # each receive's octets, packed, to those before it (`Bytes.append`); they
 # judge each receive with `wire.read.count` of its count of octets, and only

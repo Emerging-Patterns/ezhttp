@@ -42,6 +42,24 @@ def wire.ms.of(m: Maybe<&2, U32>) -> U32:
     case Some{ms}:
       wire.ms.at(ms)
 
+# the longest deadline bend-kit-wire takes for a send: 2^31 - 1 ms, about 24
+# days
+def wire.ms.max() -> U32:
+  2147483647
+
+# a deadline once it is known whether a send takes it
+def wire.ms.fit(ms: U32, fits: Bool) -> U32:
+  match fits:
+    case True{}:
+      ms
+    case False{}:
+      wire.ms.max()
+
+# the deadline a send gets: the exchange's, or the longest one a send takes
+# when it is longer still (laws/SendDeadlineFits.bend)
+def wire.ms.send(+ms: U32) -> U32:
+  wire.ms.fit(ms, U32.is_le(ms, wire.ms.max()))
+
 # --- the answer ---
 
 # the wire status for an exchange that ran out of time (curl's

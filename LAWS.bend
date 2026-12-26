@@ -188,6 +188,7 @@ import ./laws/ResponseNeedsBlankLine.bend as ResponseNeedsBlankLine
 import ./laws/ResponseNeedsStatus.bend as ResponseNeedsStatus
 import ./laws/SchemeBeforeFirstColon.bend as SchemeBeforeFirstColon
 import ./laws/SecondIsNextWord.bend as SecondIsNextWord
+import ./laws/SendDeadlineFits.bend as SendDeadlineFits
 import ./laws/SetCookieFieldsSelected.bend as SetCookieFieldsSelected
 import ./laws/SetCookieParsesBack.bend as SetCookieParsesBack
 import ./laws/SetCookieReadsPair.bend as SetCookieReadsPair

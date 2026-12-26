@@ -157,6 +157,7 @@ import ./proofs/ResponseNeedsBlankLine.bend as PResponseNeedsBlankLine
 import ./proofs/ResponseNeedsStatus.bend as PResponseNeedsStatus
 import ./proofs/SchemeBeforeFirstColon.bend as PSchemeBeforeFirstColon
 import ./proofs/SecondIsNextWord.bend as PSecondIsNextWord
+import ./proofs/SendDeadlineFits.bend as PSendDeadlineFits
 import ./proofs/SetCookieFieldsSelected.bend as PSetCookieFieldsSelected
 import ./proofs/SetCookieParsesBack.bend as PSetCookieParsesBack
 import ./proofs/SetCookieReadsPair.bend as PSetCookieReadsPair
