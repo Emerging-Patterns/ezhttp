@@ -6,19 +6,22 @@ HTTP client and server for [Bend 2](https://github.com/bendlang/bend).
 
 It needs bend 2.0.38 or later (a failed `TCP.send` hands back the unsent
 bytes as a list).
-ezhttp is built and checked on bend 2.0.41.
+ezhttp is built and checked on the Bend [flake.nix](flake.nix) pins.
 
 With [Bend](https://github.com/bendlang/bend) alone there is no install
 step: import ezhttp by its hub name and `bend` fetches it from
-[the hub](https://hub.bend-lang.com) into `~/.bend/lib` on the first run.
-`ezhttp@0.22.0.0` is ezhttp v0.22.0:
+[the hub](https://hub.bend-lang.com) into `~/.bend/lib` on the first run:
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
+import ezhttp@0.29.0.0/main.bend as Http
 ```
+<!-- x-release-please-end -->
 
-That name resolves to `0xedb2120a04a47dc18c3a756ec7c62750`.
-To pin by content instead, import `0xedb2120a04a47dc18c3a756ec7c62750/main.bend`.
+<!-- x-release-please-start-version -->
+To pin it by content instead, import `0x<hash>/main.bend`, with the hash
+<https://hub.bend-lang.com/name/ezhttp@0.29.0.0> answers with.
+<!-- x-release-please-end -->
 
 Or with [ez](https://github.com/Emerging-Patterns/ez), which records the
 package in `ez.toml` (`ez init` makes one):
@@ -72,10 +75,11 @@ def status_and_text(r: Client.Response) -> String:
       U32.show(status) ++ " " ++ Http.body_text(bytes)
 ```
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/client.bend as Client
-import ezhttp@0.22.0.0/src/body.bend as Body
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/client.bend as Client
+import ezhttp@0.29.0.0/src/body.bend as Body
 
 def main() -> IO(Client.Response):
   Http.http.get("https://example.com/")
@@ -86,6 +90,7 @@ def authed() -> IO(Client.Response):
 def create() -> IO(Client.Response):
   Http.http.put("https://example.com/items", Body.Plain{"hello"})
 ```
+<!-- x-release-please-end -->
 
 `http.get_opts(url, headers, timeout_ms, follow)` is a GET with a timeout in
 milliseconds that bounds the connect, the TLS handshake and every send and
@@ -166,17 +171,19 @@ since the client decides what becomes of the connection and computes the
 length from the body. Every other header is sent as you gave it, in order
 ([laws/RequestHeaderFieldsOrdered.bend](laws/RequestHeaderFieldsOrdered.bend)).
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/client.bend as Client
-import ezhttp@0.22.0.0/src/http.bend as Msg
-import ezhttp@0.22.0.0/src/body.bend as Body
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/client.bend as Client
+import ezhttp@0.29.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/src/body.bend as Body
 
 def ingest(url: String, json: String) -> IO(Client.Response):
   Http.http.post_opts(url,
     [Msg.H{"User-Agent", "my-app/1"}, Msg.H{"Content-Type", "application/json"}],
     Body.Plain{json}, 10000)
 ```
+<!-- x-release-please-end -->
 
 A body is text (`text_body`, sent as its UTF-8) or octets (`octets_body` of
 a bend-kit-bytes `Bytes`, or `octets_list_body` of a list of values 0 to 255),
@@ -193,12 +200,14 @@ and filenames have `"`, CR and LF written as `%22`, `%0D` and `%0A`. A file's
 content is `Bytes` (bend-kit-files' `read_bytes`, for example) and is sent
 unchanged; the builder searches it for the delimiter with `Bytes.find`.
 
+<!-- x-release-please-start-version -->
 ```
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/client.bend as Client
+import ezhttp@0.29.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/src/form.bend as Form
+# x-release-please-end
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/client.bend as Client
-import ezhttp@0.22.0.0/src/http.bend as Msg
-import ezhttp@0.22.0.0/src/form.bend as Form
 
 def upload(url: String, key: String, f: Form.Form) -> IO(Client.Response):
   match f:
@@ -254,10 +263,12 @@ It answers a `Server.Answer`: `text_reply(status, headers, body)` (UTF-8),
 `Bytes` on the channel, until it closes the channel, so a large reply is
 written in flat memory. The plain serves are these with a text handler.
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/server.bend as Server
-import ezhttp@0.22.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/server.bend as Server
+import ezhttp@0.29.0.0/src/http.bend as Msg
+# x-release-please-end
 
 # echo the body back byte for byte, with the context in a header
 def echo(tag: String, req: Server.Req) -> Server.Answer:
@@ -273,9 +284,11 @@ A handler that needs IO (a file, a subprocess, an upstream call) goes to
 `http.serve_forever(handle, host, port)` is the same with no limit, for a long-running
 service; it is `@unsafe` recursion, so a program calling it is not proof-clean.
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/http.bend as Msg
+# x-release-please-end
 
 def handle(req: Msg.Request) -> Msg.Reply:
   match req:
@@ -288,9 +301,11 @@ def main() -> IO(Unit):
   Http.http.serve(handle, "127.0.0.1", 8080, 1024)
 ```
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/http.bend as Msg
+# x-release-please-end
 
 def handle(req: Msg.Request) -> IO(Msg.Reply):
   match req:
@@ -306,11 +321,12 @@ def main() -> IO(Unit):
 
 Cookies, `Cache-Control`, and CORS are pure helpers on the same messages.
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
-import ezhttp@0.22.0.0/src/http.bend as Msg
-import ezhttp@0.22.0.0/src/cookie.bend as Cookie
-import ezhttp@0.22.0.0/src/cors.bend as Cors
+import ezhttp@0.29.0.0/main.bend as Http
+import ezhttp@0.29.0.0/src/http.bend as Msg
+import ezhttp@0.29.0.0/src/cookie.bend as Cookie
+import ezhttp@0.29.0.0/src/cors.bend as Cors
 
 def authed() -> Msg.Header:
   Http.basic("user", "pass")
@@ -324,10 +340,11 @@ def cacheable(value: String) -> Bool:
 def cross(cfg: Cors.Cfg, req: Msg.Request, reply: Msg.Reply) -> Msg.Reply:
   Http.cors_reply(cfg, req, reply)
 ```
+<!-- x-release-please-end -->
 
 ```
-import ezjson@1.2.0.0/main.bend as Ezjson
-import ezjson@1.2.0.0/src/value.bend as Value
+import ezjson@1.5.0.0/main.bend as Ezjson
+import ezjson@1.5.0.0/src/value.bend as Value
 
 def read.of(got: Maybe<&2, Value.Json>) -> Maybe<&2, String>:
   match got:
@@ -348,12 +365,14 @@ The percent-encoding guarantees under [laws/](laws/) state this (such as
 [laws/QuoteKeepsUnreserved.bend](laws/QuoteKeepsUnreserved.bend)). They are
 new after ezhttp 0.9.0.
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
+import ezhttp@0.29.0.0/main.bend as Http
 
 def search(q: String) -> String:
   "https://example.com/search?q=" ++ Http.quote_component(q)
 ```
+<!-- x-release-please-end -->
 
 `html_escape` escapes text for HTML as markupsafe and Jinja's autoescape do:
 `&`, `<`, `>`, `"` and `'` become `&amp;`, `&lt;`, `&gt;`, `&#34;` and
@@ -375,8 +394,9 @@ value for a name (the query-string guarantees under [laws/](laws/), such as
 [laws/ParseQuerySplitsPairs.bend](laws/ParseQuerySplitsPairs.bend)). They are
 new after ezhttp 0.14.0.
 
+<!-- x-release-please-start-version -->
 ```
-import ezhttp@0.22.0.0/main.bend as Http
+import ezhttp@0.29.0.0/main.bend as Http
 
 def page(query: String) -> Maybe<&2, String>:
   Http.query_get(Http.parse_query(query), "page")
@@ -384,6 +404,7 @@ def page(query: String) -> Maybe<&2, String>:
 def link(q: String) -> String:
   "/search?" ++ Http.urlencode([("q", q), ("page", "2")])
 ```
+<!-- x-release-please-end -->
 
 `html_unescape` turns character references back into characters as Python's
 `html.unescape` does: decimal and hex numeric references with the HTML
