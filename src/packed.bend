@@ -44,12 +44,14 @@
 import Base
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ./http.bend as Http
+import ./keep.bend as Keep
 
 # a response read off its octets: torn, or its status, its header fields and
-# reason phrase as octet text, and its body's octets
+# reason phrase as octet text, whether its connection may be kept (`keep`,
+# keep.bend keep.reply), and its body's octets
 type Got is Type:  # noqa: L001 holds packed Bytes, which no law reaches (trusted above)
   Torn{why: String}
-  Got{status: U32, headers: List<&2, Http.Header>, reason: String,
+  Got{status: U32, headers: List<&2, Http.Header>, reason: String, keep: Bool,
     body: Bytes.Bytes}
 
 # a chunked body's octets so far, newest first, or why it was torn
@@ -190,13 +192,14 @@ def packed.chunked(
   st: U32,
   hs: List<&2, Http.Header>,
   reason: String,
+  keep: Bool,
   r: Parts
 ) -> Got:
   match r:
     case Bad{why}:
       Torn{why}
     case Parts{ps}:
-      Got{st, hs, reason, Bytes.concat(List.reverse(&1, Bytes.Bytes, ps))}
+      Got{st, hs, reason, keep, Bytes.concat(List.reverse(&1, Bytes.Bytes, ps))}
 
 # --- the body under its framing (RFC 9112 §6.3) ---
 
@@ -205,6 +208,7 @@ def packed.sized(
   st: U32,
   hs: List<&2, Http.Header>,
   reason: String,
+  keep: Bool,
   b: Bytes.Bytes,
   +q: U32,
   +n: Nat,
@@ -214,13 +218,14 @@ def packed.sized(
     case True{}:
       Torn{"the response body stopped before its Content-Length"}
     case False{}:
-      Got{st, hs, reason, packed.copy(b, q, U32.from_nat(n))}
+      Got{st, hs, reason, keep, packed.copy(b, q, U32.from_nat(n))}
 
 # the octets after the final head, as its framing says
 def packed.body(
   st: U32,
   hs: List<&2, Http.Header>,
   reason: String,
+  keep: Bool,
   f: Http.Frame,
   b: Bytes.Bytes,
   +q: U32,
@@ -228,20 +233,21 @@ def packed.body(
 ) -> Got:
   match f:
     case Http.Bare{}:
-      Got{st, hs, reason, Bytes.new(0)}
+      Got{st, hs, reason, keep, Bytes.new(0)}
     case Http.Sized{+n}:
-      packed.sized(st, hs, reason, b, q, n,
+      packed.sized(st, hs, reason, keep, b, q, n,
         Nat.is_lt(U32.to_nat((len - q : U32)), n))
     case Http.Chunked{}:
-      packed.chunked(st, hs, reason,
+      packed.chunked(st, hs, reason, keep,
         packed.chunks(U32.to_nat((len - q : U32)), b, q, len, []))
     case Http.Closed{}:
-      Got{st, hs, reason, packed.copy(b, q, (len - q : U32))}
+      Got{st, hs, reason, keep, packed.copy(b, q, (len - q : U32))}
 
 # the final head's plan carried out on the octets after it
 def packed.final(
   p: Http.Plan,
   reason: String,
+  keep: Bool,
   b: Bytes.Bytes,
   +q: U32,
   +len: U32
@@ -250,7 +256,7 @@ def packed.final(
     case Http.Unplanned{why}:
       Torn{why}
     case Http.Planned{st, hs, f}:
-      packed.body(st, hs, reason, f, b, q, len)
+      packed.body(st, hs, reason, keep, f, b, q, len)
 
 # --- the heads (RFC 9112 §2.1, RFC 9110 §15.2) ---
 
@@ -269,7 +275,7 @@ def packed.step(
       rest(b)(q)
     case False{}:
       packed.final(Http.head.final(asked, ls), Http.phrase.line(Http.first(ls)),
-        b, q, len)
+        Keep.keep.reply(asked, ls, U32.to_nat((len - q : U32))), b, q, len)
 
 # a head read as text, and the octets after its blank line from q
 def packed.head.text(

@@ -136,67 +136,79 @@ type Answer is Type:  # noqa: L001 holds packed Bytes, which no law reaches (tru
   Failed{answer: String}
   Received{octets: Bytes.Bytes}
 
-# a failed call's answer, the socket closed first
-def wire.failed(+secure: Bool, s: Socket, answer: String) -> IO(Answer):
-  IO.bind(Unit, Answer, wire.close(secure, s),
-    _u => IO.pure(Answer, Failed{answer}))
+# how an exchange ended on its connection: broken, with how many octets of a
+# response had come and what the failure is reported with, its socket closed;
+# or heard, with every octet of the response and its socket still open
+type End is Type:  # noqa: L001 holds a Socket and packed Bytes, which no law reaches (trusted in src/client.bend)
+  Broken{got: U32, answer: String}
+  Heard{octets: Bytes.Bytes, sock: Socket}
 
-# a judged read: read again, or close and answer what was received
-def wire.loop.on(
+# how many octets a buffer holds, the buffer dropped
+def wire.count(b: Bytes.Bytes) -> U32:
+  Bytes.Bytes{len, _buf} = b
+  len
+
+# a failed call's end, the socket closed first
+def wire.failed(
   +secure: Bool,
+  s: Socket,
+  got: U32,
+  answer: String
+) -> IO(End):
+  IO.bind(Unit, End, wire.close(secure, s),
+    _u => IO.pure(End, Broken{got, answer}))
+
+# a judged read: read again, or answer what was received
+def wire.loop.on(
   s: Socket,
   r: Spec.Read,
   acc: Bytes.Bytes,
-  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(Answer)
-) -> IO(Answer):
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
   match r:
     case Spec.Again{h}:
       more(s)(h)(acc)
     case Spec.Heard{}:
-      IO.bind(Unit, Answer, wire.close(secure, s),
-        _u => IO.pure(Answer, Received{acc}))
+      IO.pure(End, Heard{acc, s})
 
 # a receive judged by a copy of it as text, dropped after the judging; the
 # octets themselves are appended packed
 def wire.loop.copied(
-  +secure: Bool,
   s: Socket,
   h: Http.Hear,
   r: Bytes.Bytes & Bytes.Bytes,
   acc: Bytes.Bytes,
-  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(Answer)
-) -> IO(Answer):
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
   (kept, copy) = r
-  wire.loop.on(secure, s, Spec.wire.read.next(h, Bytes.to_string(copy)),
+  wire.loop.on(s, Spec.wire.read.next(h, Bytes.to_string(copy)),
     Bytes.append(acc, kept), more)
 
 # a read judged by its text, when its count alone does not decide it
 def wire.loop.text(
-  +secure: Bool,
   s: Socket,
   h: Http.Hear,
   piece: Bytes.Bytes,
   acc: Bytes.Bytes,
-  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(Answer)
-) -> IO(Answer):
-  wire.loop.copied(secure, s, h, Bytes.slice(piece, 0, 4294967295), acc, more)
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
+  wire.loop.copied(s, h, Bytes.slice(piece, 0, 4294967295), acc, more)
 
 # a read judged by its count when that decides it
 # (laws/ReadsJudgedByCount.bend)
 def wire.loop.judge(
-  +secure: Bool,
   s: Socket,
   h: Http.Hear,
   piece: Bytes.Bytes,
   acc: Bytes.Bytes,
   counted: Maybe<&2, Spec.Read>,
-  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(Answer)
-) -> IO(Answer):
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
   match counted:
     case Some{r}:
-      wire.loop.on(secure, s, r, Bytes.append(acc, piece), more)
+      wire.loop.on(s, r, Bytes.append(acc, piece), more)
     case None{}:
-      wire.loop.text(secure, s, h, piece, acc, more)
+      wire.loop.text(s, h, piece, acc, more)
 
 # a receive's outcome: a failure is the answer
 def wire.loop.un(
@@ -207,15 +219,15 @@ def wire.loop.un(
   +h: Http.Hear,
   acc: Bytes.Bytes,
   r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(Answer)
-) -> IO(Answer):
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
   (s, res) = r
   match res:
     case Fail{(n, why)}:
-      wire.failed(secure, s,
+      wire.failed(secure, s, wire.count(acc),
         Spec.wire.fail(Spec.Receive{}, host, port, ms, n, why))
     case Done{(+len, buf)}:
-      wire.loop.judge(secure, s, h, Bytes.Bytes{len, buf}, acc,
+      wire.loop.judge(s, h, Bytes.Bytes{len, buf}, acc,
         Spec.wire.read.count(h, U32.to_nat(len)), more)
 
 # receive until wirespec.bend says the answer is whole, the octets appended
@@ -229,12 +241,12 @@ def wire.loop(
   +ms: U32,
   h: Http.Hear,
   acc: Bytes.Bytes
-) -> IO(Answer):
+) -> IO(End):
   match fuel:
     case 0n:
-      wire.failed(secure, s, Spec.wire.spent())
+      wire.failed(secure, s, wire.count(acc), Spec.wire.spent())
     case 1n+p:
-      IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>, Answer,
+      IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>, End,
         wire.recv(secure, s, ms),
         r => wire.loop.un(secure, host, port, ms, h, acc, r,
           s2 => h2 => a2 => wire.loop(p, secure, s2, host, port, ms, h2, a2)))
@@ -249,11 +261,11 @@ def wire.after.send(
   +ms: U32,
   +method: String,
   r: Socket & Result<&1, &1, U32 & String, Unit>
-) -> IO(Answer):
+) -> IO(End):
   (s, res) = r
   match res:
     case Fail{(n, why)}:
-      wire.failed(secure, s,
+      wire.failed(secure, s, 0,
         Spec.wire.fail(Spec.Send{}, host, port, ms, n, why))
     case Done{_u}:
       wire.loop(wire.reads(), secure, s, host, port, ms, Spec.wire.got(method),
@@ -268,9 +280,9 @@ def wire.put(
   +ms: U32,
   +method: String,
   payload: Bytes.Bytes
-) -> IO(Answer):
+) -> IO(End):
   Bytes.Bytes{+len, buf} = payload
-  IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, Answer,
+  IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, End,
     wire.send(secure, s, len, buf, ms),
     r => wire.after.send(secure, host, port, ms, method, r))
 
@@ -284,13 +296,13 @@ def wire.after.shake(
   +method: String,
   payload: Bytes.Bytes,
   r: Socket & Result<&1, &1, U32 & String, Unit>
-) -> IO(Answer):
+) -> IO(End):
   (s, res) = r
   match res:
     case Fail{(n, why)}:
-      IO.bind(Unit, Answer, Socket.close(s),
-        _u => IO.pure(Answer,
-          Failed{Spec.wire.fail(Spec.Handshake{}, host, port, ms, n, why)}))
+      IO.bind(Unit, End, Socket.close(s),
+        _u => IO.pure(End,
+          Broken{0, Spec.wire.fail(Spec.Handshake{}, host, port, ms, n, why)}))
     case Done{_u}:
       wire.put(secure, s, host, port, ms, method, payload)
 
@@ -304,14 +316,14 @@ def wire.after.connect(
   +method: String,
   payload: Bytes.Bytes,
   r: Result<&1, &1, U32 & String, Socket>
-) -> IO(Answer):
+) -> IO(End):
   match r:
     case Fail{(n, why)}:
-      IO.pure(Answer,
-        Failed{Spec.wire.fail(Spec.Connect{}, host, port, ms, n, why)})
+      IO.pure(End,
+        Broken{0, Spec.wire.fail(Spec.Connect{}, host, port, ms, n, why)})
     case Done{s}:
-      IO.bind(Socket, Answer, Sock.socket.nodelay(s), s2 =>
-        IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, Answer,
+      IO.bind(Socket, End, Sock.socket.nodelay(s), s2 =>
+        IO.bind(Socket & Result<&1, &1, U32 & String, Unit>, End,
           wire.shake(secure, s2, host, ms),
           r2 => wire.after.shake(secure, host, port, ms, method, payload, r2)))
 
@@ -353,16 +365,16 @@ def wire.after.resolve(
   +method: String,
   payload: Bytes.Bytes,
   r: Result<&1, &1, U32 & String, List<&2, String>>
-) -> IO(Answer):
+) -> IO(End):
   match r:
     case Fail{(n, why)}:
-      IO.pure(Answer,
-        Failed{Spec.wire.fail(Spec.Resolve{}, host, port, ms, n, why)})
+      IO.pure(End,
+        Broken{0, Spec.wire.fail(Spec.Resolve{}, host, port, ms, n, why)})
     case Done{[]}:
-      IO.pure(Answer,
-        Failed{Spec.wire.fail(Spec.Resolve{}, host, port, ms, 2, "")})
+      IO.pure(End,
+        Broken{0, Spec.wire.fail(Spec.Resolve{}, host, port, ms, 2, "")})
     case Done{ip <> t}:
-      IO.bind(Result<&1, &1, U32 & String, Socket>, Answer,
+      IO.bind(Result<&1, &1, U32 & String, Socket>, End,
         wire.dial(t, ip, port, ms),
         c => wire.after.connect(secure, host, port, ms, method, payload, c))
 
@@ -391,18 +403,32 @@ def wire.resolve(
     case ip <> t:
       IO.pure(Result<&1, &1, U32 & String, List<&2, String>>, Done{ip <> t})
 
-# the exchange once its octets are packed
-def wire.run.with(
+# an exchange on a new connection: the octets it carries sent to its host,
+# and its answer read
+def wire.fresh(
   +secure: Bool,
   +ms: U32,
   +host: String,
   +port: U32,
   +method: String,
   payload: Bytes.Bytes
-) -> IO(Answer):
-  IO.bind(Result<&1, &1, U32 & String, List<&2, String>>, Answer,
+) -> IO(End):
+  IO.bind(Result<&1, &1, U32 & String, List<&2, String>>, End,
     wire.resolve(host, Dns.resolve.literal.all(host)),
     r => wire.after.resolve(secure, host, port, ms, method, payload, r))
+
+# an exchange's answer, the socket closed
+def wire.finish(secure: Bool, e: End) -> IO(Answer):
+  match e:
+    case Broken{_got, answer}:
+      IO.pure(Answer, Failed{answer})
+    case Heard{octets, s}:
+      IO.bind(Unit, Answer, wire.close(secure, s),
+        _u => IO.pure(Answer, Received{octets}))
+
+# the octets of a request, its head's before its body's
+def wire.octets(req: String, tail: Bytes.Bytes) -> Bytes.Bytes:
+  Bytes.append(Bytes.from_string(Spec.wire.payload(req)), tail)
 
 # a request with this method, sent to a host as wirespec.bend says, with
 # its tail of octets after it, every call bounded by the deadline; its whole
@@ -416,8 +442,9 @@ def wire.run(
   req: String,
   tail: Bytes.Bytes
 ) -> IO(Answer):
-  wire.run.with(secure, ms, host, port, method,
-    Bytes.append(Bytes.from_string(Spec.wire.payload(req)), tail))
+  IO.bind(End, Answer,
+    wire.fresh(secure, ms, host, port, method, wire.octets(req, tail)),
+    e => wire.finish(secure, e))
 
 # a request sent to a host, its tail of octets after it, and its whole answer
 # read back, with the default deadline

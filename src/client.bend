@@ -19,8 +19,10 @@
 # judge each receive with `wire.read.count` of its count of octets, and only
 # when that answers none with `wire.read.next` of a copy of its octets as
 # text, dropped after the judging; they read again with the state the
-# judging gives back until it answers `Heard`, closing the socket on every
-# path, and give up with status 56 after 65536 receives. A failed exchange
+# judging gives back until it answers `Heard`, and give up with status 56
+# after 65536 receives. A failed exchange's socket is closed with the
+# failure, and this module's exchanges close theirs once the response is
+# heard (src/pool.bend may keep its own). A failed exchange
 # is `Err` with the reason `wire.failed` reads from its answer. Otherwise
 # the answer is the octets received, and the response is what `packed.reply`
 # reads from them by the exchange's method: a torn one as `Err` with its
@@ -70,7 +72,7 @@ def from.got(g: Packed.Got) -> Response:
   match g:
     case Packed.Torn{why}:
       Err{why}
-    case Packed.Got{status, headers, reason, body}:
+    case Packed.Got{status, headers, reason, _keep, body}:
       Response{status, Qs.octets.headers(headers), Qs.octets.text(reason), body}
 
 # an exchange's answer as a client Response, read by the request's method
