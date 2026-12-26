@@ -21,29 +21,30 @@
 # connection at a time, and serves each accepted connection on its own fork
 # (`IO.spawn`); with a concurrency limit `max` other than 0 it takes a slot
 # before forking and gives it back when the connection is closed, so at most
-# `max` connections are served at once. On each connection it receives the
-# request until the octets `step.need` names have arrived (the head, its
-# blank line and its Content-Length), the peer closes, or 65536 receives
-# have been made, parses it, calls the handler only for a `Call`, with the
-# serve's context and the request `step.text` and `step.octets` give, writes
-# the reply `step.bare` shapes (a text reply as the UTF-8 of `respond`, a
-# packed octets reply as `respond.head` and its octets, a streamed one as
-# `respond.stream`, then each chunk the channel gives as `chunk.frame`
-# writes it until the channel is closed, then `chunk.end`) with
-# bend-kit-wire's `send.words`, and closes the socket; a lost connection's
-# line is written to stderr and the socket closed. `http.serve`,
-# `http.serve_with`, `http.serve_io` and `http.serve_io_with` stop accepting
-# after `limit` connections, a failed accept counting as one and an accept
-# whose deadline passed not counting, and return once every connection they
-# forked is closed; `http.serve_forever` and `http.serve_forever_with` do
-# not stop. It is IO sequencing over Base's and bend-kit-wire's effects and
-# the runtime's `IO.spawn` and channels: the checker cannot run an IO
-# program and no law can state what happens after an effect, or which fork
-# runs when. The serve_forever defs are also `@unsafe` recursion, outside
-# the termination check.
+# `max` connections are served at once. On each connection it has the socket
+# send at once (src/nodelay.bend), then receives the request until the octets
+# `step.need` names have arrived (the head, its blank line and its
+# Content-Length), the peer closes, or 65536 receives have been made, parses
+# it, calls the handler only for a `Call`, with the serve's context and the
+# request `step.text` and `step.octets` give, writes the reply `step.bare`
+# shapes (a text reply as the UTF-8 of `respond`, a packed octets reply as
+# `respond.head` and its octets, a streamed one as `respond.stream`, then each
+# chunk the channel gives as `chunk.frame` writes it until the channel is
+# closed, then `chunk.end`) with bend-kit-wire's `send.words`, and closes the
+# socket; a lost connection's line is written to stderr and the socket closed.
+# `http.serve`, `http.serve_with`, `http.serve_io` and `http.serve_io_with`
+# stop accepting after `limit` connections, a failed accept counting as one
+# and an accept whose deadline passed not counting, and return once every
+# connection they forked is closed; `http.serve_forever` and
+# `http.serve_forever_with` do not stop. It is IO sequencing over Base's and
+# bend-kit-wire's effects and the runtime's `IO.spawn` and channels: the
+# checker cannot run an IO program and no law can state what happens after an
+# effect, or which fork runs when. The serve_forever defs are also `@unsafe`
+# recursion, outside the termination check.
 import Base
 import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
+import ./nodelay.bend as Sock
 import ./http.bend as Http
 import ./cors.bend as Cors
 import ./step.bend as Step
@@ -416,15 +417,17 @@ def server.conn.got(
       server.step(~C, handle, ctx, sock, Http.method.of(req),
         Step.step.octets(raw), Step.step.of(req))
 
-# one connection: read, decide, maybe handle, write, close
+# one connection, whose sends leave at once (src/nodelay.bend): read, decide,
+# maybe handle, write, close
 def server.conn(
   ~C: Data,
   ~handle: C -> Req -> IO(Answer),
   +ctx: C,
   sock: Socket
 ) -> IO(Unit):
-  IO.bind(Socket & Step.Got<Http.Request>, Unit, server.read(sock),
-    r => server.conn.got(~C, handle, ctx, r))
+  IO.bind(Socket, Unit, Sock.socket.nodelay(sock), s =>
+    IO.bind(Socket & Step.Got<Http.Request>, Unit, server.read(s),
+      r => server.conn.got(~C, handle, ctx, r)))
 
 # --- the accept loop ---
 
