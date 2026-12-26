@@ -89,8 +89,8 @@ def create() -> IO(Client.Response):
 
 `http.get_opts(url, headers, timeout_ms, follow)` is a GET with a timeout in
 milliseconds that bounds the connect, the TLS handshake and every send and
-receive on its own (as httpx's does; name resolution, and a send over TLS,
-are not bounded; a timeout of 0 is 1 ms). Every
+receive on its own (as httpx's does; name resolution is not bounded; a
+timeout of 0 is 1 ms). Every
 other client function keeps its 60 s. Every client function stops reading as
 soon as the response is complete by its framing (RFC 9112 §6.3: no body for
 HEAD, 204 and 304, else chunked, else `Content-Length`), so a server that
@@ -121,12 +121,48 @@ same for any method, and `http.post_opts`, `http.put_opts` and
 DELETE. Only a GET follows redirects: any other method answers a redirect as
 its response (no 303-to-GET).
 
+### Asking one server for many things
+
+Every function above opens a connection of its own and closes it. For HTTPS
+that is a name lookup and two handshakes before the request goes out, which
+is most of the wait for a small file. A pool keeps connections open between
+GETs:
+
+```
+def names(pool: Pool.Pool, url: String) -> IO(Client.Response):
+  Http.http.pool_get(pool, url, [], 5000)
+
+def main() -> IO(Client.Response):
+  do IO<Client.Response>:
+    +pool : Pool.Pool <- Http.http.pool(8)
+    _one : Client.Response <- names(pool, "https://example.com/one")
+    names(pool, "https://example.com/two")
+```
+
+`Pool` is `src/pool.bend`. `http.pool(room)` keeps at most `room`
+connections waiting. Forks can share one pool: each GET takes a waiting
+connection or opens a new one, so a pool never makes a request wait. Only
+GETs go over a pool, because a server may close a waiting connection just as
+a request goes out on it, and a GET can safely be sent again. That happens
+at most once, on a new connection, and only when nothing of an answer had
+arrived
+([laws/KeptRequestAskedAgainOnce.bend](laws/KeptRequestAskedAgainOnce.bend)).
+A connection is used again only for the same scheme, host and port
+([laws/KeptConnectionIsOneServers.bend](laws/KeptConnectionIsOneServers.bend)),
+and only when the response before it was read to its exact end
+([laws/KeptOnlyWhenReadExactly.bend](laws/KeptOnlyWhenReadExactly.bend)). A
+chunked response ends its connection for now. Redirects are not followed. A
+pool works best with one server; give each its own. `http.pool_close(pool)`
+closes the waiting connections, which a program that is about to end need
+not do.
+
 Every request carries `Host`, `User-Agent: ezhttp`, `Accept: */*`,
-`Connection: close` and, for a non-empty body, `Content-Length`. A header you
+`Connection: close` (over a pool, `Connection: keep-alive`) and, for a
+non-empty body, `Content-Length`. A header you
 pass whose name (compared case-insensitively) is `Host`, `User-Agent` or
 `Accept` replaces that default, so a server sees one `User-Agent`, yours.
 `Connection` and `Content-Length` are not overridable: yours are dropped,
-since the client frames the exchange by `Connection: close` and computes the
+since the client decides what becomes of the connection and computes the
 length from the body. Every other header is sent as you gave it, in order
 ([laws/RequestHeaderFieldsOrdered.bend](laws/RequestHeaderFieldsOrdered.bend)).
 

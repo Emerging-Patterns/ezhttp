@@ -163,6 +163,17 @@ def wire.exchange.body(
     case Body.ShapeOctets{n}:
       wire.exchange.octets(method, l, headers, U32.to_nat(n))
 
+# a GET over a connection that may be kept, to a URL that came apart
+# (laws/KeptGetIsAGet.bend)
+def wire.exchange.kept(l: Url.Loc, headers: List<&2, Http.Header>) -> Exchange:
+  match l:
+    case Url.Bad{why}:
+      NoUrl{why}
+    case Url.Loc{scheme, +host, +port, path}:
+      +secure = String.eq(scheme, "https")
+      Exchange{secure, host, port, "GET",
+        Http.request.kept(secure, host, port, path, headers)}
+
 # --- what is heard ---
 
 # an answer's status: the number on its first line, if it is one

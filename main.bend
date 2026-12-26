@@ -10,6 +10,7 @@ import ./src/http.bend as Http
 import ./src/body.bend as Body
 import ./src/form.bend as Form
 import ./src/client.bend as Client
+import ./src/pool.bend as Pool
 import ./src/server.bend as Server
 import ./src/cookie.bend as Cookie
 import ./src/cache.bend as Cache
@@ -230,6 +231,33 @@ def http.get_opts(
   follow: Bool
 ) -> IO(Client.Response):
   Client.client.get.opts(url, headers, timeout_ms, follow)
+
+# a pool that keeps up to `room` connections open between GETs, so that a
+# server asked for many things is not connected to anew for each
+# (src/pool.bend). It works best with one server; copy it into every fork
+# that asks that server
+def http.pool(room: U32) -> IO(Pool.Pool):
+  Pool.pool.new(room)
+
+# GET with headers and a timeout in milliseconds, as http.get_opts without
+# `follow`, over a connection from the pool when one to that server is
+# waiting (laws/KeptConnectionIsOneServers.bend), and else over a new one.
+# Its connection goes back to the pool when the response allows it
+# (laws/KeptOnlyWhenReadExactly.bend). A kept connection the server had
+# closed is not a failure: the GET is made once more on a new one
+# (laws/KeptRequestAskedAgainOnce.bend)
+def http.pool_get(
+  pool: Pool.Pool,
+  url: String,
+  headers: List<&2, Http.Header>,
+  timeout_ms: U32
+) -> IO(Client.Response):
+  Pool.pool.get(pool, url, headers, timeout_ms)
+
+# close a pool and the connections waiting in it; one still in use is closed
+# after its response. A program about to end need not
+def http.pool_close(pool: Pool.Pool) -> IO(Unit):
+  Pool.pool.close(pool)
 
 # a request with any method, headers, a body and a timeout in milliseconds
 # that bounds connecting, sending and receiving; with `follow`, a GET follows

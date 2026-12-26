@@ -108,6 +108,10 @@ import ./laws/ErrnoNamesAreLinux.bend as ErrnoNamesAreLinux
 import ./laws/ExactContentLengthBodyKept.bend as ExactContentLengthBodyKept
 import ./laws/ExchangeCarriesMethod.bend as ExchangeCarriesMethod
 import ./laws/FailedEffectsLoseConnection.bend as FailedEffectsLoseConnection
+import ./laws/KeptConnectionIsOneServers.bend as KeptConnectionIsOneServers
+import ./laws/KeptGetIsAGet.bend as KeptGetIsAGet
+import ./laws/KeptOnlyWhenReadExactly.bend as KeptOnlyWhenReadExactly
+import ./laws/KeptRequestAskedAgainOnce.bend as KeptRequestAskedAgainOnce
 import ./laws/MaxZeroIsNoLimit.bend as MaxZeroIsNoLimit
 import ./laws/FailuresReportedByPhase.bend as FailuresReportedByPhase
 import ./laws/FieldLookupFindsFirst.bend as FieldLookupFindsFirst

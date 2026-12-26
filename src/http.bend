@@ -646,13 +646,13 @@ def fields.or(
     case h <> t:
       h <> t
 
-# a request's header fields for a body of n octets: Host, User-Agent and
-# Accept (the caller's, or the default), Connection: close, the caller's other
-# fields, Content-Length.
-# A caller's Connection or Content-Length is not sent: Connection: close lets
-# the connection end frame the body when no Content-Length / chunked framing
-# applies (RFC 9112 §9.6 / §6.3), and the body's length is computed.
-def request.fields.n(
+# a request's header fields for a body of n octets, with this Connection
+# value: Host, User-Agent and Accept (the caller's, or the default),
+# Connection, the caller's other fields, Content-Length.
+# A caller's Connection or Content-Length is not sent: the client decides
+# what becomes of the connection, and the body's length is computed.
+def request.fields.on(
+  conn: String,
   host: String,
   +hs: List<&2, Header>,
   +n: Nat
@@ -662,9 +662,19 @@ def request.fields.n(
       fields.or(fields.of(FAgent{}, hs), [H{"User-Agent", "ezhttp"}]),
       List.append(&2, Header,
         fields.or(fields.of(FAccept{}, hs), [H{"Accept", "*/*"}]),
-        H{"Connection", "close"}
+        H{"Connection", conn}
           <> List.append(&2, Header, fields.of(FOther{}, hs),
             clen.field(n, Nat.is_eq(n, 0n))))))
+
+# a request's header fields for a body of n octets, on a connection of its
+# own: Connection: close lets the connection's end frame the response when no
+# Content-Length / chunked framing applies (RFC 9112 §9.6 / §6.3)
+def request.fields.n(
+  host: String,
+  hs: List<&2, Header>,
+  n: Nat
+) -> List<&2, Header>:
+  request.fields.on("close", host, hs, n)
 
 # a request's header fields for a text body: the fields for its UTF-8 octets
 def request.fields(
@@ -746,6 +756,19 @@ def request.head.at(
   n: Nat
 ) -> String:
   request.head(method, authority(secure, host, port), path, headers, n)
+
+# a GET that asks for its connection to be kept (laws/KeptGetIsAGet.bend)
+def request.kept(
+  secure: Bool,
+  host: String,
+  port: U32,
+  path: String,
+  headers: List<&2, Header>
+) -> String:
+  "GET " ++ path ++ " HTTP/1.1\r\n"
+    ++ headers.lines(request.fields.on("keep-alive",
+      authority(secure, host, port), headers, 0n))
+    ++ "\r\n"
 
 # GET with optional headers
 def get_req(host: String, path: String, headers: List<&2, Header>) -> String:

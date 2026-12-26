@@ -28,7 +28,7 @@ def got.show(g: Packed.Got) -> String:
   match g:
     case Packed.Torn{why}:
       "torn " ++ why
-    case Packed.Got{st, hs, reason, body}:
+    case Packed.Got{st, hs, reason, _keep, body}:
       U32.show(st) ++ " [" ++ hs.show(hs) ++ "] " ++ Bytes.to_string(body)
 
 # a case read both ways, "ok" and the reading when they agree

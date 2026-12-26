@@ -77,6 +77,10 @@ import ./proofs/ErrnoNamesAreLinux.bend as PErrnoNamesAreLinux
 import ./proofs/ExactContentLengthBodyKept.bend as PExactContentLengthBodyKept
 import ./proofs/ExchangeCarriesMethod.bend as PExchangeCarriesMethod
 import ./proofs/FailedEffectsLoseConnection.bend as PFailedEffectsLoseConnection
+import ./proofs/KeptConnectionIsOneServers.bend as PKeptConnectionIsOneServers
+import ./proofs/KeptGetIsAGet.bend as PKeptGetIsAGet
+import ./proofs/KeptOnlyWhenReadExactly.bend as PKeptOnlyWhenReadExactly
+import ./proofs/KeptRequestAskedAgainOnce.bend as PKeptRequestAskedAgainOnce
 import ./proofs/MaxZeroIsNoLimit.bend as PMaxZeroIsNoLimit
 import ./proofs/FailuresReportedByPhase.bend as PFailuresReportedByPhase
 import ./proofs/FieldLookupFindsFirst.bend as PFieldLookupFindsFirst
