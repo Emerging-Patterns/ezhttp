@@ -175,6 +175,7 @@ import ./laws/ReasonPhraseFromFinalHead.bend as ReasonPhraseFromFinalHead
 import ./laws/ReasonPhrasesFollowRfc.bend as ReasonPhrasesFollowRfc
 import ./laws/RedirectsFollowLocation.bend as RedirectsFollowLocation
 import ./laws/RelativeLocationsMerge.bend as RelativeLocationsMerge
+import ./laws/ReplyFieldsKeepTheirLine.bend as ReplyFieldsKeepTheirLine
 import ./laws/ReplyHeadFramesBody.bend as ReplyHeadFramesBody
 import ./laws/RequestBodyOfContentLengthKept.bend as RequestBodyOfContentLengthKept
 import ./laws/RequestDisagreeingContentLengthsRejected.bend as RequestDisagreeingContentLengthsRejected
@@ -209,6 +210,7 @@ import ./laws/UnescapeUndoesEscape.bend as UnescapeUndoesEscape
 import ./laws/UnframedBodyIsRest.bend as UnframedBodyIsRest
 import ./laws/UnquotePlusReadsSpaces.bend as UnquotePlusReadsSpaces
 import ./laws/UnquoteReadsEscapes.bend as UnquoteReadsEscapes
+import ./laws/UnsafeRequestNotSent.bend as UnsafeRequestNotSent
 import ./laws/UrlBadPortUsesDefault.bend as UrlBadPortUsesDefault
 import ./laws/UrlEmptyPath.bend as UrlEmptyPath
 import ./laws/UrlFragmentHidesQuery.bend as UrlFragmentHidesQuery

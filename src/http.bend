@@ -2,7 +2,7 @@
 # response formatting/parsing — with no sockets. Semantics follow RFC 9110;
 # message syntax and framing follow RFC 9112. TLS is outside this module.
 import Base
-import ./body.bend as Body
+import ./safe.bend as Safe
 
 # a string divided at the first occurrence of a pattern, or not divided at all
 type Cut is Data:
@@ -518,6 +518,21 @@ def headers.lines(hs: List<&2, Header>) -> String:
       ""
     case h <> t:
       header.line(h) ++ headers.lines(t)
+
+# one field of a reply, with each CR, LF and NUL in it as a space
+def header.flat(h: Header) -> Header:
+  match h:
+    case H{name, value}:
+      H{Safe.flat(name), Safe.flat(value)}
+
+# a reply's fields as they are written: a field stays on its own line
+# whatever its name and value hold (laws/ReplyFieldsKeepTheirLine.bend)
+def headers.flat(hs: List<&2, Header>) -> List<&2, Header>:
+  match hs:
+    case []:
+      []
+    case h <> t:
+      header.flat(h) <> headers.flat(t)
 
 # the Content-Length field when the body is not empty (RFC 9110 §8.6)
 def clen.field(+n: Nat, empty: Bool) -> List<&2, Header>:
@@ -1128,7 +1143,7 @@ def respond.head.onto(
 ) -> String:
   "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
     ++ "Connection: close\r\n"
-    ++ headers.lines(headers)
+    ++ headers.lines(headers.flat(headers))
     ++ clen.line(n, Nat.is_eq(n, 0n))
     ++ "\r\n"
     ++ rest
@@ -1159,7 +1174,7 @@ def te.line(te: Bool) -> String:
 def respond.stream(+status: U32, headers: List<&2, Header>) -> String:
   "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
     ++ "Connection: close\r\n"
-    ++ headers.lines(headers)
+    ++ headers.lines(headers.flat(headers))
     ++ te.line(Bool.not(status.nocontent(status)))
     ++ "\r\n"
 

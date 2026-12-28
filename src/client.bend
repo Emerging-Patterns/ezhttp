@@ -30,7 +30,7 @@
 # reason phrase as text (`Qs.octets.headers`, `Qs.octets.text`), and its
 # body's octets, packed, as `bytes`; `body_text` (`client.text`) decodes
 # them as UTF-8 only when called. Every client function builds its exchange
-# with `wire.exchange.body` from the shape of the body it is given.
+# with `wire.plan` from the shape of the body it is given.
 # `http.request_opts` sends the method, headers and body it is given, and
 # `http.post_opts`, `http.put_opts` and `http.delete_opts` are it with
 # `POST`, `PUT` and `DELETE` and `follow` unset. `http.timed_out` is false
@@ -104,7 +104,7 @@ def http.loc.shaped(
   r: Body.Shape & Bytes.Bytes
 ) -> IO(Response):
   (shape, tail) = r
-  http.send(Spec.wire.exchange.body(method, l, headers, shape), tail)
+  http.send(Spec.wire.plan(method, l, headers, shape), tail)
 
 # a URL that came apart (or not) into an HTTP exchange with this body
 def http.loc(
@@ -140,7 +140,7 @@ def client.timed.shaped(
   r: Body.Shape & Bytes.Bytes
 ) -> IO(Response):
   (shape, tail) = r
-  http.send.timed(ms, Spec.wire.exchange.body(method, Url.parse(url), headers,
+  http.send.timed(ms, Spec.wire.plan(method, Url.parse(url), headers,
     shape), tail)
 
 # a request with this method, headers and body, bounded by a timeout in
