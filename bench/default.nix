@@ -85,6 +85,38 @@ let
     mkdir -p "$EZHTTP_BENCH_WORK"
     ezhttp-http-check | tee $out
   '';
+
+  # A program may hold two versions of ezhttp, when one of its dependencies
+  # imports another version than it does. Both copies of the foreign code are
+  # then in one C file, and have to compile there.
+  twoCopies = pkgs.runCommand "ezhttp-two-copies" {
+    nativeBuildInputs = [ bend llvm.clang ];
+  } ''
+    for copy in one two; do
+      mkdir $copy
+      cp ${self}/main.bend $copy/main.bend
+      cp -r ${self}/src $copy/src
+    done
+    cat > main.bend <<'EOF'
+    import Base
+    import ./one/main.bend as One
+    import ./one/src/client.bend as OneClient
+    import ./two/main.bend as Two
+    import ./two/src/client.bend as TwoClient
+
+    def main() -> IO(Unit):
+      do IO<Unit>:
+        _a : OneClient.Response <- One.http.get("http://127.0.0.1/")
+        _b : TwoClient.Response <- Two.http.get("http://127.0.0.1/")
+        IO.print("both")
+    EOF
+    export BEND_LIB=${bendLib}
+    export BEND_NO_TELEMETRY=1
+    bend main.bend -o main.c
+    test "$(grep -c '^  io_eff(CID_.*_socket_nodelay, ' main.c)" = 2
+    clang -std=c11 -fsyntax-only -Wno-unused-command-line-argument main.c
+    touch $out
+  '';
 in
 {
   inherit drv rustRef httpCheck;
@@ -106,5 +138,6 @@ in
   };
   checks = {
     http = httpCheck;
+    two-copies = twoCopies;
   };
 }
