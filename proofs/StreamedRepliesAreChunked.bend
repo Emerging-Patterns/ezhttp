@@ -5,19 +5,19 @@ import ../laws/StreamedRepliesAreChunked.bend as Laws
 
 def Laws.stream_head(status, e, hs):
   %e : {"HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-    ++ "Connection: close\r\n" ++ Http.headers.lines(hs)
+    ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs))
     ++ Http.te.line(Bool.not(_)) ++ "\r\n"
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-      ++ "Connection: close\r\n" ++ Http.headers.lines(hs)
+      ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs))
       ++ "Transfer-Encoding: chunked\r\n" ++ "\r\n" : String}
   {==}
 
 def Laws.stream_head_bare(status, e, hs):
   %e : {"HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-    ++ "Connection: close\r\n" ++ Http.headers.lines(hs)
+    ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs))
     ++ Http.te.line(Bool.not(_)) ++ "\r\n"
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-      ++ "Connection: close\r\n" ++ Http.headers.lines(hs) ++ ""
+      ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs)) ++ ""
       ++ "\r\n" : String}
   {==}
 

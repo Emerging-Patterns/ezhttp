@@ -171,6 +171,15 @@ since the client decides what becomes of the connection and computes the
 length from the body. Every other header is sent as you gave it, in order
 ([laws/RequestHeaderFieldsOrdered.bend](laws/RequestHeaderFieldsOrdered.bend)).
 
+A request that would not stand on its lines is not sent, and comes back as
+`Err` with a reason starting `not sent: `. That is a header value holding a
+CR, LF or NUL (a token read from a file with its newline, say), a header name
+or method that is not a token, or a URL holding a space or a control
+character, or naming no host. So text you put in a URL or a header cannot add
+a header or a second request
+([laws/UnsafeRequestNotSent.bend](laws/UnsafeRequestNotSent.bend)).
+Percent-encode a URL's parts with `quote_path` and `quote_component`.
+
 <!-- x-release-please-start-version -->
 ```
 import ezhttp@0.29.0.0/main.bend as Http
@@ -242,8 +251,11 @@ handler does not hold up the next client (20 concurrent requests to a 0.5 s
 handler take 0.5 s). It stops accepting after `limit` connections and returns
 once they are all closed. `http.serve_once(handle, host, port)` stops after a
 single client. No TLS for the server. A request that does not parse is
-answered `400` with its reason and never reaches the handler. A response to
-HEAD, and a 204 or 304, is written with an empty body. The request reaches
+answered `400` with its reason and never reaches the handler. A CR, LF or NUL
+in a header your handler answers with is written as a space, so a `Location`
+made from the request cannot add a header
+([laws/ReplyFieldsKeepTheirLine.bend](laws/ReplyFieldsKeepTheirLine.bend)). A
+response to HEAD, and a 204 or 304, is written with an empty body. The request reaches
 the handler as text (decoded from the octets that arrived as UTF-8).
 
 A connection that fails (a failed accept, recv or send, such as a client resetting

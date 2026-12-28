@@ -3,7 +3,7 @@
 # the request goes out, so asking one server for many files is mostly that.
 #
 # Trusted, not proved: this module acts on src/keep.bend's answers in order.
-# It builds the exchange with `wire.exchange.kept` (a `NoUrl` is answered
+# It builds the exchange with `wire.plan.kept` (a `NoUrl` is answered
 # `Err` with its reason, and opens nothing), and takes a connection that is
 # waiting in the pool, if there is one. One made to another server
 # (`keep.same`) is put back. One that is no longer quiet (`Wire.idle`: the
@@ -288,7 +288,7 @@ def pool.get(
 ) -> IO(Client.Response):
   match pool:
     case Pool{_room, kept}:
-      pool.send(kept, Spec.wire.exchange.kept(Url.parse(url), headers),
+      pool.send(kept, Spec.wire.plan.kept(Url.parse(url), headers),
         Spec.wire.ms.of(Some{ms}))
 
 # close a pool and every connection waiting in it

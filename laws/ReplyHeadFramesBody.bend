@@ -5,6 +5,9 @@
 # octets reply is that head and then its octets unchanged (trusted in
 # src/server.bend), and a text reply is exactly the octets reply of its
 # body's UTF-8 octets (`respond` is `respond.head` onto the body).
+#
+# also rests on: laws/ReplyFieldsKeepTheirLine.bend (how a header line is
+# written)
 import Base
 import ../src/http.bend as Http
 
@@ -16,7 +19,7 @@ law respond_head:
   {Http.respond.head(status, hs, n)
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
       ++ "Connection: close\r\n"
-      ++ Http.headers.lines(hs)
+      ++ Http.headers.lines(Http.headers.flat(hs))
       ++ Http.clen.line(n, Nat.is_eq(n, 0n))
       ++ "\r\n" ++ "" : String}
 
@@ -37,6 +40,6 @@ law respond_head_onto:
   {Http.respond.head.onto(status, hs, n, rest)
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
       ++ "Connection: close\r\n"
-      ++ Http.headers.lines(hs)
+      ++ Http.headers.lines(Http.headers.flat(hs))
       ++ Http.clen.line(n, Nat.is_eq(n, 0n))
       ++ "\r\n" ++ rest : String}

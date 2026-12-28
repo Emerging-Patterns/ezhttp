@@ -12,6 +12,7 @@ import ./http.bend as Http
 import ./url.bend as Url
 import ./body.bend as Body
 import ./pct.bend as Pct
+import ./safe.bend as Safe
 
 # --- the deadline ---
 
@@ -90,7 +91,8 @@ def wire.timed_out(why: String) -> Bool:
 
 # --- what is sent ---
 
-# what a request to a URL becomes: nothing when the URL did not parse, else
+# what a request to a URL becomes: nothing when the URL did not parse or the
+# request cannot be written (wire.plan), with the reason, else
 # the scheme (secure or not), host, port, method and request text the effect
 # is given; the answer is read by that method (wire.read.next)
 type Exchange is Data:
@@ -173,6 +175,95 @@ def wire.exchange.kept(l: Url.Loc, headers: List<&2, Http.Header>) -> Exchange:
       +secure = String.eq(scheme, "https")
       Exchange{secure, host, port, "GET",
         Http.request.kept(secure, host, port, path, headers)}
+
+# --- what is not sent (laws/UnsafeRequestNotSent.bend) ---
+
+# why a request is not sent once a part of it is known to be fit or not: the
+# rest of the check decides when it is
+def wire.unfit.or(
+  fit: Bool,
+  why: String,
+  rest: Unit -> Maybe<&2, String>
+) -> Maybe<&2, String>:
+  match fit:
+    case True{}:
+      rest(Unit{})
+    case False{}:
+      Some{"not sent: " ++ why}
+
+# the reasons, by the part that is not fit. A field's value is not shown,
+# since it may be a credential.
+def wire.no.method() -> String:
+  "the method is not an HTTP token"
+
+def wire.no.host() -> String:
+  "the URL's host is empty or holds a space or control character"
+
+def wire.no.path() -> String:
+  "the URL holds a space or control character; percent-encode it"
+
+def wire.no.name(name: String) -> String:
+  "`" ++ Safe.flat(name) ++ "` is not a header name"
+
+def wire.no.value(name: String) -> String:
+  "the value of header " ++ name ++ " holds a CR, LF or NUL"
+
+# why the caller's fields cannot be sent, if they cannot: a name that is not
+# a token, or a value that would not end where it should
+def wire.unfit.fields(hs: List<&2, Http.Header>) -> Maybe<&2, String>:
+  match hs:
+    case []:
+      None{}
+    case Http.H{+name, value} <> t:
+      wire.unfit.or(Safe.token(name), wire.no.name(name),
+        _u => wire.unfit.or(Safe.value(value), wire.no.value(name),
+          _v => wire.unfit.fields(t)))
+
+# why a request cannot be sent, if it cannot: its method is not a token, its
+# host or path is not one word, or a field is not fit
+def wire.unfit(
+  method: String,
+  host: String,
+  path: String,
+  headers: List<&2, Http.Header>
+) -> Maybe<&2, String>:
+  wire.unfit.or(Safe.token(method), wire.no.method(),
+    _u => wire.unfit.or(Safe.word(host), wire.no.host(),
+      _v => wire.unfit.or(Safe.word(path), wire.no.path(),
+        _w => wire.unfit.fields(headers))))
+
+# an exchange that is made only when there is no reason not to
+def wire.plan.of(why: Maybe<&2, String>, go: Unit -> Exchange) -> Exchange:
+  match why:
+    case None{}:
+      go(Unit{})
+    case Some{w}:
+      NoUrl{w}
+
+# the exchange a client makes for a request: wire.exchange.body's, or none
+# when a part of the request would not stand on its line
+def wire.plan(
+  +method: String,
+  l: Url.Loc,
+  +headers: List<&2, Http.Header>,
+  b: Body.Shape
+) -> Exchange:
+  match l:
+    case Url.Bad{why}:
+      NoUrl{why}
+    case Url.Loc{scheme, +host, port, +path}:
+      wire.plan.of(wire.unfit(method, host, path, headers),
+        _u => wire.exchange.body(method, Url.Loc{scheme, host, port, path},
+          headers, b))
+
+# the exchange a pool makes for a GET, judged as wire.plan judges it
+def wire.plan.kept(l: Url.Loc, +headers: List<&2, Http.Header>) -> Exchange:
+  match l:
+    case Url.Bad{why}:
+      NoUrl{why}
+    case Url.Loc{scheme, +host, port, +path}:
+      wire.plan.of(wire.unfit("GET", host, path, headers),
+        _u => wire.exchange.kept(Url.Loc{scheme, host, port, path}, headers))
 
 # --- what is heard ---
 

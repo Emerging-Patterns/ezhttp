@@ -6,6 +6,9 @@
 # (`chunk.line`) and CRLF, its octets, and CRLF, and a chunk of 0 octets
 # writes nothing, since it would end the body; the body ends with `0` CRLF
 # CRLF (RFC 9112 §7.1).
+#
+# also rests on: laws/ReplyFieldsKeepTheirLine.bend (how a header line is
+# written)
 import Base
 import ../src/http.bend as Http
 
@@ -16,7 +19,7 @@ law stream_head:
   for hs: List<&2, Http.Header>
   {Http.respond.stream(status, hs)
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-      ++ "Connection: close\r\n" ++ Http.headers.lines(hs)
+      ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs))
       ++ "Transfer-Encoding: chunked\r\n" ++ "\r\n" : String}
 
 # LAW (RFC 9112 §6.1): a streamed 204 or 304 sends no Transfer-Encoding
@@ -26,7 +29,7 @@ law stream_head_bare:
   for hs: List<&2, Http.Header>
   {Http.respond.stream(status, hs)
     == "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
-      ++ "Connection: close\r\n" ++ Http.headers.lines(hs) ++ ""
+      ++ "Connection: close\r\n" ++ Http.headers.lines(Http.headers.flat(hs)) ++ ""
       ++ "\r\n" : String}
 
 # LAW: a chunk's size line is its 8 hex digits, high first, then CRLF

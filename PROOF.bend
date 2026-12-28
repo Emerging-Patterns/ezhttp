@@ -144,6 +144,7 @@ import ./proofs/ReasonPhraseFromFinalHead.bend as PReasonPhraseFromFinalHead
 import ./proofs/ReasonPhrasesFollowRfc.bend as PReasonPhrasesFollowRfc
 import ./proofs/RedirectsFollowLocation.bend as PRedirectsFollowLocation
 import ./proofs/RelativeLocationsMerge.bend as PRelativeLocationsMerge
+import ./proofs/ReplyFieldsKeepTheirLine.bend as PReplyFieldsKeepTheirLine
 import ./proofs/ReplyHeadFramesBody.bend as PReplyHeadFramesBody
 import ./proofs/RequestBodyOfContentLengthKept.bend as PRequestBodyOfContentLengthKept
 import ./proofs/RequestDisagreeingContentLengthsRejected.bend as PRequestDisagreeingContentLengthsRejected
@@ -178,6 +179,7 @@ import ./proofs/UnescapeUndoesEscape.bend as PUnescapeUndoesEscape
 import ./proofs/UnframedBodyIsRest.bend as PUnframedBodyIsRest
 import ./proofs/UnquotePlusReadsSpaces.bend as PUnquotePlusReadsSpaces
 import ./proofs/UnquoteReadsEscapes.bend as PUnquoteReadsEscapes
+import ./proofs/UnsafeRequestNotSent.bend as PUnsafeRequestNotSent
 import ./proofs/UrlBadPortUsesDefault.bend as PUrlBadPortUsesDefault
 import ./proofs/UrlEmptyPath.bend as PUrlEmptyPath
 import ./proofs/UrlFragmentHidesQuery.bend as PUrlFragmentHidesQuery
