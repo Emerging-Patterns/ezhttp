@@ -459,13 +459,13 @@ laws are stated on the pure definitions under `src/`, and each re-export in
 
 - [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) URI: scheme before the
   first colon and lowercased (§3.1), `hier-part` requiring `//` (§3),
-  userinfo stripped from the authority, last `@` wins (§3.2.1), IPv4 host and
-  explicit port, a non-numeric port uses the scheme default (§3.2.2, §3.2.3),
-  path always absolute, trailing slash kept (§3.3), query kept including a
-  later `?`, fragment dropped even when it holds `?` (§3.4, §3.5), default
-  ports 80 / 443. Percent-encoding: unreserved characters (§2.3) written
-  as themselves, everything else as `%XX` per UTF-8 byte (RFC 3629 §3),
-  upper-case hex (§2.1).
+  userinfo stripped from the authority, last `@` wins (§3.2.1), IPv4 host,
+  or IPv6 in brackets (§3.2.2), explicit port up to 65535, or the scheme's
+  when the URL names none, and any other port refused (§3.2.3), path always
+  absolute, trailing slash kept (§3.3), query kept including a later `?`,
+  fragment dropped even when it holds `?` (§3.4, §3.5), default ports 80 / 443. Percent-encoding: unreserved characters
+  (§2.3) written as themselves, everything else as `%XX` per UTF-8 byte
+  (RFC 3629 §3), upper-case hex (§2.1).
 - [RFC 2818](https://www.rfc-editor.org/rfc/rfc2818) HTTP over TLS: scheme
   `https` selects the TLS wire path and port 443. The TLS handshake itself
   is bend-kit-wire's.
