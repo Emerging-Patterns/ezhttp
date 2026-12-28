@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.30.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.29.0...v0.30.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* a header value or URL cannot add a line to a request or a reply ([#89](https://github.com/Emerging-Patterns/ezhttp/issues/89))
+
+### Bug Fixes
+
+* a header value or URL cannot add a line to a request or a reply ([#89](https://github.com/Emerging-Patterns/ezhttp/issues/89)) ([750456f](https://github.com/Emerging-Patterns/ezhttp/commit/750456f366c9ffd2b019a93ee7923bbb7b03e5e6))
+
 ## [0.29.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.28.0...v0.29.0) (2026-12-26)
 
 
