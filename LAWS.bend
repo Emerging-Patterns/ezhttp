@@ -211,7 +211,7 @@ import ./laws/UnframedBodyIsRest.bend as UnframedBodyIsRest
 import ./laws/UnquotePlusReadsSpaces.bend as UnquotePlusReadsSpaces
 import ./laws/UnquoteReadsEscapes.bend as UnquoteReadsEscapes
 import ./laws/UnsafeRequestNotSent.bend as UnsafeRequestNotSent
-import ./laws/UrlBadPortUsesDefault.bend as UrlBadPortUsesDefault
+import ./laws/UrlBadPortRefused.bend as UrlBadPortRefused
 import ./laws/UrlEmptyPath.bend as UrlEmptyPath
 import ./laws/UrlFragmentHidesQuery.bend as UrlFragmentHidesQuery
 import ./laws/UrlHttpDefaultPort.bend as UrlHttpDefaultPort

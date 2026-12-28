@@ -56,6 +56,11 @@ Content-Length and chunk sizes count octets. A response is read and framed on
 its packed octets, so a 20 MB download peaks near 100 MB rather than 1.35 GB.
 An exchange that fails says why: a connection that could not be made names its
 cause, such as `could not reach 127.0.0.1 port 1: ECONNREFUSED (111)`.
+A URL ezhttp cannot use as written is refused, not guessed at: a scheme other
+than `http` and `https`
+([laws/UnsafeRequestNotSent.bend](laws/UnsafeRequestNotSent.bend)), or a port
+that is not a number up to 65535
+([laws/UrlBadPortRefused.bend](laws/UrlBadPortRefused.bend)), sends nothing.
 Pass custom headers: `bearer` writes `Authorization: Bearer …`, and `basic`
 writes `Authorization: Basic …` (RFC 7617, RFC 4648). Sockets, TLS and
 name resolution are [bend-kit](https://github.com/paymog/bend-kit)'s
