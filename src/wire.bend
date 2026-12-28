@@ -24,29 +24,30 @@
 # bend-kit-bytes@0.3.2.0 (`Bytes.from_string`, `Bytes.to_string`,
 # `Bytes.length`, `Bytes.append`, `Bytes.concat`, `Bytes.find`,
 # `Bytes.find.from`, `Bytes.slice`, `Bytes.new`) do what their comments say:
-# `connect` connects to a numeric address within its deadline;
-# `tls.connect` checks the server's certificate chain and host name within
-# its deadline; `send.words.deadline` and `tls.send.words.deadline` send all
+# `connect` connects to a numeric IPv4 or IPv6 address within its deadline
+# and fails on text that is none; `tls.connect` checks the server's
+# certificate chain and host name (or address, given one) within its
+# deadline; `send.words.deadline` and `tls.send.words.deadline` send all
 # `len` octets within their deadline, which is 1 to 2147483647 ms;
 # `recv.words` and `tls.recv.words` answer at least one octet that arrived
 # within the deadline, as many as are waiting up to `max`, and 0 octets once
-# the server has closed (over TLS, once it has sent close_notify); a deadline
-# of 0 is none; `tls.close` waits at most 250 ms for the server to close;
-# `from_string` packs one octet per character (its low 8 bits) and
+# the server has closed (over TLS, once it has sent close_notify); a
+# deadline of 0 is none; `tls.close` waits at most 250 ms for the server to
+# close; `from_string` packs one octet per character (its low 8 bits) and
 # `to_string` gives one character per octet; `length` answers the number of
-# octets, `append` and `concat` put octets together in order, `find`
-# answers where a run of octets first occurs (none when it does not) and
-# `find.from` where it first occurs at or after an offset, `slice` gives the
-# buffer back with a copy of up to `n` octets from an offset, and `new(0)`
-# is no octets; `lookup.all` asks the OS resolver and answers every address.
-# Name resolution is not bounded by the deadline. They are another
-# project's code (github.com/paymog/bend-kit, Apache-2.0), pinned by hash in
-# ez.toml and upgraded deliberately: foreign C and JS (`effs/wire.c`,
-# `wire.js`, `effs/dns.c`, `dns.js`) over sockets, getaddrinfo and OpenSSL,
-# and Bend over packed `Array<U32>` words that no law here reaches.
-# bend-kit-wire ships no LAWS file, so nothing proves its comments. What the
-# deadline is, what is sent, what a failure is reported as and when the
-# answer is complete are proved (laws/DeadlineIsTimeout.bend,
+# octets, `append` and `concat` put octets together in order, `find` answers
+# where a run of octets first occurs (none when it does not) and `find.from`
+# where it first occurs at or after an offset, `slice` gives the buffer back
+# with a copy of up to `n` octets from an offset, and `new(0)` is no octets;
+# `lookup.all` asks the OS resolver and answers every address. Name
+# resolution is not bounded by the deadline. They are another project's code
+# (github.com/paymog/bend-kit, Apache-2.0), pinned by hash in ez.toml and
+# upgraded deliberately: foreign C and JS (`effs/wire.c`, `wire.js`,
+# `effs/dns.c`, `dns.js`) over sockets, getaddrinfo and OpenSSL, and Bend
+# over packed `Array<U32>` words that no law here reaches. bend-kit-wire
+# ships no LAWS file, so nothing proves its comments. What the deadline is,
+# what is sent, what a failure is reported as and when the answer is
+# complete are proved (laws/DeadlineIsTimeout.bend,
 # laws/SendDeadlineFits.bend, laws/OctetBodiesSentUnchanged.bend,
 # laws/FailuresReportedByPhase.bend, laws/ReadsJudgedByCount.bend); bend-kit
 # decides none of them.

@@ -23,7 +23,7 @@ law kept_exchange:
   for +path: String
   for +hs: List<&2, Http.Header>
   {Spec.wire.exchange.kept(Url.Loc{scheme, host, port, path}, hs)
-    == Spec.Exchange{String.eq(scheme, "https"), host, port, "GET",
+    == Spec.Exchange{String.eq(scheme, "https"), Url.dial(host), port, "GET",
       "GET " ++ path ++ " HTTP/1.1\r\n"
         ++ Http.headers.lines(Http.request.fields.on("keep-alive",
           Http.authority(String.eq(scheme, "https"), host, port), hs, 0n))

@@ -95,7 +95,8 @@ law exchange_bad:
   {Spec.wire.exchange(method, Url.Bad{why}, hs, body) == Spec.NoUrl{why}
     : Spec.Exchange}
 
-# LAW: a URL that parses is sent to its host and port, over TLS exactly when
+# LAW: a URL that parses is sent to its host (an IPv6 address without its
+# brackets, laws/UrlIpv6Host.bend) and port, over TLS exactly when
 # its scheme is https, with the method it was given and the request
 # request.at writes for them
 law exchange_loc:
@@ -107,6 +108,6 @@ law exchange_loc:
   for hs: List<&2, Http.Header>
   for body: String
   {Spec.wire.exchange(method, Url.Loc{scheme, host, port, path}, hs, body)
-    == Spec.Exchange{String.eq(scheme, "https"), host, port, method,
+    == Spec.Exchange{String.eq(scheme, "https"), Url.dial(host), port, method,
       Http.request.at(method, String.eq(scheme, "https"), host, port, path, hs,
         body)} : Spec.Exchange}
