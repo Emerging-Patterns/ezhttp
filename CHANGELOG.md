@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.31.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.30.0...v0.31.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* parse_url gives Bad for a port that is not a number up to 65535 where it gave the scheme's default port, and a request to a scheme other than http and https is not sent.
+
+### Bug Fixes
+
+* a URL with a bad port or another scheme is refused, not guessed at ([#91](https://github.com/Emerging-Patterns/ezhttp/issues/91)) ([f7ad7bc](https://github.com/Emerging-Patterns/ezhttp/commit/f7ad7bc1e1ab933ff557c996849fd239bf6d799d))
+
 ## [0.30.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.29.0...v0.30.0) (2026-12-28)
 
 
