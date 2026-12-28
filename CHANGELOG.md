@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.32.0...v0.33.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* a program can hold two versions of ezhttp ([#97](https://github.com/Emerging-Patterns/ezhttp/issues/97)) ([7d5f084](https://github.com/Emerging-Patterns/ezhttp/commit/7d5f0843e045b419147d4e45347fb6dd62932591))
+
 ## [0.32.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.31.0...v0.32.0) (2026-12-28)
 
 
