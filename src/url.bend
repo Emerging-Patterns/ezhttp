@@ -1,6 +1,8 @@
 # ezhttp/src/url: a URL taken apart far enough for an HTTP request. Scheme, host,
 # port, and an origin-form path (absolute-path, optional query). Userinfo is
-# stripped. The fragment is not part of the request-target.
+# stripped. The fragment is not part of the request-target. A port that is
+# none is refused, not replaced by the scheme's own, which another server may
+# be listening on (laws/UrlBadPortRefused.bend).
 #
 # Shape follows RFC 3986 URI generic syntax: scheme ":" hier-part, with
 # hier-part as "//" authority path-abempty ["?" query] ["#" fragment]
@@ -17,29 +19,53 @@ type Loc is Data:
 def dflt(scheme: String) -> U32:
   Bool.pick(U32, String.eq(scheme, "https"), 443, 80)
 
-# a port that parsed, or the scheme's own when the digits were not digits
-def port.num(got: Maybe<&2, U32>, scheme: String) -> U32:
+# is a scheme one ezhttp speaks? (spelled in lower case, as `parse` leaves it)
+def is_http(+scheme: String) -> Bool:
+  Bool.or(String.eq(scheme, "http"), String.eq(scheme, "https"))
+
+# a number that can be a port: a socket takes 16 bits of it
+def port.fit(+n: U32) -> Maybe<&2, U32>:
+  Bool.pick(Maybe<&2, U32>, U32.is_le(n, 65535), Some{n}, None{})
+
+# a port that parsed, if it can be one
+def port.num(got: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match got:
     case None{}:
-      dflt(scheme)
+      None{}
     case Some{n}:
-      n
+      port.fit(n)
 
-# the port named after the colon, when there is anything after it
-def port.tail(ps: List<&2, String>, scheme: String) -> U32:
+# the port the text after the colon names: the scheme's own when there is
+# none (`port = *DIGIT`, RFC 3986 §3.2.3), and nothing when it is no port
+def port.text(text: String, scheme: String) -> Maybe<&2, U32>:
+  match text:
+    case SNil{}:
+      Some{dflt(scheme)}
+    case SCon{c, cs}:
+      port.num(U32.read(SCon{c, cs}))
+
+# the port named after the colon, when there is one colon at most
+def port.tail(ps: List<&2, String>, scheme: String) -> Maybe<&2, U32>:
   match ps:
     case []:
-      dflt(scheme)
-    case h <> t:
-      port.num(U32.read(h), scheme)
+      Some{dflt(scheme)}
+    case [h]:
+      port.text(h, scheme)
+    case _h <> _g <> _t:
+      None{}
 
-# the port an authority asked for, or the one its scheme implies
-def port.of(ps: List<&2, String>, scheme: String) -> U32:
+# the port an authority asked for, or the one its scheme implies; nothing
+# when what follows its colon is no port
+def port.of(ps: List<&2, String>, scheme: String) -> Maybe<&2, U32>:
   match ps:
     case []:
-      dflt(scheme)
+      Some{dflt(scheme)}
     case h <> t:
       port.tail(t, scheme)
+
+# why a url whose port is no port did not come apart
+def port.bad() -> String:
+  "the URL's port is not a number up to 65535 (an IPv6 address is not supported)"
 
 # the host an authority named: everything before the colon
 def host.of(ps: List<&2, String>) -> String:
@@ -115,9 +141,22 @@ def path.target.of(path: String, query: String, empty: Bool) -> String:
 def path.target(path: String, +query: String) -> String:
   path.target.of(path, query, String.is_empty(query))
 
+# a url in pieces, once its port is known
+def parse.port(
+  got: Maybe<&2, U32>,
+  scheme: String,
+  host: String,
+  path: String
+) -> Loc:
+  match got:
+    case None{}:
+      Bad{port.bad()}
+    case Some{port}:
+      Loc{scheme, host, port, path}
+
 # a url whose authority is now split on its colon
 def parse.auth(+scheme: String, +au: List<&2, String>, path: String) -> Loc:
-  Loc{scheme, host.of(au), port.of(au, scheme), path}
+  parse.port(port.of(au, scheme), scheme, host.of(au), path)
 
 # authority (userinfo stripped) and origin-form path
 def parse.parts(+scheme: String, +ps: List<&2, String>, query: String) -> Loc:

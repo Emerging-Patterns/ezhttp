@@ -1,5 +1,6 @@
-# The client sends a request only when each part of it stands where it is
-# written: the method is a token (RFC 9110 §9.1), the URL's host and its path
+# The client sends a request only when the URL's scheme is http or https and
+# each part of it stands where it is written: the method is a token (RFC 9110
+# §9.1), the URL's host and its path
 # with the query are each one word (not empty, with no space and no control
 # character, RFC 9112 §3), and each header field the caller gave has a token
 # for its name (§5.1) and a value with no CR, LF or NUL (§5.5). Any other
@@ -88,6 +89,21 @@ law plan_refuses_method:
   {Spec.wire.exchange.method(Spec.wire.plan(method, l, hs, b)) == None{}
     : Maybe<&2, String>}
 
+# LAW: a scheme other than http and https sends nothing, so a URL that says
+# `htttps` or `ftp` is not sent as plain HTTP
+law plan_refuses_scheme:
+  for +method: String
+  for +scheme: String
+  for +host: String
+  for +port: U32
+  for +path: String
+  for +hs: List<&2, Http.Header>
+  for +b: Body.Shape
+  for e: {Bool.or(String.eq(scheme, "http"), String.eq(scheme, "https")) == False{} : Bool}
+  {Spec.wire.exchange.method(
+    Spec.wire.plan(method, Url.Loc{scheme, host, port, path}, hs, b))
+    == None{} : Maybe<&2, String>}
+
 # LAW: a host that is not one word sends nothing
 law plan_refuses_host:
   for +method: String
@@ -153,6 +169,7 @@ law plan_sends:
   for +path: String
   for +hs: List<&2, Http.Header>
   for +b: Body.Shape
+  for es: {Bool.or(String.eq(scheme, "http"), String.eq(scheme, "https")) == True{} : Bool}
   for em: {Safe.token(method) == True{} : Bool}
   for eh: {Safe.word(host) == True{} : Bool}
   for ep: {Safe.word(path) == True{} : Bool}
@@ -179,6 +196,7 @@ law kept_sends:
   for +port: U32
   for +path: String
   for +hs: List<&2, Http.Header>
+  for es: {Bool.or(String.eq(scheme, "http"), String.eq(scheme, "https")) == True{} : Bool}
   for eh: {Safe.word(host) == True{} : Bool}
   for ep: {Safe.word(path) == True{} : Bool}
   for ef: {Spec.wire.unfit.fields(hs) == None{} : Maybe<&2, String>}

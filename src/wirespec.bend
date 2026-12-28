@@ -196,6 +196,9 @@ def wire.unfit.or(
 def wire.no.method() -> String:
   "the method is not an HTTP token"
 
+def wire.no.scheme() -> String:
+  "the URL's scheme is not http or https"
+
 def wire.no.host() -> String:
   "the URL's host is empty or holds a space or control character"
 
@@ -219,18 +222,21 @@ def wire.unfit.fields(hs: List<&2, Http.Header>) -> Maybe<&2, String>:
         _u => wire.unfit.or(Safe.value(value), wire.no.value(name),
           _v => wire.unfit.fields(t)))
 
-# why a request cannot be sent, if it cannot: its method is not a token, its
-# host or path is not one word, or a field is not fit
+# why a request cannot be sent, if it cannot: its scheme is one ezhttp does
+# not speak, its method is not a token, its host or path is not one word, or
+# a field is not fit
 def wire.unfit(
   method: String,
+  scheme: String,
   host: String,
   path: String,
   headers: List<&2, Http.Header>
 ) -> Maybe<&2, String>:
-  wire.unfit.or(Safe.token(method), wire.no.method(),
-    _u => wire.unfit.or(Safe.word(host), wire.no.host(),
-      _v => wire.unfit.or(Safe.word(path), wire.no.path(),
-        _w => wire.unfit.fields(headers))))
+  wire.unfit.or(Url.is_http(scheme), wire.no.scheme(),
+    _s => wire.unfit.or(Safe.token(method), wire.no.method(),
+      _u => wire.unfit.or(Safe.word(host), wire.no.host(),
+        _v => wire.unfit.or(Safe.word(path), wire.no.path(),
+          _w => wire.unfit.fields(headers)))))
 
 # an exchange that is made only when there is no reason not to
 def wire.plan.of(why: Maybe<&2, String>, go: Unit -> Exchange) -> Exchange:
@@ -251,8 +257,8 @@ def wire.plan(
   match l:
     case Url.Bad{why}:
       NoUrl{why}
-    case Url.Loc{scheme, +host, port, +path}:
-      wire.plan.of(wire.unfit(method, host, path, headers),
+    case Url.Loc{+scheme, +host, port, +path}:
+      wire.plan.of(wire.unfit(method, scheme, host, path, headers),
         _u => wire.exchange.body(method, Url.Loc{scheme, host, port, path},
           headers, b))
 
@@ -261,8 +267,8 @@ def wire.plan.kept(l: Url.Loc, +headers: List<&2, Http.Header>) -> Exchange:
   match l:
     case Url.Bad{why}:
       NoUrl{why}
-    case Url.Loc{scheme, +host, port, +path}:
-      wire.plan.of(wire.unfit("GET", host, path, headers),
+    case Url.Loc{+scheme, +host, port, +path}:
+      wire.plan.of(wire.unfit("GET", scheme, host, path, headers),
         _u => wire.exchange.kept(Url.Loc{scheme, host, port, path}, headers))
 
 # --- what is heard ---

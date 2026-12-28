@@ -180,7 +180,7 @@ import ./proofs/UnframedBodyIsRest.bend as PUnframedBodyIsRest
 import ./proofs/UnquotePlusReadsSpaces.bend as PUnquotePlusReadsSpaces
 import ./proofs/UnquoteReadsEscapes.bend as PUnquoteReadsEscapes
 import ./proofs/UnsafeRequestNotSent.bend as PUnsafeRequestNotSent
-import ./proofs/UrlBadPortUsesDefault.bend as PUrlBadPortUsesDefault
+import ./proofs/UrlBadPortRefused.bend as PUrlBadPortRefused
 import ./proofs/UrlEmptyPath.bend as PUrlEmptyPath
 import ./proofs/UrlFragmentHidesQuery.bend as PUrlFragmentHidesQuery
 import ./proofs/UrlHttpDefaultPort.bend as PUrlHttpDefaultPort

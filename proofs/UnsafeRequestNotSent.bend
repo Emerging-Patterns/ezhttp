@@ -143,6 +143,23 @@ def after_method(
   Spec.wire.unfit.or(Safe.word(host), Spec.wire.no.host(),
     _v => after_host(path, hs))
 
+# what is left of the check after the scheme
+def after_scheme(
+  +method: String,
+  +host: String,
+  +path: String,
+  hs: List<&2, Http.Header>
+) -> Maybe<&2, String>:
+  Spec.wire.unfit.or(Safe.token(method), Spec.wire.no.method(),
+    _u => after_method(host, path, hs))
+
+def Laws.plan_refuses_scheme(method, scheme, host, port, path, hs, b, e):
+  refused(Spec.wire.unfit(method, scheme, host, path, hs),
+    _u => Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
+      hs, b),
+    stops_here(Url.is_http(scheme), Spec.wire.no.scheme(),
+      after_scheme(method, host, path, hs), e))
+
 def Laws.plan_bad_url(_method, _why, _hs, _b):
   {==}
 
@@ -150,31 +167,34 @@ def Laws.plan_refuses_method(method, l, hs, b, e):
   match l:
     case Url.Bad{why}:
       {==}
-    case Url.Loc{scheme, +host, port, +path}:
-      refused(Spec.wire.unfit(method, host, path, hs),
+    case Url.Loc{+scheme, +host, port, +path}:
+      refused(Spec.wire.unfit(method, scheme, host, path, hs),
         _u => Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
           hs, b),
-        stops_here(Safe.token(method), Spec.wire.no.method(),
-          after_method(host, path, hs), e))
+        stops_later(Url.is_http(scheme), Spec.wire.no.scheme(), after_scheme(method, host, path, hs),
+          stops_here(Safe.token(method), Spec.wire.no.method(),
+            after_method(host, path, hs), e)))
 
 def Laws.plan_refuses_host(method, scheme, host, port, path, hs, b, e):
-  refused(Spec.wire.unfit(method, host, path, hs),
+  refused(Spec.wire.unfit(method, scheme, host, path, hs),
     _u => Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
       hs, b),
-    stops_later(Safe.token(method), Spec.wire.no.method(),
-      after_method(host, path, hs),
-      stops_here(Safe.word(host), Spec.wire.no.host(), after_host(path, hs),
-        e)))
+    stops_later(Url.is_http(scheme), Spec.wire.no.scheme(), after_scheme(method, host, path, hs),
+      stops_later(Safe.token(method), Spec.wire.no.method(),
+        after_method(host, path, hs),
+        stops_here(Safe.word(host), Spec.wire.no.host(), after_host(path, hs),
+          e))))
 
 def Laws.plan_refuses_path(method, scheme, host, port, path, hs, b, e):
-  refused(Spec.wire.unfit(method, host, path, hs),
+  refused(Spec.wire.unfit(method, scheme, host, path, hs),
     _u => Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
       hs, b),
-    stops_later(Safe.token(method), Spec.wire.no.method(),
-      after_method(host, path, hs),
-      stops_later(Safe.word(host), Spec.wire.no.host(), after_host(path, hs),
-        stops_here(Safe.word(path), Spec.wire.no.path(),
-          Spec.wire.unfit.fields(hs), e))))
+    stops_later(Url.is_http(scheme), Spec.wire.no.scheme(), after_scheme(method, host, path, hs),
+      stops_later(Safe.token(method), Spec.wire.no.method(),
+        after_method(host, path, hs),
+        stops_later(Safe.word(host), Spec.wire.no.host(), after_host(path, hs),
+          stops_here(Safe.word(path), Spec.wire.no.path(),
+            Spec.wire.unfit.fields(hs), e)))))
 
 # two parts that are not both fit stop the request
 def stops_pair(
@@ -221,18 +241,19 @@ def Laws.plan_refuses_field(method, l, before, name, value, after, b, e):
   match l:
     case Url.Bad{why}:
       {==}
-    case Url.Loc{scheme, +host, port, +path}:
+    case Url.Loc{+scheme, +host, port, +path}:
       +hs = List.append(&2, Http.Header, before, Http.H{name, value} <> after)
-      refused(Spec.wire.unfit(method, host, path, hs),
+      refused(Spec.wire.unfit(method, scheme, host, path, hs),
         _u => Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
           hs, b),
-        stops_later(Safe.token(method), Spec.wire.no.method(),
-          after_method(host, path, hs),
-          stops_later(Safe.word(host), Spec.wire.no.host(),
-            after_host(path, hs),
-            stops_later(Safe.word(path), Spec.wire.no.path(),
-              Spec.wire.unfit.fields(hs),
-              fields_stop(before, name, value, after, e)))))
+        stops_later(Url.is_http(scheme), Spec.wire.no.scheme(), after_scheme(method, host, path, hs),
+          stops_later(Safe.token(method), Spec.wire.no.method(),
+            after_method(host, path, hs),
+            stops_later(Safe.word(host), Spec.wire.no.host(),
+              after_host(path, hs),
+              stops_later(Safe.word(path), Spec.wire.no.path(),
+                Spec.wire.unfit.fields(hs),
+                fields_stop(before, name, value, after, e))))))
 
 # --- what is sent ---
 
@@ -259,27 +280,31 @@ def Laws.fields_pass(name, value, t, en, ev):
 # a request whose every part is fit has no reason not to be sent
 def unfit_none(
   +method: String,
+  +scheme: String,
   +host: String,
   +path: String,
   +hs: List<&2, Http.Header>,
+  es: {Url.is_http(scheme) == True{} : Bool},
   em: {Safe.token(method) == True{} : Bool},
   eh: {Safe.word(host) == True{} : Bool},
   ep: {Safe.word(path) == True{} : Bool},
   ef: {Spec.wire.unfit.fields(hs) == None{} : Maybe<&2, String>}
-) -> {Spec.wire.unfit(method, host, path, hs) == None{} : Maybe<&2, String>}:
+) -> {Spec.wire.unfit(method, scheme, host, path, hs) == None{} : Maybe<&2, String>}:
   +fields = Spec.wire.unfit.fields(hs)
   +p = Spec.wire.unfit.or(Safe.word(path), Spec.wire.no.path(), _w => fields)
   +h = Spec.wire.unfit.or(Safe.word(host), Spec.wire.no.host(), _v => p)
-  Equal.trans(Maybe<&2, String>, Spec.wire.unfit(method, host, path, hs), h,
-    None{}, passes(Safe.token(method), Spec.wire.no.method(), h, em),
+  +m = Spec.wire.unfit.or(Safe.token(method), Spec.wire.no.method(), _u => h)
+  Equal.trans(Maybe<&2, String>, Spec.wire.unfit(method, scheme, host, path, hs), m,
+    None{}, passes(Url.is_http(scheme), Spec.wire.no.scheme(), m, es),
+    Equal.trans(Maybe<&2, String>, m, h, None{}, passes(Safe.token(method), Spec.wire.no.method(), h, em),
     Equal.trans(Maybe<&2, String>, h, p, None{},
       passes(Safe.word(host), Spec.wire.no.host(), p, eh),
       Equal.trans(Maybe<&2, String>, p, fields, None{},
-        passes(Safe.word(path), Spec.wire.no.path(), fields, ep), ef)))
+        passes(Safe.word(path), Spec.wire.no.path(), fields, ep), ef))))
 
-def Laws.plan_sends(method, scheme, host, port, path, hs, b, em, eh, ep, ef):
-  %Equal.sym(Maybe<&2, String>, Spec.wire.unfit(method, host, path, hs),
-    None{}, unfit_none(method, host, path, hs, em, eh, ep, ef))
+def Laws.plan_sends(method, scheme, host, port, path, hs, b, es, em, eh, ep, ef):
+  %Equal.sym(Maybe<&2, String>, Spec.wire.unfit(method, scheme, host, path, hs),
+    None{}, unfit_none(method, scheme, host, path, hs, es, em, eh, ep, ef))
     : {Spec.wire.plan.of(_, _u => Spec.wire.exchange.body(method,
       Url.Loc{scheme, host, port, path}, hs, b))
       == Spec.wire.exchange.body(method, Url.Loc{scheme, host, port, path},
@@ -315,12 +340,12 @@ def Laws.kept_judged_alike(l, hs):
     case Url.Bad{why}:
       {==}
     case Url.Loc{+scheme, +host, +port, +path}:
-      kept_alike(Spec.wire.unfit("GET", host, path, hs), scheme, host, port,
+      kept_alike(Spec.wire.unfit("GET", scheme, host, path, hs), scheme, host, port,
         path, hs)
 
-def Laws.kept_sends(scheme, host, port, path, hs, eh, ep, ef):
-  %Equal.sym(Maybe<&2, String>, Spec.wire.unfit("GET", host, path, hs),
-    None{}, unfit_none("GET", host, path, hs, {==}, eh, ep, ef))
+def Laws.kept_sends(scheme, host, port, path, hs, es, eh, ep, ef):
+  %Equal.sym(Maybe<&2, String>, Spec.wire.unfit("GET", scheme, host, path, hs),
+    None{}, unfit_none("GET", scheme, host, path, hs, es, {==}, eh, ep, ef))
     : {Spec.wire.plan.of(_, _u => Spec.wire.exchange.kept(
       Url.Loc{scheme, host, port, path}, hs))
       == Spec.wire.exchange.kept(Url.Loc{scheme, host, port, path}, hs)
