@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.31.0...v0.32.0) (2026-12-28)
+
+
+### Features
+
+* a URL's host may be an IPv6 address ([#93](https://github.com/Emerging-Patterns/ezhttp/issues/93)) ([cd74bb7](https://github.com/Emerging-Patterns/ezhttp/commit/cd74bb7bb5f502c12f30e4decd011d7c4660e9f1))
+
 ## [0.31.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.30.0...v0.31.0) (2026-12-28)
 
 
