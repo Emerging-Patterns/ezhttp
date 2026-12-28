@@ -6,8 +6,9 @@
 # or with none (laws/UrlHttpDefaultPort.bend), gives that port
 # (laws/UrlHttpsExplicitPort.bend).
 #
-# An IPv6 address in brackets has colons of its own, so a URL with one does
-# not parse either.
+# An IPv6 address in brackets has colons of its own; what follows its `]` is
+# read by the same rule (laws/UrlIpv6Host.bend). One without brackets does not
+# parse.
 import Base
 import ../src/url.bend as Url
 

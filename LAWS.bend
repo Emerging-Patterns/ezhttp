@@ -217,6 +217,7 @@ import ./laws/UrlFragmentHidesQuery.bend as UrlFragmentHidesQuery
 import ./laws/UrlHttpDefaultPort.bend as UrlHttpDefaultPort
 import ./laws/UrlHttpsExplicitPort.bend as UrlHttpsExplicitPort
 import ./laws/UrlIpv4Host.bend as UrlIpv4Host
+import ./laws/UrlIpv6Host.bend as UrlIpv6Host
 import ./laws/UrlNeedsSlashes.bend as UrlNeedsSlashes
 import ./laws/UrlPathIsAbsolute.bend as UrlPathIsAbsolute
 import ./laws/UrlQueryKeepsQuestion.bend as UrlQueryKeepsQuestion

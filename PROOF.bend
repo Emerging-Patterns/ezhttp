@@ -186,6 +186,7 @@ import ./proofs/UrlFragmentHidesQuery.bend as PUrlFragmentHidesQuery
 import ./proofs/UrlHttpDefaultPort.bend as PUrlHttpDefaultPort
 import ./proofs/UrlHttpsExplicitPort.bend as PUrlHttpsExplicitPort
 import ./proofs/UrlIpv4Host.bend as PUrlIpv4Host
+import ./proofs/UrlIpv6Host.bend as PUrlIpv6Host
 import ./proofs/UrlNeedsSlashes.bend as PUrlNeedsSlashes
 import ./proofs/UrlPathIsAbsolute.bend as PUrlPathIsAbsolute
 import ./proofs/UrlQueryKeepsQuestion.bend as PUrlQueryKeepsQuestion

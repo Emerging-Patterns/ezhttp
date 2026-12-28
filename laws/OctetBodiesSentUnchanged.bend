@@ -76,7 +76,7 @@ law exchange_octets_loc:
   for hs: List<&2, Http.Header>
   for n: Nat
   {Spec.wire.exchange.octets(method, Url.Loc{scheme, host, port, path}, hs, n)
-    == Spec.Exchange{String.eq(scheme, "https"), host, port, method,
+    == Spec.Exchange{String.eq(scheme, "https"), Url.dial(host), port, method,
       Http.request.head.at(method, String.eq(scheme, "https"), host, port,
         path, hs, n)} : Spec.Exchange}
 

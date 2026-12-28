@@ -61,6 +61,9 @@ than `http` and `https`
 ([laws/UnsafeRequestNotSent.bend](laws/UnsafeRequestNotSent.bend)), or a port
 that is not a number up to 65535
 ([laws/UrlBadPortRefused.bend](laws/UrlBadPortRefused.bend)), sends nothing.
+An IPv6 address goes in brackets, `http://[::1]:8080/`
+([laws/UrlIpv6Host.bend](laws/UrlIpv6Host.bend)); one with a zone identifier
+(`%25eth0`) is refused.
 Pass custom headers: `bearer` writes `Authorization: Bearer …`, and `basic`
 writes `Authorization: Basic …` (RFC 7617, RFC 4648). Sockets, TLS and
 name resolution are [bend-kit](https://github.com/paymog/bend-kit)'s
@@ -530,6 +533,6 @@ Not claimed: HTTP/2 (RFC 9113), HTTP/3 (RFC 9114), a TLS handshake in the
 server, multipart bodies, pipelining, trailers, 1xx / `Expect`, a shared
 cache or IMF-fixdate arithmetic, a full cookie jar (public suffix, eviction,
 the Expires clock, SameSite cross-site suppression), `allow_origin_regex`,
-IPv6 literals, absolute-form request-targets, and unfolding
+IPv6 zone identifiers, absolute-form request-targets, and unfolding
 obs-fold (it is rejected). Userinfo is stripped, not turned into
 `Authorization`.

@@ -93,8 +93,8 @@ def wire.timed_out(why: String) -> Bool:
 
 # what a request to a URL becomes: nothing when the URL did not parse or the
 # request cannot be written (wire.plan), with the reason, else
-# the scheme (secure or not), host, port, method and request text the effect
-# is given; the answer is read by that method (wire.read.next)
+# the scheme (secure or not), the host to connect to (Url.dial), port, method
+# and request text the effect is given; the answer is read by that method (wire.read.next)
 type Exchange is Data:
   NoUrl{why: String}
   Exchange{secure: Bool, host: String, port: U32, method: String, req: String}
@@ -109,7 +109,7 @@ def wire.exchange.at(
   headers: List<&2, Http.Header>,
   body: String
 ) -> Exchange:
-  Exchange{secure, host, port, method,
+  Exchange{secure, Url.dial(host), port, method,
     Http.request.at(method, secure, host, port, path, headers, body)}
 
 # the method an exchange is sent and read by, none when nothing is sent
@@ -147,7 +147,7 @@ def wire.exchange.octets(
       NoUrl{why}
     case Url.Loc{scheme, +host, +port, path}:
       +secure = String.eq(scheme, "https")
-      Exchange{secure, host, port, method,
+      Exchange{secure, Url.dial(host), port, method,
         Http.request.head.at(method, secure, host, port, path, headers, n)}
 
 # a request with a body of this shape to a URL that came apart: text inside
@@ -173,7 +173,7 @@ def wire.exchange.kept(l: Url.Loc, headers: List<&2, Http.Header>) -> Exchange:
       NoUrl{why}
     case Url.Loc{scheme, +host, +port, path}:
       +secure = String.eq(scheme, "https")
-      Exchange{secure, host, port, "GET",
+      Exchange{secure, Url.dial(host), port, "GET",
         Http.request.kept(secure, host, port, path, headers)}
 
 # --- what is not sent (laws/UnsafeRequestNotSent.bend) ---
