@@ -116,13 +116,44 @@ def hex.rest(token: String, good: Bool) -> Bool:
     case SCon{h, t} True{}:
       hex.rest(t, hex.digit(h))
 
-# a chunk-size token is one or more hex digits (RFC 9112 §7.1)
-def hex.well(token: String) -> Bool:
+# whether a token is one or more hex digits
+def hex.digits(token: String) -> Bool:
   match token:
     case SNil{}:
       False{}
     case SCon{h, t}:
       hex.rest(t, hex.digit(h))
+
+# one character of the leading zeros' strip
+def zeros.bare.at(zero: Bool, h: Char, t: String, rest: Unit -> String) -> String:
+  match zero:
+    case True{}:
+      rest(Unit{})
+    case False{}:
+      SCon{h, t}
+
+# a token without its leading zeros
+def zeros.bare(token: String) -> String:
+  match token:
+    case SNil{}:
+      SNil{}
+    case SCon{+h, +t}:
+      zeros.bare.at(Char.is_eq(h, '0'), h, t, _u => zeros.bare(t))
+
+# the most digits a chunk size may have after its leading zeros: enough for
+# 16 TiB, and few enough that no size, nor a sum it goes into, passes 2^48 -
+# 1. Bend's runtime ends the process on a Nat past that, so a longer size
+# would let one peer stop the whole program (RFC 9112 §7.1 asks a recipient
+# to expect such sizes).
+def hex.most() -> Nat:
+  11n
+
+# a chunk-size token is one or more hex digits (RFC 9112 §7.1), at most
+# hex.most() of them after its leading zeros
+# (laws/ChunkSizeHasAtMostElevenDigits.bend)
+def hex.well(+token: String) -> Bool:
+  Bool.and(hex.digits(token),
+    Nat.is_le(String.length(zeros.bare(token)), hex.most()))
 
 # the chunk-size token, extensions after `;` removed
 def chunks.token(before: String) -> String:
@@ -275,11 +306,15 @@ def chunks.next.of(zero: Bool, ready: Bool, +after: String, +n: Nat) -> Next:
     case False{} True{}:
       Go{divide(octs.drop(after, Nat.add(n, 2n)), "\r\n")}
 
+# why a chunk-size line that is no usable size is refused (hex.well)
+def chunk.bad() -> String:
+  "chunk size is not a hexadecimal number of at most 11 digits"
+
 # hex check, then the length
 def chunks.next.hex(+before: String, +after: String, ok: Bool) -> Next:
   match ok:
     case False{}:
-      Reject{"chunk size is not hexadecimal"}
+      Reject{chunk.bad()}
     case True{}:
       +n = hexlen(before)
       chunks.next.of(Nat.is_eq(n, 0n), chunks.ready(after, n), after, n)
@@ -307,7 +342,7 @@ def chunk.size.n(+n: Nat, zero: Bool) -> Size:
 def chunk.size.of(+before: String, ok: Bool) -> Size:
   match ok:
     case False{}:
-      SizeBad{"chunk size is not hexadecimal"}
+      SizeBad{chunk.bad()}
     case True{}:
       +n = hexlen(before)
       chunk.size.n(n, Nat.is_eq(n, 0n))

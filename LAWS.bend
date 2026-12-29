@@ -45,6 +45,7 @@ import ./laws/CacheReadsKnownDirectives.bend as CacheReadsKnownDirectives
 import ./laws/CacheRecordsExpires.bend as CacheRecordsExpires
 import ./laws/CacheRecordsMaxAge.bend as CacheRecordsMaxAge
 import ./laws/ChunkDataUnchanged.bend as ChunkDataUnchanged
+import ./laws/ChunkSizeHasAtMostElevenDigits.bend as ChunkSizeHasAtMostElevenDigits
 import ./laws/ChunkSizeHexIgnoresCase.bend as ChunkSizeHexIgnoresCase
 import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks

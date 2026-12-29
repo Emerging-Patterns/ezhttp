@@ -14,6 +14,7 @@ import ./proofs/CacheReadsKnownDirectives.bend as PCacheReadsKnownDirectives
 import ./proofs/CacheRecordsExpires.bend as PCacheRecordsExpires
 import ./proofs/CacheRecordsMaxAge.bend as PCacheRecordsMaxAge
 import ./proofs/ChunkDataUnchanged.bend as PChunkDataUnchanged
+import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostElevenDigits
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks

@@ -489,7 +489,8 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `Content-Length` together with `Transfer-Encoding` are rejected, while
   identical `Content-Length` values are that one length (§6.3), chunked
   bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
-  size, and a size of 0 that ends the body before any trailer (§7.1),
+  size or one of more than 11 digits, which is refused, and a size of 0 that
+  ends the body before any trailer (§7.1),
   `Connection: close` (§9.6). A body shorter than its `Content-Length` is
   torn (client response) or bad (server request). Absolute-form is rejected.
   The client skips interim 1xx responses (RFC 9110 §15.2) and reads no body

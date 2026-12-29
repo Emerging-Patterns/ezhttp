@@ -16,10 +16,11 @@
 # (`head.final`: no body for `HEAD`, 1xx, 204 or 304, RFC 9110 §6.4.1). For
 # every chunk-size line `h` and the text `r` after it, the chunked decoder's
 # step is decided by the line alone (`chunk.size`) and then `r`
-# (`chunk.next`): `chunk size is not hexadecimal` when its size is not hex
-# digits, the last chunk when the size is 0, and otherwise the next chunk
-# header when that many octets and a CRLF follow, else `the chunked body
-# stopped short` (RFC 9112 §7.1).
+# (`chunk.next`): refused when its size is not a hexadecimal number of at
+# most 11 digits (laws/ChunkSizeHasAtMostElevenDigits.bend), the last chunk
+# when the size is 0, and otherwise the next chunk header when that many
+# octets and a CRLF follow, else `the chunked body stopped short` (RFC 9112
+# §7.1).
 import Base
 import ../src/http.bend as Http
 

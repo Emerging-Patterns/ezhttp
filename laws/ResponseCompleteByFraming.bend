@@ -8,8 +8,9 @@
 # 204 or 304, so there is no body; otherwise Transfer-Encoding names
 # `chunked` and the body has reached the end of its last chunk, read chunk
 # by chunk (each a hexadecimal size, CRLF, that many octets, CRLF), meaning
-# a zero size followed by an ended trailer section, or a size that is not
-# hexadecimal (the parse then rejects it); otherwise every Content-Length
+# a zero size followed by an ended trailer section, or a size that is
+# refused (laws/ChunkSizeHasAtMostElevenDigits.bend; the parse then rejects
+# it); otherwise every Content-Length
 # value is the same decimal `n` and the body holds at least `n` octets. A
 # response with none of these framings (no Content-Length, or values that
 # disagree or do not parse) is never complete before the server closes the
@@ -171,8 +172,8 @@ law ended_open:
   for f: Nat
   {Http.chunks.ended(1n+f, Http.NoCut{}) == False{} : Bool}
 
-# LAW (RFC 9112 §7.1): a chunk size that is not hexadecimal ends the read,
-# and the parse rejects it
+# LAW (RFC 9112 §7.1): a chunk size that is refused ends the read, and the
+# parse rejects it
 law ended_bad:
   for f: Nat
   for +before: String
