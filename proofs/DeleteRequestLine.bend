@@ -8,5 +8,5 @@ def Laws.delete_req_names_path(host, path, hs, body):
   +payload = body
   M1.eq.starts_append(path,
     " HTTP/1.1\r\n"
-      ++ Http.headers.lines(Http.request.fields(host, hs, payload))
+      ++ Http.headers.lines(Http.request.fields("DELETE", host, hs, payload))
       ++ "\r\n" ++ payload)

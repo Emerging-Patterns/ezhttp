@@ -81,14 +81,14 @@ law request_at:
   {Http.request.at(method, secure, host, port, path, hs, body)
     == method ++ " " ++ path ++ " HTTP/1.1\r\n"
       ++ Http.headers.lines(
-        Http.request.fields(Http.authority(secure, host, port), hs, body))
+        Http.request.fields(method, Http.authority(secure, host, port), hs, body))
       ++ "\r\n"
       ++ body
     : String}
 
 # LAW: a URL that does not parse sends nothing and keeps its reason
 law exchange_bad:
-  for method: String
+  for +method: String
   for why: String
   for hs: List<&2, Http.Header>
   for body: String
@@ -100,7 +100,7 @@ law exchange_bad:
 # its scheme is https, with the method it was given and the request
 # request.at writes for them
 law exchange_loc:
-  for method: String
+  for +method: String
   for +scheme: String
   for +host: String
   for +port: U32

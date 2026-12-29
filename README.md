@@ -493,10 +493,11 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   case-insensitive field names (§5.1), optional whitespace trimmed and
   obs-fold rejected (§5.5), `Host` on every HTTP/1.1 client request, with
   the port when it is not the scheme's default (§7.2),
-  `Content-Length` as an exact octet count, omitted when the body is empty
-  (§8.6), the first of a repeated field is the one lookup returns (§5.2),
-  safe methods GET / HEAD / OPTIONS (§9.2.1), idempotent methods adding PUT /
-  DELETE (§9.2.2), method tokens case-sensitive (§9.3), HEAD response body
+  `Content-Length` as an exact octet count, omitted when the body is empty,
+  except on POST, PUT and PATCH, which then say `Content-Length: 0` (§8.6), the
+  first of a repeated field is the one lookup returns (§5.2), safe methods
+  GET / HEAD / OPTIONS (§9.2.1), idempotent methods adding PUT / DELETE
+  (§9.2.2), method tokens case-sensitive (§9.3), HEAD response body
   omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
   §9.3.7), reason-phrases for 200, 201, 202, 204, 301, 302, 303, 304, 307,
   308, 400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429 (RFC 6585

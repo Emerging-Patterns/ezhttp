@@ -742,17 +742,28 @@ def headers.flat(hs: List<&2, Header>) -> List<&2, Header>:
     case h <> t:
       header.flat(h) <> headers.flat(t)
 
-# the Content-Length field when the body is not empty (RFC 9110 §8.6)
-def clen.field(+n: Nat, empty: Bool) -> List<&2, Header>:
-  match empty:
+# the Content-Length field for n octets, unless there is to be none
+def clen.field(+n: Nat, none: Bool) -> List<&2, Header>:
+  match none:
     case True{}:
       []
     case False{}:
       [H{"Content-Length", Nat.show(n)}]
 
-# Content-Length line when the body is not empty (RFC 9110 §8.6)
-def clen.line(+n: Nat, empty: Bool) -> String:
-  headers.lines(clen.field(n, empty))
+# the Content-Length line for n octets, unless there is to be none
+def clen.line(+n: Nat, none: Bool) -> String:
+  headers.lines(clen.field(n, none))
+
+# whether a request's method gives content a meaning, so that a server expects
+# to hear how much there is (RFC 9110 §9.3.3, §9.3.4, RFC 5789 §2)
+def method.takes_content(+method: String) -> Bool:
+  Bool.or(String.eq(method, "POST"),
+    Bool.or(String.eq(method, "PUT"), String.eq(method, "PATCH")))
+
+# whether a request with n octets of content says nothing of its length: there
+# is none, and its method does not lead a server to expect any (RFC 9110 §8.6)
+def clen.unsaid(method: String, n: Nat) -> Bool:
+  Bool.and(Nat.is_eq(n, 0n), Bool.not(method.takes_content(method)))
 
 # the fields a request names: the ones ezhttp writes a default for, the ones
 # it always computes, and every other (laws/RequestHeaderFieldsOrdered.bend)
@@ -875,6 +886,7 @@ def fields.or(
 # A caller's Connection or Content-Length is not sent: the client decides
 # what becomes of the connection, and the body's length is computed.
 def request.fields.on(
+  method: String,
   conn: String,
   host: String,
   +hs: List<&2, Header>,
@@ -887,37 +899,39 @@ def request.fields.on(
         fields.or(fields.of(FAccept{}, hs), [H{"Accept", "*/*"}]),
         H{"Connection", conn}
           <> List.append(&2, Header, fields.of(FOther{}, hs),
-            clen.field(n, Nat.is_eq(n, 0n))))))
+            clen.field(n, clen.unsaid(method, n))))))
 
 # a request's header fields for a body of n octets, on a connection of its
 # own: Connection: close lets the connection's end frame the response when no
 # Content-Length / chunked framing applies (RFC 9112 §9.6 / §6.3)
 def request.fields.n(
+  method: String,
   host: String,
   hs: List<&2, Header>,
   n: Nat
 ) -> List<&2, Header>:
-  request.fields.on("close", host, hs, n)
+  request.fields.on(method, "close", host, hs, n)
 
 # a request's header fields for a text body: the fields for its UTF-8 octets
 def request.fields(
+  method: String,
   host: String,
   +hs: List<&2, Header>,
   +body: String
 ) -> List<&2, Header>:
-  request.fields.n(host, hs, utf8.len(body))
+  request.fields.n(method, host, hs, utf8.len(body))
 
 # a request-line and headers (RFC 9112 §3, §5). Absolute-path request-target
 # (RFC 9112 §3.2.1); the fields are request.fields'.
 def request(
-  method: String,
+  +method: String,
   host: String,
   path: String,
   headers: List<&2, Header>,
   +body: String
 ) -> String:
   method ++ " " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields(host, headers, body))
+    ++ headers.lines(request.fields(method, host, headers, body))
     ++ "\r\n"
     ++ body
 
@@ -958,14 +972,14 @@ def request.at(
 # the request text for a body of n octets that is sent after it as its own
 # octets: the request line, the fields for n octets, and the blank line
 def request.head(
-  method: String,
+  +method: String,
   host: String,
   path: String,
   headers: List<&2, Header>,
   +n: Nat
 ) -> String:
   method ++ " " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields.n(host, headers, n))
+    ++ headers.lines(request.fields.n(method, host, headers, n))
     ++ "\r\n"
 
 # the request text a client sends to host and port ahead of n octets
@@ -989,7 +1003,7 @@ def request.kept(
   headers: List<&2, Header>
 ) -> String:
   "GET " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields.on("keep-alive",
+    ++ headers.lines(request.fields.on("GET", "keep-alive",
       authority(secure, host, port), headers, 0n))
     ++ "\r\n"
 
