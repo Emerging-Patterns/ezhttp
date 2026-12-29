@@ -7,7 +7,7 @@ def Laws.ask_rejects_cl_and_te(method, target, hs, te, l, ls, body, ea, ec):
   %ea : {Http.ask.agree(method, target, hs, te, l <> ls, body, _)
     == Http.Bad{"Content-Length and Transfer-Encoding conflict"}
     : Http.Request}
-  %ec : {Http.ask.te(method, target, hs, l <> ls, body, _)
+  %ec : {Http.ask.te(method, target, hs, te, l <> ls, body, _)
     == Http.Bad{"Content-Length and Transfer-Encoding conflict"}
     : Http.Request}
   {==}

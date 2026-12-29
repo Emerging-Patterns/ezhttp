@@ -40,14 +40,18 @@ def Laws.frame_sized(_te, lens, e1, e2, n, e3):
   {==}
 
 def Laws.frame_disagree(_te, lens, e1, e2):
-  %e1 : {Http.frame.te(lens, _) == Http.Closed{} : Http.Frame}
-  %e2 : {Http.frame.agree(lens, _) == Http.Closed{} : Http.Frame}
+  %e1 : {Http.frame.te(lens, _) == Http.Bare{} : Http.Frame}
+  %e2 : {Http.frame.agree(lens, _) == Http.Bare{} : Http.Frame}
   {==}
 
-def Laws.frame_unsized(_te, lens, e1, e2, e3):
-  %e1 : {Http.frame.te(lens, _) == Http.Closed{} : Http.Frame}
-  %e2 : {Http.frame.agree(lens, _) == Http.Closed{} : Http.Frame}
-  %e3 : {Http.frame.sized(_) == Http.Closed{} : Http.Frame}
+def Laws.frame_unread(_te, lens, e1, e2, e3):
+  %e1 : {Http.frame.te(lens, _) == Http.Bare{} : Http.Frame}
+  %e2 : {Http.frame.agree(lens, _) == Http.Bare{} : Http.Frame}
+  %e3 : {Http.frame.sized(_) == Http.Bare{} : Http.Frame}
+  {==}
+
+def Laws.frame_unsized(_te, e1):
+  %e1 : {Http.frame.te([], _) == Http.Closed{} : Http.Frame}
   {==}
 
 # --- counting octets without walking all of them (utf8.has) ---

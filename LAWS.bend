@@ -45,6 +45,8 @@ import ./laws/CacheReadsKnownDirectives.bend as CacheReadsKnownDirectives
 import ./laws/CacheRecordsExpires.bend as CacheRecordsExpires
 import ./laws/CacheRecordsMaxAge.bend as CacheRecordsMaxAge
 import ./laws/ChunkDataUnchanged.bend as ChunkDataUnchanged
+import ./laws/ChunkedBodyNeedsLastChunk.bend as ChunkedBodyNeedsLastChunk
+import ./laws/ChunkSizeHasAtMostElevenDigits.bend as ChunkSizeHasAtMostElevenDigits
 import ./laws/ChunkSizeHexIgnoresCase.bend as ChunkSizeHexIgnoresCase
 import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
@@ -99,9 +101,11 @@ import ./laws/CorsRefusesMissingOrigin.bend as CorsRefusesMissingOrigin
 import ./laws/CorsSimpleKeepsBody.bend as CorsSimpleKeepsBody
 import ./laws/CorsStarStaysStar.bend as CorsStarStaysStar
 import ./laws/CorsVaryOnSpecificOrigin.bend as CorsVaryOnSpecificOrigin
+import ./laws/CredentialsStayWithTheirOrigin.bend as CredentialsStayWithTheirOrigin
 import ./laws/CutAtFirstEquals.bend as CutAtFirstEquals
 import ./laws/DeadlineIsTimeout.bend as DeadlineIsTimeout
 import ./laws/DechunkEmptyIsEmpty.bend as DechunkEmptyIsEmpty
+import ./laws/DecimalsReadUpTo13Digits.bend as DecimalsReadUpTo13Digits
 import ./laws/DeleteRequestLine.bend as DeleteRequestLine
 import ./laws/DotSegmentsRemoved.bend as DotSegmentsRemoved
 import ./laws/ErrnoNamesAreLinux.bend as ErrnoNamesAreLinux
@@ -177,6 +181,7 @@ import ./laws/RedirectsFollowLocation.bend as RedirectsFollowLocation
 import ./laws/RelativeLocationsMerge.bend as RelativeLocationsMerge
 import ./laws/ReplyFieldsKeepTheirLine.bend as ReplyFieldsKeepTheirLine
 import ./laws/ReplyHeadFramesBody.bend as ReplyHeadFramesBody
+import ./laws/RequestBodyNeverGuessed.bend as RequestBodyNeverGuessed
 import ./laws/RequestBodyOfContentLengthKept.bend as RequestBodyOfContentLengthKept
 import ./laws/RequestDisagreeingContentLengthsRejected.bend as RequestDisagreeingContentLengthsRejected
 import ./laws/RequestEqualContentLengthsFrameOneBody.bend as RequestEqualContentLengthsFrameOneBody
@@ -186,6 +191,7 @@ import ./laws/RequestLineAndHost.bend as RequestLineAndHost
 import ./laws/RequestLineOpensWithMethod.bend as RequestLineOpensWithMethod
 import ./laws/RequestNeedsBlankLine.bend as RequestNeedsBlankLine
 import ./laws/RequestNeedsRequestLine.bend as RequestNeedsRequestLine
+import ./laws/RequestReadUntilWhole.bend as RequestReadUntilWhole
 import ./laws/RequestWithBothFramingsRejected.bend as RequestWithBothFramingsRejected
 import ./laws/RespondOpensWithVersion.bend as RespondOpensWithVersion
 import ./laws/ResponseCompleteByFraming.bend as ResponseCompleteByFraming

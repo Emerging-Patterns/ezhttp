@@ -40,12 +40,18 @@ def Laws.plan_sized(n, ls, e1, e2, k, e3):
   %e3 : {Http.plan.len(n, Http.head.list(ls), _) == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
   {==}
 
-def Laws.plan_closed(n, ls, e1, e2, e3):
+def Laws.plan_unread(n, ls, e1, e2, e3):
   +V = Http.head.values(ls, "content-length")
   %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    V, _) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), V, _) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
-  %e3 : {Http.plan.len(n, Http.head.list(ls), _) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
+    V, _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), V, _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
+  %e3 : {Http.plan.len(n, Http.head.list(ls), _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
+  {==}
+
+def Laws.plan_closed(n, ls, e1, e2):
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
+    _, Http.clen.agree(_)) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), [], _) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
   {==}
 
 def Laws.plan_status(_m, _ls, _body):

@@ -8,12 +8,13 @@
 # 204 or 304, so there is no body; otherwise Transfer-Encoding names
 # `chunked` and the body has reached the end of its last chunk, read chunk
 # by chunk (each a hexadecimal size, CRLF, that many octets, CRLF), meaning
-# a zero size followed by an ended trailer section, or a size that is not
-# hexadecimal (the parse then rejects it); otherwise every Content-Length
-# value is the same decimal `n` and the body holds at least `n` octets. A
-# response with none of these framings (no Content-Length, or values that
-# disagree or do not parse) is never complete before the server closes the
-# connection.
+# a zero size followed by an ended trailer section, or a size that is
+# refused (laws/ChunkSizeHasAtMostElevenDigits.bend; the parse then rejects
+# it); otherwise every Content-Length value is the same decimal `n` and the
+# body holds at least `n` octets, or the values disagree or are not a number
+# (the parse then rejects the response, so it waits for nothing more). A
+# response with none of these framings (no Transfer-Encoding chunked and no
+# Content-Length) is never complete before the server closes the connection.
 #
 # also rests on: laws/InterimStatusIs1xx.bend
 import Base
@@ -113,27 +114,32 @@ law frame_sized:
   for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {True{} == Http.clen.agree(lens) : Bool}
   for n: Nat
-  for e3: {Some{n} == Http.digits.read(Http.first(lens)) : Maybe<&2, Nat>}
+  for e3: {Http.Length{n} == Http.clen.read(lens) : Http.Length}
   {Http.frame(False{}, te, lens) == Http.Sized{n} : Http.Frame}
 
-# LAW (RFC 9112 §6.3 items 5, 8): Content-Length values that disagree leave
-# the body to the close
+# LAW (RFC 9112 §6.3 item 5): Content-Length values that disagree need no
+# body, as the parse rejects them
 law frame_disagree:
   for te: String
   for +lens: List<&2, String>
   for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {False{} == Http.clen.agree(lens) : Bool}
-  {Http.frame(False{}, te, lens) == Http.Closed{} : Http.Frame}
+  {Http.frame(False{}, te, lens) == Http.Bare{} : Http.Frame}
 
-# LAW (RFC 9112 §6.3 item 8): no Content-Length, or one that is not a
-# number, leaves the body to the close
-law frame_unsized:
+# LAW (RFC 9112 §6.3 item 5): nor does a Content-Length that is not a number
+law frame_unread:
   for te: String
   for +lens: List<&2, String>
   for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {True{} == Http.clen.agree(lens) : Bool}
-  for e3: {None{} == Http.digits.read(Http.first(lens)) : Maybe<&2, Nat>}
-  {Http.frame(False{}, te, lens) == Http.Closed{} : Http.Frame}
+  for e3: {Http.BadLength{} == Http.clen.read(lens) : Http.Length}
+  {Http.frame(False{}, te, lens) == Http.Bare{} : Http.Frame}
+
+# LAW (RFC 9112 §6.3 item 8): no Content-Length leaves the body to the close
+law frame_unsized:
+  for te: String
+  for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
+  {Http.frame(False{}, te, []) == Http.Closed{} : Http.Frame}
 
 # LAW: a response with no body is whole as soon as its head is
 law whole_bare:
@@ -171,8 +177,8 @@ law ended_open:
   for f: Nat
   {Http.chunks.ended(1n+f, Http.NoCut{}) == False{} : Bool}
 
-# LAW (RFC 9112 §7.1): a chunk size that is not hexadecimal ends the read,
-# and the parse rejects it
+# LAW (RFC 9112 §7.1): a chunk size that is refused ends the read, and the
+# parse rejects it
 law ended_bad:
   for f: Nat
   for +before: String

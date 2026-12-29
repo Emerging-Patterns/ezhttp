@@ -14,6 +14,8 @@ import ./proofs/CacheReadsKnownDirectives.bend as PCacheReadsKnownDirectives
 import ./proofs/CacheRecordsExpires.bend as PCacheRecordsExpires
 import ./proofs/CacheRecordsMaxAge.bend as PCacheRecordsMaxAge
 import ./proofs/ChunkDataUnchanged.bend as PChunkDataUnchanged
+import ./proofs/ChunkedBodyNeedsLastChunk.bend as PChunkedBodyNeedsLastChunk
+import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostElevenDigits
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks
@@ -68,9 +70,11 @@ import ./proofs/CorsRefusesMissingOrigin.bend as PCorsRefusesMissingOrigin
 import ./proofs/CorsSimpleKeepsBody.bend as PCorsSimpleKeepsBody
 import ./proofs/CorsStarStaysStar.bend as PCorsStarStaysStar
 import ./proofs/CorsVaryOnSpecificOrigin.bend as PCorsVaryOnSpecificOrigin
+import ./proofs/CredentialsStayWithTheirOrigin.bend as PCredentialsStayWithTheirOrigin
 import ./proofs/CutAtFirstEquals.bend as PCutAtFirstEquals
 import ./proofs/DeadlineIsTimeout.bend as PDeadlineIsTimeout
 import ./proofs/DechunkEmptyIsEmpty.bend as PDechunkEmptyIsEmpty
+import ./proofs/DecimalsReadUpTo13Digits.bend as PDecimalsReadUpTo13Digits
 import ./proofs/DeleteRequestLine.bend as PDeleteRequestLine
 import ./proofs/DotSegmentsRemoved.bend as PDotSegmentsRemoved
 import ./proofs/ErrnoNamesAreLinux.bend as PErrnoNamesAreLinux
@@ -146,6 +150,7 @@ import ./proofs/RedirectsFollowLocation.bend as PRedirectsFollowLocation
 import ./proofs/RelativeLocationsMerge.bend as PRelativeLocationsMerge
 import ./proofs/ReplyFieldsKeepTheirLine.bend as PReplyFieldsKeepTheirLine
 import ./proofs/ReplyHeadFramesBody.bend as PReplyHeadFramesBody
+import ./proofs/RequestBodyNeverGuessed.bend as PRequestBodyNeverGuessed
 import ./proofs/RequestBodyOfContentLengthKept.bend as PRequestBodyOfContentLengthKept
 import ./proofs/RequestDisagreeingContentLengthsRejected.bend as PRequestDisagreeingContentLengthsRejected
 import ./proofs/RequestEqualContentLengthsFrameOneBody.bend as PRequestEqualContentLengthsFrameOneBody
@@ -155,6 +160,7 @@ import ./proofs/RequestLineAndHost.bend as PRequestLineAndHost
 import ./proofs/RequestLineOpensWithMethod.bend as PRequestLineOpensWithMethod
 import ./proofs/RequestNeedsBlankLine.bend as PRequestNeedsBlankLine
 import ./proofs/RequestNeedsRequestLine.bend as PRequestNeedsRequestLine
+import ./proofs/RequestReadUntilWhole.bend as PRequestReadUntilWhole
 import ./proofs/RequestWithBothFramingsRejected.bend as PRequestWithBothFramingsRejected
 import ./proofs/RespondOpensWithVersion.bend as PRespondOpensWithVersion
 import ./proofs/ResponseCompleteByFraming.bend as PResponseCompleteByFraming

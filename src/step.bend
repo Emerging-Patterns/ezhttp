@@ -132,27 +132,142 @@ def step.accepted(
     case Done{value}:
       Took{value}
 
-# --- when a request has all arrived (trusted in src/server.bend) ---
+# --- when a request has all arrived (laws/RequestReadUntilWhole.bend) ---
 
-# a Content-Length that reads, or none
-def step.clen(m: Maybe<&2, Nat>) -> Nat:
-  match m:
-    case None{}:
-      0n
-    case Some{n}:
-      n
+# a request's body by its Content-Length: none without one, and nothing to
+# wait for when it does not read, as the request is bad
+def step.frame.len(l: Http.Length) -> Http.Frame:
+  match l:
+    case Http.NoLength{}:
+      Http.Bare{}
+    case Http.Length{n}:
+      Http.Sized{n}
+    case Http.BadLength{}:
+      Http.Bare{}
 
-# octets a request needs in all once its head has ended: the head, its blank
-# line and the octets its Content-Length names (0 when it names none)
-def step.need.of(c: Http.Cut) -> Maybe<&2, Nat>:
+# a request that is not chunked: bad when Transfer-Encoding names some other
+# coding, so there is nothing to wait for
+def step.frame.plain(l: Http.Length, plain: Bool) -> Http.Frame:
+  match plain:
+    case False{}:
+      Http.Bare{}
+    case True{}:
+      step.frame.len(l)
+
+# a chunked request: bad when it sends a Content-Length too
+def step.frame.clash(present: Bool) -> Http.Frame:
+  match present:
+    case True{}:
+      Http.Bare{}
+    case False{}:
+      Http.Chunked{}
+
+# chunked framing, or Content-Length, or no body
+def step.frame.te(
+  te: String,
+  +lens: List<&2, String>,
+  chunked: Bool
+) -> Http.Frame:
+  match chunked:
+    case False{}:
+      step.frame.plain(Http.clen.read(lens), String.is_empty(te))
+    case True{}:
+      step.frame.clash(Http.clen.any(lens))
+
+# a request whose Content-Length values disagree is bad
+def step.frame.agree(
+  +te: String,
+  +lens: List<&2, String>,
+  ok: Bool
+) -> Http.Frame:
+  match ok:
+    case False{}:
+      Http.Bare{}
+    case True{}:
+      step.frame.te(te, lens,
+        String.contains(String.to_lower(te), "chunked"))
+
+# how a request's body is framed, decided as Http.ask decides it; a request
+# that is bad by its head alone waits for no body
+def step.frame(te: String, +lens: List<&2, String>) -> Http.Frame:
+  step.frame.agree(te, lens, Http.clen.agree(lens))
+
+# where a request stands: its head has not ended, or how much of its body
+# has arrived
+type Wait is Data:
+  Head{raw: String}
+  Body{body: Http.Hear}
+
+# a request's text, once it is known whether its head has ended
+def step.wait.at(raw: String, c: Http.Cut) -> Wait:
   match c:
     case Http.NoCut{}:
-      None{}
-    case Http.Cut{+before, after}:
-      Some{Nat.add(Nat.add(String.length(before), 4n),
-        step.clen(Http.digits.read(Http.first(
-          Http.head.values(String.lines(before), "content-length")))))}
+      Head{raw}
+    case Http.Cut{before, after}:
+      +ls = String.lines(before)
+      Body{Http.hear.body(step.frame(Http.head.go(ls, "transfer-encoding"),
+        Http.head.values(ls, "content-length")), after)}
 
-# octets a request needs in all, none while its head has not ended
-def step.need(+text: String) -> Maybe<&2, Nat>:
-  step.need.of(Http.divide(text, "\r\n\r\n"))
+# where a request stands, read from all the text received so far
+def step.wait.of(+raw: String) -> Wait:
+  step.wait.at(raw, Http.divide(raw, "\r\n\r\n"))
+
+# where a request stands once more text, b, has arrived
+def step.wait.more(w: Wait, +b: String) -> Wait:
+  match w:
+    case Head{raw}:
+      step.wait.of(raw ++ b)
+    case Body{h}:
+      Body{Http.hear.more(h, b)}
+
+# whether the text at the end of a chunk's data is something other than its
+# CRLF
+def step.torn.at(rest: String) -> Bool:
+  match rest:
+    case SNil{}:
+      False{}
+    case SCon{+a, t}:
+      match t:
+        case SNil{}:
+          False{}
+        case SCon{+b, +u}:
+          Bool.not(String.starts_with(SCon{a, SCon{b, u}}, "\r\n"))
+
+# whether a chunked body can never be whole: a chunk ran past its size
+def step.torn.walk(w: Http.Walk) -> Bool:
+  match w:
+    case Http.Ended{}:
+      False{}
+    case Http.Hold{fuel, rest}:
+      False{}
+    case Http.Owed{fuel, owed}:
+      False{}
+    case Http.Tail{fuel, left, rest}:
+      step.torn.at(rest)
+
+# whether a chunked body's walk is over: ended, or torn
+def step.over(+w: Http.Walk) -> Bool:
+  Bool.or(Http.walk.done(w), step.torn.walk(w))
+
+# whether a body is one that nothing more will change
+def step.settled(h: Http.Hear) -> Bool:
+  match h:
+    case Http.Heads{fuel, asked, raw}:
+      False{}
+    case Http.Whole{}:
+      True{}
+    case Http.Never{}:
+      False{}
+    case Http.Count{n, have}:
+      Nat.is_ge(have, n)
+    case Http.Walking{+w}:
+      step.over(w)
+
+# whether the server has all it needs of a request: nothing that arrives
+# after this changes how it is read
+def step.wait.done(w: Wait) -> Bool:
+  match w:
+    case Head{raw}:
+      False{}
+    case Body{h}:
+      step.settled(h)

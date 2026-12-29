@@ -1,9 +1,10 @@
 # `http.get_opts` with `follow` set follows redirects, and so does
 # `http.request_opts` when the method is GET. GET is the only method that
 # follows them (a POST, PUT or DELETE answers a redirect as its response;
-# 303-to-GET is not done), so every hop is a GET with the caller's headers
-# and timeout; the first carries the caller's body and the hops after it
-# none. A chain is at most 10 hops (httpx allows 20); a chain that runs out
+# 303-to-GET is not done), so every hop is a GET with the caller's timeout
+# and headers, but for the credentials once a hop leaves the origin they were
+# given for (laws/CredentialsStayWithTheirOrigin.bend); the first carries the
+# caller's body and the hops after it none. A chain is at most 10 hops (httpx allows 20); a chain that runs out
 # answers its last response, a redirect. A Location is resolved against the
 # current URL as RFC 3986 §5.2 resolves a reference against a base URI. The
 # decisions live in `src/redirect.bend`, which does no IO; `client.follow`

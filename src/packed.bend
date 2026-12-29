@@ -25,8 +25,9 @@
 # the head, else exactly the first `n` of them
 # (laws/ContentLengthFramesBody.bend); every octet after the head when
 # `Closed`; when `Chunked`, the chunks from the head's end, at most as many
-# as there are octets after it (else `the chunked body is truncated`): a
-# chunk-size line with no CRLF after it ends the body; otherwise
+# as there are octets after it (else `the chunked body is truncated`): with
+# no CRLF left to end a chunk-size line it is torn with `chunk.short()`, as
+# its last chunk never came (laws/ChunkedBodyNeedsLastChunk.bend); otherwise
 # `chunk.size` of the line before its CRLF is acted on: `SizeBad` is torn
 # with its reason, `SizeLast` ends the body, and `SizeData{n}` is torn with
 # `chunk.short()` unless `n` octets and then CR LF follow the line's CRLF,
@@ -156,7 +157,7 @@ def packed.chunk.line(
   (b, line) = r
   packed.chunk.size(b, d, len, acc, Http.chunk.size(line), go)
 
-# a chunk-size line that ends at i, or none ends: the body ends there
+# a chunk-size line that ends at i, or none ends: the body was cut short
 def packed.chunk.at(
   r: Bytes.Bytes & Maybe<&2, U32>,
   +p: U32,
@@ -167,7 +168,7 @@ def packed.chunk.at(
   (b, at) = r
   match at:
     case None{}:
-      Parts{acc}
+      Bad{Http.chunk.short()}
     case Some{+i}:
       packed.chunk.line(packed.text(b, p, (i - p : U32)), (i + 2 : U32),
         len, acc, go)

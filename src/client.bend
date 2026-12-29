@@ -191,12 +191,13 @@ def client.after(
 # Trusted, not proved: it sends a GET to the URL it is given (with the
 # caller's body on the first hop only), asks `redirect.plan` about the
 # response with the hops it has left (10 to start), sends the next GET to a
-# `Go` target with the same headers and timeout and one hop fewer, and
-# answers the response on a `Stop`, on a failed exchange, or when no hops
-# are left. It is IO sequencing over the wire effect, which no law can
+# `Go` target with the headers `redirect.headers` gives, the same timeout and
+# one hop fewer, and answers the response on a `Stop`, on a failed exchange,
+# or when no hops are left. It is IO sequencing over the wire effect, which no law can
 # state; every decision it acts on is src/redirect.bend's, proved under
 # laws/ (the redirect guarantees, such as
-# laws/RedirectsFollowLocation.bend).
+# laws/RedirectsFollowLocation.bend and
+# laws/CredentialsStayWithTheirOrigin.bend).
 def client.follow(
   +left: Nat,
   +url: String,
@@ -211,7 +212,8 @@ def client.follow(
       do IO<Response>:
         r : Response <- client.timed("GET", url, headers, body, ms)
         client.after(client.hop(left, url, r),
-          next => client.follow(p, next, headers, Body.Empty{}, ms))
+          +next => client.follow(p, next,
+            Redirect.redirect.headers(url, next, headers), Body.Empty{}, ms))
 
 # a request once it is known whether it follows redirects
 def client.request.go(

@@ -7,8 +7,10 @@
 # `Content-Length and Transfer-Encoding conflict` when Transfer-Encoding
 # names `chunked` and a Content-Length is present (RFC 9112 §6.3 item 3);
 # chunked when Transfer-Encoding names `chunked` (item 4); sized by the
-# Content-Length when it reads as a number; and framed by the close
-# otherwise (item 8); and for every body, `parse_response`'s reading of that
+# Content-Length when it reads as a number (what does:
+# laws/DecimalsReadUpTo13Digits.bend); torn with `Content-Length is not a
+# number of at most 13 digits` when it does not (item 5); and framed by the
+# close when there is none (item 8); and for every body, `parse_response`'s reading of that
 # head and body is exactly what the plan says of the body (`plan.text`). For
 # every method flag, head text and text after it whose head is not skipped
 # as interim (laws/InterimResponsesSkipped.bend), the client's reading of
@@ -16,10 +18,11 @@
 # (`head.final`: no body for `HEAD`, 1xx, 204 or 304, RFC 9110 §6.4.1). For
 # every chunk-size line `h` and the text `r` after it, the chunked decoder's
 # step is decided by the line alone (`chunk.size`) and then `r`
-# (`chunk.next`): `chunk size is not hexadecimal` when its size is not hex
-# digits, the last chunk when the size is 0, and otherwise the next chunk
-# header when that many octets and a CRLF follow, else `the chunked body
-# stopped short` (RFC 9112 §7.1).
+# (`chunk.next`): refused when its size is not a hexadecimal number of at
+# most 11 digits (laws/ChunkSizeHasAtMostElevenDigits.bend), the last chunk
+# when the size is 0, and otherwise the next chunk header when that many
+# octets and a CRLF follow, else `the chunked body stopped short` (RFC 9112
+# §7.1).
 import Base
 import ../src/http.bend as Http
 
@@ -80,21 +83,34 @@ law plan_sized:
   for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
     "transfer-encoding")), "chunked") : Bool}
   for k: Nat
-  for e3: {Some{k} == Http.digits.read(Http.first(Http.head.values(ls,
-    "content-length"))) : Maybe<&2, Nat>}
+  for e3: {Http.Length{k} == Http.clen.read(Http.head.values(ls,
+    "content-length")) : Http.Length}
   {Http.head.plan(Some{n}, ls)
     == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
 
-# LAW (RFC 9112 §6.3 item 8): otherwise the body runs to the close
-law plan_closed:
+# LAW (RFC 9112 §6.3 item 5): otherwise a Content-Length that does not read
+# as a number is torn
+law plan_unread:
   for n: U32
   for +ls: List<&2, String>
   for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
     : Bool}
   for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
     "transfer-encoding")), "chunked") : Bool}
-  for e3: {None{} == Http.digits.read(Http.first(Http.head.values(ls,
-    "content-length"))) : Maybe<&2, Nat>}
+  for e3: {Http.BadLength{} == Http.clen.read(Http.head.values(ls,
+    "content-length")) : Http.Length}
+  {Http.head.plan(Some{n}, ls)
+    == Http.Unplanned{"Content-Length is not a number of at most 13 digits"}
+    : Http.Plan}
+
+# LAW (RFC 9112 §6.3 item 8): with no Content-Length either the body runs to
+# the close
+law plan_closed:
+  for n: U32
+  for +ls: List<&2, String>
+  for e1: {[] == Http.head.values(ls, "content-length") : List<&2, String>}
+  for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
+    "transfer-encoding")), "chunked") : Bool}
   {Http.head.plan(Some{n}, ls)
     == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
 

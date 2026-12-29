@@ -111,15 +111,21 @@ keeps the connection open after a whole response is not waited on; only a
 response with none of those framings is read until the server closes. A timeout comes back as `Err` with a
 reason starting `timed out: `, and `http.timed_out(r)` tells it apart from
 other failures. With `follow` set it follows 301, 302, 303, 307 and 308 for up
-to 10 hops. Each hop is a GET with the same headers and timeout. A
+to 10 hops. Each hop is a GET with the same timeout and headers. A
 `Location` is resolved against the current URL as RFC 3986 §5.2 resolves a
 reference: an absolute `http(s)://` URL is taken as it is, `//host/...` keeps
 the scheme, an absolute path keeps the scheme, host and port, and a query or
 a relative path such as `web/` is merged with the current path, dot segments
-removed. An empty `Location`, a fragment, or another scheme ends the chain. The
-caller's headers go to every hop, credentials included, so only follow
-redirects from hosts you trust with them. The client and redirect guarantees
-under [laws/](laws/) state this (such as
+removed. An empty `Location`, a fragment, or another scheme ends the chain.
+Once a hop leads to another scheme, host or port, `Authorization`, `Cookie`,
+`Proxy-Authorization` and `Host` are left out from there on
+([laws/CredentialsStayWithTheirOrigin.bend](laws/CredentialsStayWithTheirOrigin.bend));
+only a host's own move from `http` on port 80 to `https` on port 443 keeps
+them. A token in a header of any other name, such as `X-Api-Key`, goes along,
+so follow redirects with one only from hosts you trust with it. To send a
+credential to another origin, leave `follow` unset, read the `Location`
+yourself and ask again. The client and redirect guarantees under
+[laws/](laws/) state this (such as
 [laws/RedirectsFollowLocation.bend](laws/RedirectsFollowLocation.bend)). They
 are new after ezhttp 0.10.0.
 
@@ -485,13 +491,20 @@ laws are stated on the pure definitions under `src/`, and each re-export in
 - [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) HTTP/1.1 Message Syntax
   and Routing: header section ended by a blank line (§2.1), origin-form
   request-target (§3.2.1), `OPTIONS *` asterisk-form (§3.2.4), status-line
-  `HTTP/1.1` (§4), `Content-Length` values that disagree and
-  `Content-Length` together with `Transfer-Encoding` are rejected, while
-  identical `Content-Length` values are that one length (§6.3), chunked
+  `HTTP/1.1` (§4), `Content-Length` values that disagree, one that is not a
+  number of at most 13 digits, and `Content-Length` together with
+  `Transfer-Encoding` are rejected, while identical `Content-Length` values
+  are that one length, a request with neither has no body, and one with a
+  `Transfer-Encoding` other than chunked is rejected (§6.3), as is one with
+  whitespace between a header name and its colon (§5.1), chunked
   bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
-  size, and a size of 0 that ends the body before any trailer (§7.1),
+  size or one of more than 11 digits, which is refused, and a size of 0 that
+  ends the body before any trailer (§7.1),
   `Connection: close` (§9.6). A body shorter than its `Content-Length` is
-  torn (client response) or bad (server request). Absolute-form is rejected.
+  torn (client response) or bad (server request), and so is a chunked body
+  that ends before its last chunk (§8). The server reads a request until its
+  body has arrived, whether a Content-Length or its chunks frame it, and
+  however it is split on the way. Absolute-form is rejected.
   The client skips interim 1xx responses (RFC 9110 §15.2) and reads no body
   for a reply to HEAD or a 1xx, 204 or 304 status (§6.3 item 1).
 - [RFC 7578](https://www.rfc-editor.org/rfc/rfc7578) multipart/form-data:
