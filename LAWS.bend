@@ -52,6 +52,7 @@ import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
 import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
+import ./laws/ClientsGetBoundedTime.bend as ClientsGetBoundedTime
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
 import ./laws/ContentLengthRejectsJunk.bend as ContentLengthRejectsJunk

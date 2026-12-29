@@ -272,6 +272,15 @@ made from the request cannot add a header
 response to HEAD, and a 204 or 304, is written with an empty body. The request reaches
 the handler as text (decoded from the octets that arrived as UTF-8).
 
+A client has 60 s, and 2 ms more for each octet, to send its request, and
+again to take each 64 KiB of its reply, so one that sends nothing, sends an
+octet now and then or stops reading does not hold a connection for ever, and
+one that keeps up 500 octets a second is never cut off. A request that is late
+is answered `408`; a client that sent nothing is closed without an answer
+([laws/ClientsGetBoundedTime.bend](laws/ClientsGetBoundedTime.bend)). The time
+your handler takes is not counted. `http.serve_opts` below sets the 60 s. There
+is no limit on the size of a request.
+
 A connection that fails (a failed accept, recv or send, such as a client resetting
 mid-request) is closed and logged to stderr as one line, `ezhttp: <phase>: <why>`; it
 counts toward `limit`. The server guarantees under [laws/](laws/) state this (such
@@ -288,6 +297,11 @@ It answers a `Server.Answer`: `text_reply(status, headers, body)` (UTF-8),
 `stream_reply(status, headers, chan)`, written chunked as a producer sends
 `Bytes` on the channel, until it closes the channel, so a large reply is
 written in flat memory. The plain serves are these with a text handler.
+
+`http.serve_opts(~C, handle, ctx, host, port, limit, max, wait_ms)` and
+`http.serve_forever_opts` (the same without `limit`) are `http.serve_io_with`
+and `http.serve_forever_with` that also say how long a client gets: `wait_ms`
+in place of the 60000 the others give, 0 for no limit.
 
 <!-- x-release-please-start-version -->
 ```
@@ -485,8 +499,9 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   DELETE (§9.2.2), method tokens case-sensitive (§9.3), HEAD response body
   omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
   §9.3.7), reason-phrases for 200, 201, 202, 204, 301, 302, 303, 304, 307,
-  308, 400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 429 (RFC 6585 §4),
-  500, 501, 502, 503 and 504 (§15).
+  308, 400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429 (RFC 6585
+  §4), 500, 501, 502, 503 and 504 (§15). A request that is late is answered 408
+  (§15.5.9).
   A 204 or 304 response is written with an empty body (§15.3.5, §15.4.5).
 - [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) HTTP/1.1 Message Syntax
   and Routing: header section ended by a blank line (§2.1), origin-form

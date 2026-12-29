@@ -47,6 +47,17 @@ def sub_zero(n):
     case 1n+p:
       {==}
 
+law add_zero:
+  for n: Nat
+  {Nat.add(n, 0n) == n : Nat}
+
+def add_zero(n):
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      Equal.cong(Nat, Nat, x => 1n+x, Nat.add(p, 0n), p, add_zero(p))
+
 law sub_add:
   for a: Nat
   for +b: Nat

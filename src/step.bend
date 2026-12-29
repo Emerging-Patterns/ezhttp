@@ -89,9 +89,11 @@ type Accept<-A: Type> is Type:
 
 # what the accept loops hand each fork: the slots a concurrency limit
 # allows and whether there is one (`limited`), and the channel a fork says
-# it is done on and whether a loop waits for it (`tracked`)
+# it is done on and whether a loop waits for it (`tracked`), and how long a
+# client gets, in ms (`wait`, 0: no limit)
 type Pool is Data:
-  Pool{slots: Chan(Unit), limited: Bool, done: Chan(Unit), tracked: Bool}
+  Pool{slots: Chan(Unit), limited: Bool, done: Chan(Unit), tracked: Bool,
+    wait: Nat}
 
 # the pool of a serve of at most `max` connections at once: limited unless
 # `max` is 0, its forks joined on `done` (laws/MaxZeroIsNoLimit.bend)
@@ -99,19 +101,25 @@ def step.pool(
   slots: Chan(Unit),
   +max: U32,
   done: Chan(Unit),
-  tracked: Bool
+  tracked: Bool,
+  wait: U32
 ) -> Pool:
-  Pool{slots, U32.is_ne(max, 0), done, tracked}
+  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait)}
 
 # whether a pool's forks take a slot
 def step.pool.limited(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked} = pool
+  Pool{slots, limited, done, tracked, wait} = pool
   limited
 
 # the channel a pool's forks say they are done on
 def step.pool.done(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked} = pool
+  Pool{slots, limited, done, tracked, wait} = pool
   done
+
+# how long a pool's forks give a client, in ms (0: no limit)
+def step.pool.wait(pool: Pool) -> Nat:
+  Pool{slots, limited, done, tracked, wait} = pool
+  wait
 
 # a failed accept once it is known whether its deadline passed
 def step.missed(-A: Type, +why: String, late: Bool) -> Accept<A>:
@@ -260,3 +268,101 @@ def step.wait.done(w: Wait) -> Bool:
       False{}
     case Body{h}:
       step.settled(h)
+
+# --- how long a client gets (laws/ClientsGetBoundedTime.bend) ---
+
+# how long, in ms, a request or a reply of so many octets may take: `wait`,
+# and 2 ms more for each octet. A client that keeps up 500 octets a second is
+# never cut off, however large the body; one that sends nothing, or an octet
+# now and then, is cut off soon after `wait`.
+def step.budget(wait: Nat, +octets: Nat) -> Nat:
+  Nat.add(wait, Nat.add(octets, octets))
+
+# the longest deadline bend-kit-wire's effects take, in ms: 2^31 - 1
+def step.longest() -> Nat:
+  2147483647n
+
+# a deadline of the time left, within 1 ms and the longest one: a deadline of
+# 0 would be none
+def step.within(+longest: Nat, +left: Nat, far: Bool) -> Nat:
+  match left far:
+    case 0n _:
+      1n
+    case 1n+_l True{}:
+      longest
+    case 1n+l False{}:
+      1n+l
+
+# the deadline of the next receive, in ms, once `spent` ms have gone by and
+# so many octets have arrived; 0, no deadline, when `wait` is 0
+def step.recv.ms(+longest: Nat, wait: Nat, spent: Nat, octets: Nat) -> Nat:
+  match wait:
+    case 0n:
+      0n
+    case 1n+w:
+      +left = Nat.sub(step.budget(1n+w, octets), spent)
+      step.within(longest, left, Nat.is_lt(longest, left))
+
+# the deadline of a send of so many octets, in ms; the longest when `wait` is
+# 0, as bend-kit-wire's `send.words.deadline` takes no other for none
+def step.send.ms(+longest: Nat, wait: Nat, octets: Nat) -> Nat:
+  match wait:
+    case 0n:
+      longest
+    case 1n+w:
+      step.recv.ms(longest, 1n+w, 0n, octets)
+
+# the most octets one send of a reply takes. A longer reply is sent in
+# pieces, each with its own deadline, so that a client that stops reading is
+# noticed however long the reply is.
+def step.piece.most() -> Nat:
+  65536n
+
+# how many of the octets left go into the next send
+def step.piece(+most: Nat, +left: Nat) -> Nat:
+  Nat.min(left, most)
+
+# how many are left after it
+def step.piece.rest(+most: Nat, +left: Nat) -> Nat:
+  Nat.sub(left, step.piece(most, left))
+
+# how a request stands for time: how long it is given, when its connection's
+# fork began, on the clock of Base's `IO.now`, and the octets received
+type Time is Data:
+  Time{wait: Nat, since: Nat, octets: Nat}
+
+# the time once more text has arrived
+def step.time.more(t: Time, text: String) -> Time:
+  Time{wait, since, octets} = t
+  Time{wait, since, Nat.add(Http.octs.len(text), octets)}
+
+# the deadline of the next receive, from what the clock says now
+def step.time.ms(+longest: Nat, t: Time, now: Nat) -> Nat:
+  Time{wait, since, octets} = t
+  step.recv.ms(longest, wait, Nat.sub(now, since), octets)
+
+# whether any of the request has arrived
+def step.time.any(t: Time) -> Bool:
+  Time{wait, since, octets} = t
+  Nat.is_lt(0n, octets)
+
+# what the server heard of a request: all it needs, parsed; a failure, whose
+# line is logged; or part of one when its time ran out, which is answered
+type Heard is Data:
+  Asked{req: Http.Request}
+  Failed{line: String}
+  Late{reply: Http.Reply}
+
+# a failed receive once it is known whether part of a request ran out of time
+def step.heard.of(why: String, late: Bool) -> Heard:
+  match late:
+    case True{}:
+      Late{Http.Reply{408, [], "the request did not arrive in time"}}
+    case False{}:
+      Failed{step.line("read", why)}
+
+# a failed receive: when its deadline passed (ETIMEDOUT, 110) with part of a
+# request there, the client is told so (RFC 9110 §15.5.9); a client that has
+# sent nothing asked for nothing, so its connection is closed
+def step.heard(code: U32, why: String, t: Time) -> Heard:
+  step.heard.of(why, Bool.and(U32.is_eq(code, 110), step.time.any(t)))
