@@ -10,10 +10,16 @@
 # (laws/RequestEqualContentLengthsFrameOneBody.bend). Nor is a framing field
 # missed for how it is written: a request with a header line that has a space
 # or a tab before its first colon is bad (§5.1), and no other line is taken
-# for one.
+# for one. An HTTP/1.0 request that sends a Transfer-Encoding is bad, whatever
+# its value, Content-Length or not (§6.1): HTTP/1.0 has no such field, so
+# whatever passed the request on may have framed it by the rest.
+#
+# also rests on: laws/RequestLinesNotMisread.bend (what is said here of a
+# head's lines holds of the request)
 import Base
 import ../src/http.bend as Http
 import ./defs/CharacterAbsent.bend as D1
+import ./defs/HeadRefused.bend as R
 
 # LAW (RFC 9112 §6.3 item 7): a request with neither framing field has an
 # empty body
@@ -53,24 +59,24 @@ law ask_coded:
 
 # LAW (RFC 9112 §5.1): a request with whitespace between a header name and
 # its colon is bad
-law ask_spaced:
+law fault_spaced:
   for +start: String
   for +ls: List<&2, String>
-  for body: String
   for e: {True{} == Http.head.spaced(ls) : Bool}
-  {Http.ask.head(start <> ls, body)
-    == Http.Bad{"a header name has whitespace before its colon"}
-    : Http.Request}
+  {Http.head.fault.lines(start <> ls)
+    == Some{"a header name has whitespace before its colon"}
+    : Maybe<&2, String>}
 
-# LAW (RFC 9112 §5.1): any other request is read by its lines
-law ask_unspaced:
+# LAW (RFC 9112 §6.1): an HTTP/1.0 request with a Transfer-Encoding is bad
+law fault_coded_old:
   for +start: String
   for +ls: List<&2, String>
-  for +body: String
-  for e: {False{} == Http.head.spaced(ls) : Bool}
-  {Http.ask.head(start <> ls, body)
-    == Http.ask.parts(String.split(start, ' '), start <> ls, body)
-    : Http.Request}
+  for +v: String
+  for +more: List<&2, String>
+  for ev: {"HTTP/1.0" == Http.version.of(start) : String}
+  for et: {v <> more == Http.head.values(ls, "transfer-encoding")
+    : List<&2, String>}
+  {R.refused(Http.head.fault.lines(start <> ls)) == True{} : Bool}
 
 # LAW (RFC 9112 §5.1): a space or tab before a line's first colon is found,
 # whichever line it is on

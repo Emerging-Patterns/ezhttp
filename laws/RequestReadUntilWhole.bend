@@ -8,8 +8,9 @@
 # is a chunked one whose trailer section has not ended (RFC 9112 §7.1.2). So
 # the server neither answers a request that is still arriving nor waits for
 # more than its head frames: the chunks up to the last one, the octets its
-# Content-Length names, or nothing. A head whose framing fields are refused
-# is answered at once: it says of no text where the body would end.
+# Content-Length names, or nothing. A head that is refused, for its framing
+# fields or for what laws/RequestLinesNotMisread.bend says, is answered at
+# once: it says of no text where the body would end.
 import Base
 import ../src/http.bend as Http
 import ../src/step.bend as Step
@@ -37,7 +38,20 @@ law wait_open:
   for +e: {False{} == Step.step.wait.done(Step.step.wait.of(a)) : Bool}
   {Bool.or(Arr.bad(Http.ask(a)), Arr.trailing(a)) == True{} : Bool}
 
-# --- framing fields that are refused wait for no body ---
+# --- a head that is refused waits for no body ---
+
+# LAW (RFC 9112 §2.2, §3.2, §5.1, §5.2, §6.1): a head that is refused whatever
+# its body
+law refused_head:
+  for +raw: String
+  for +before: String
+  for +after: String
+  for +why: String
+  for e: {Some{why} == Http.head.fault(before) : Maybe<&2, String>}
+  {Step.step.wait.done(Step.step.wait.at(raw, Http.Cut{before, after}))
+    == True{} : Bool}
+
+# --- nor do framing fields that are refused ---
 
 # LAW (RFC 9112 §6.3 item 4): a last transfer coding other than chunked
 law refused_coding:

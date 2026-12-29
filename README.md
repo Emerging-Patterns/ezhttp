@@ -490,15 +490,14 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `https` selects the TLS wire path and port 443. The TLS handshake itself
   is bend-kit-wire's.
 - [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) HTTP Semantics:
-  case-insensitive field names (§5.1), optional whitespace trimmed and
-  obs-fold rejected (§5.5), `Host` on every HTTP/1.1 client request, with
-  the port when it is not the scheme's default (§7.2),
-  `Content-Length` as an exact octet count, omitted when the body is empty,
-  except on POST, PUT and PATCH, which then say `Content-Length: 0` (§8.6), the
-  first of a repeated field is the one lookup returns (§5.2), safe methods
-  GET / HEAD / OPTIONS (§9.2.1), idempotent methods adding PUT / DELETE
-  (§9.2.2), method tokens case-sensitive (§9.3), HEAD response body
-  omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
+  case-insensitive field names (§5.1), optional whitespace trimmed (§5.5),
+  `Host` on every HTTP/1.1 client request, with the port when it is not the
+  scheme's default (§7.2), `Content-Length` as an exact octet count, omitted
+  when the body is empty, except on POST, PUT and PATCH, which then say
+  `Content-Length: 0` (§8.6), the first of a repeated field is the one lookup
+  returns (§5.2), safe methods GET / HEAD / OPTIONS (§9.2.1), idempotent
+  methods adding PUT / DELETE (§9.2.2), method tokens case-sensitive (§9.3),
+  HEAD response body omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
   §9.3.7), reason-phrases for 200, 201, 202, 204, 301, 302, 303, 304, 307,
   308, 400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429 (RFC 6585
   §4), 500, 501, 502, 503 and 504 (§15). A request that is late is answered 408
@@ -515,8 +514,12 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `Transfer-Encoding` fields, so that a request whose last coding is another
   is rejected and such a response runs to the close (§6.3); a request with
   whitespace between a header name and its colon is rejected, and in a
-  response that whitespace is dropped (§5.1), chunked
-  bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
+  response that whitespace is dropped (§5.1); the server also rejects, with a
+  400, an HTTP/1.1 request without `Host` and any request with two or with one
+  that is not a host and port (§3.2), a request head with a line that starts
+  with whitespace (§2.2, obs-fold §5.2), a CR without an LF (§2.2) or a NUL (RFC
+  9110 §5.5), and an HTTP/1.0 request with a `Transfer-Encoding` (§6.1);
+  chunked bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
   size or one of more than 11 digits, which is refused, and a size of 0 that
   ends the body before any trailer (§7.1),
   `Connection: close` (§9.6). A body shorter than its `Content-Length` is
@@ -571,5 +574,6 @@ server, multipart bodies, pipelining, trailers, 1xx / `Expect`, a shared
 cache or IMF-fixdate arithmetic, a full cookie jar (public suffix, eviction,
 the Expires clock, SameSite cross-site suppression), `allow_origin_regex`,
 IPv6 zone identifiers, absolute-form request-targets, and unfolding
-obs-fold (it is rejected). Userinfo is stripped, not turned into
+obs-fold (a request with it is rejected, and in a response the folded line is
+not joined to its field). Userinfo is stripped, not turned into
 `Authorization`.

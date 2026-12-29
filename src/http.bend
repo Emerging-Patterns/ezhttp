@@ -3,6 +3,7 @@
 # message syntax and framing follow RFC 9112. TLS is outside this module.
 import Base
 import ./safe.bend as Safe
+import ./url.bend as Url
 
 # a string divided at the first occurrence of a pattern, or not divided at all
 type Cut is Data:
@@ -455,10 +456,20 @@ def chunks(fuel: Nat, c: Cut) -> String:
 def dechunk(+s: String) -> String:
   chunks(String.length(s), divide(s, "\r\n"))
 
+# whether a line starts with a prefix, once in lower case
+def head.opens(prefix: String, line: String) -> Bool:
+  match prefix line:
+    case SNil{} _:
+      True{}
+    case SCon{p, pt} SNil{}:
+      False{}
+    case SCon{p, pt} SCon{c, ct}:
+      Safe.all.step(Char.is_eq(Char.to_lower(c), p), _u => head.opens(pt, ct))
+
 # whether a head line names this header (field names are case-insensitive:
 # RFC 9110 §5.1)
 def head.hit(h: String, +name: String) -> Bool:
-  String.starts_with(String.to_lower(h), name ++ ":")
+  head.opens(name ++ ":", h)
 
 # a space or a tab, HTTP's only whitespace within a line (RFC 9110 §5.6.3)
 def blank(+c: Char) -> Bool:
@@ -518,14 +529,14 @@ def head.value(h: String, name: String) -> String:
 # cons a value when the line is the header asked for
 def head.values.cons(
   hit: Bool,
-  value: String,
+  value: Unit -> String,
   rest: Unit -> List<&2, String>
 ) -> List<&2, String>:
   match hit:
     case False{}:
       rest(Unit{})
     case True{}:
-      value <> rest(Unit{})
+      value(Unit{}) <> rest(Unit{})
 
 # every value a head gave a header, in order (RFC 9112 §6.3 lists Content-Length)
 def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
@@ -533,8 +544,8 @@ def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
     case []:
       []
     case +h <> t:
-      head.values.cons(head.hit(h, name), head.value(h, name),
-        _u => head.values(t, name))
+      head.values.cons(head.hit(h, name), _u => head.value(h, name),
+        _v => head.values(t, name))
 
 # --- a response's header names (laws/ResponseNamesReadWithoutBlanks.bend) ---
 
@@ -587,7 +598,7 @@ def head.tight(ls: List<&2, String>) -> List<&2, String>:
 # a response head's lines. A server that writes `Content-Length : 5` is read
 # as it means: RFC 9112 §5.1 has a proxy remove that whitespace from a
 # response, so a client behind one sees the field. A request with such a line
-# is refused (ask.spaced).
+# is refused (head.fault.lines).
 def head.lines(before: String) -> List<&2, String>:
   head.tight(String.lines(before))
 
@@ -1699,32 +1710,282 @@ def head.spaced(ls: List<&2, String>) -> Bool:
     case h <> t:
       Bool.or(name.spaced(h, False{}), head.spaced(t))
 
-# a head once it is known whether a header name has whitespace after it. Such
-# a line names no field here, so a Content-Length or Transfer-Encoding in it
+# --- what a request's head is refused for (laws/RequestLinesNotMisread.bend,
+# laws/RequestNamesItsHost.bend, laws/RequestBodyNeverGuessed.bend) ---
+
+# a search that is over, or goes on
+def search.step(found: Bool, rest: Unit -> Bool) -> Bool:
+  match found:
+    case True{}:
+      True{}
+    case False{}:
+      rest(Unit{})
+
+# whether a head holds a CR that no LF comes after, or a NUL; `cr` says
+# whether the character before this text is a CR. A head is cut before the CR
+# LF CR LF that ends it, so a CR it ends with is followed by another CR.
+def head.stray(s: String, cr: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      cr
+    case SCon{+h, t}:
+      search.step(Bool.or(Char.is_eq(h, Chr{0}),
+        Bool.and(cr, Bool.not(Char.is_eq(h, '\n')))),
+        _u => head.stray(t, Char.is_eq(h, '\r')))
+
+# whether a line of a head starts with a space or a tab; `first` says whether
+# this text starts a line
+def head.folded(s: String, first: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{+h, t}:
+      search.step(Bool.and(first, blank(h)),
+        _u => head.folded(t, Char.is_eq(h, '\n')))
+
+# the third of a request line's words
+def third(ps: List<&2, String>) -> String:
+  match ps:
+    case []:
+      ""
+    case _h <> t:
+      second(t)
+
+# the HTTP-version a request line names, without the CR that ends the line
+def version.of(start: String) -> String:
+  first(String.split(third(String.split(start, ' ')), '\r'))
+
+# what a character of a Host value is: one a name may hold, the `%` two hex
+# digits follow, the `:` a port follows, or none of these
+type HostChar is Data:
+  Plain{}
+  Percent{}
+  Colon{}
+  Alien{}
+
+# the characters a host's name is made of, but for `%` and its digits:
+# unreserved and sub-delims (RFC 3986 §2.2, §2.3, §3.2.2)
+def host.plain() -> String:
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;="
+
+# a character by whether it is a `%`, a `:` or one a name may hold
+def host.char.of(percent: Bool, colon: Bool, plain: Bool) -> HostChar:
+  match percent colon plain:
+    case True{} _ _:
+      Percent{}
+    case False{} True{} _:
+      Colon{}
+    case False{} False{} True{}:
+      Plain{}
+    case False{} False{} False{}:
+      Alien{}
+
+# what a character of a Host value is
+def host.char(+c: Char) -> HostChar:
+  host.char.of(Char.is_eq(c, '%'), Char.is_eq(c, ':'),
+    Url.holds(host.plain(), c))
+
+# whether a text is digits, or empty: what may follow a host's `:`
+def host.digits(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      True{}
+    case SCon{h, t}:
+      Safe.all.step(Url.holds("0123456789", h), _u => host.digits(t))
+
+# one character of a name: `rest` reads on, given how many hex digits have to
+# come first, and `port` reads what follows as a port
+def host.name.step(c: HostChar, rest: Nat -> Bool, port: Unit -> Bool) -> Bool:
+  match c:
+    case Plain{}:
+      rest(0n)
+    case Percent{}:
+      rest(2n)
+    case Colon{}:
+      port(Unit{})
+    case Alien{}:
+      False{}
+
+# whether a text is a name and a port after a `:`, if there is one; `hex` is
+# how many hex digits a `%` before this text still needs
+def host.name(s: String, hex: Nat) -> Bool:
+  match s hex:
+    case SNil{} 0n:
+      True{}
+    case SNil{} 1n+_k:
+      False{}
+    case SCon{h, t} 1n+k:
+      Safe.all.step(Url.holds("0123456789abcdefABCDEF", h),
+        _u => host.name(t, k))
+    case SCon{+h, +t} 0n:
+      host.name.step(host.char(h), n => host.name(t, n), _u => host.digits(t))
+
+# whether what follows an address in brackets is nothing, or a port
+def host.port(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      True{}
+    case SCon{h, t}:
+      Safe.all.step(Char.is_eq(h, ':'), _u => host.digits(t))
+
+# one character of an address in brackets: its `]`, after which `port` reads a
+# port, one an address may hold, or neither
+def host.six.step(
+  end: Bool,
+  ok: Bool,
+  port: Unit -> Bool,
+  rest: Unit -> Bool
+) -> Bool:
+  match end ok:
+    case True{} _:
+      port(Unit{})
+    case False{} True{}:
+      rest(Unit{})
+    case False{} False{}:
+      False{}
+
+# whether a text is the rest of an address in brackets, its `]`, and a port if
+# there is one; `colon` says whether the address has had a `:`. Which such
+# texts are addresses is not looked into.
+def host.six(s: String, +colon: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{+h, +t}:
+      host.six.step(Char.is_eq(h, ']'), Url.v6.char(h),
+        _u => Bool.and(colon, host.port(t)),
+        _v => host.six(t, Bool.or(colon, Char.is_eq(h, ':'))))
+
+# a Host value once it is known whether it opens with a `[`
+def host.ok.at(six: Bool, h: Char, t: String) -> Bool:
+  match six:
+    case True{}:
+      host.six(t, False{})
+    case False{}:
+      host.name(SCon{h, t}, 0n)
+
+# whether a Host value is one: empty, or a host and its port, if it has one
+# (RFC 9110 §7.2)
+def host.ok(value: String) -> Bool:
+  match value:
+    case SNil{}:
+      True{}
+    case SCon{+h, t}:
+      host.ok.at(Char.is_eq(h, '['), h, t)
+
+# a reason a head is refused, when it is
+def fault.when(bad: Bool, why: String) -> Maybe<&2, String>:
+  match bad:
+    case True{}:
+      Some{why}
+    case False{}:
+      None{}
+
+# the first reason there is
+def fault.or(m: Maybe<&2, String>, rest: Unit -> Maybe<&2, String>) -> Maybe<&2, String>:
+  match m:
+    case Some{why}:
+      Some{why}
+    case None{}:
+      rest(Unit{})
+
+# what is wrong with a request's Host fields, given their values (RFC 9112
+# §3.2: a server must answer 400): an HTTP/1.1 request has none, there is more
+# than one, or the one there is names no host
+def host.fault(+version: String, hosts: List<&2, String>) -> Maybe<&2, String>:
+  match hosts:
+    case []:
+      fault.when(String.eq(version, "HTTP/1.1"), "the request has no Host")
+    case v <> t:
+      match t:
+        case []:
+          fault.when(Bool.not(host.ok(v)), "the Host is not a valid host and port")
+        case _w <> _r:
+          Some{"the request has more than one Host"}
+
+# whether there is a Transfer-Encoding
+def coding.any(te: Coding) -> Bool:
+  match te:
+    case NoCoding{}:
+      False{}
+    case ByChunks{}:
+      True{}
+    case OtherCoding{}:
+      True{}
+
+# what is wrong with a Transfer-Encoding, given a head's fields: HTTP/1.0 has
+# none, so whatever passed such a request on may have framed it otherwise (RFC
+# 9112 §6.1: the framing is faulty)
+def coding.fault(old: Bool, ls: List<&2, String>) -> Maybe<&2, String>:
+  match old:
+    case False{}:
+      None{}
+    case True{}:
+      fault.when(coding.any(head.coding(ls)),
+        "an HTTP/1.0 request has a Transfer-Encoding")
+
+# what is wrong with a head, given its lines. A header name with whitespace
+# after it names no field here, so a Content-Length or Transfer-Encoding in it
 # would go unread, and whatever passed the request on may have read it (RFC
 # 9112 §5.1: a server must answer 400).
-def ask.spaced(+ls: List<&2, String>, body: String, spaced: Bool) -> Request:
-  match spaced:
-    case True{}:
-      Bad{"a header name has whitespace before its colon"}
-    case False{}:
-      ask.parts(String.split(first(ls), ' '), ls, body)
+def head.fault.lines(ls: List<&2, String>) -> Maybe<&2, String>:
+  match ls:
+    case []:
+      None{}
+    case start <> +t:
+      +version = version.of(start)
+      fault.or(fault.when(head.spaced(t),
+        "a header name has whitespace before its colon"),
+        _u => fault.or(host.fault(version, head.values(t, "host")),
+          _v => coding.fault(String.eq(version, "HTTP/1.0"), t)))
+
+# why a request is refused for its head alone, if it is, given the head's
+# lines too. A CR alone or a NUL
+# must not be passed on (RFC 9112 §2.2, RFC 9110 §5.5), nor a line that starts
+# with whitespace: it goes on the field before it for one reader and is a field
+# for another (RFC 9112 §2.2, §5.2).
+def head.fault.of(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
+  fault.or(fault.when(head.stray(before, False{}),
+    "the request head has a CR without an LF, or a NUL"),
+    _u => fault.or(fault.when(head.folded(before, False{}),
+      "a header line starts with whitespace"),
+      _v => head.fault.lines(ls)))
+
+# why a request is refused for its head alone, if it is
+def head.fault(+before: String) -> Maybe<&2, String>:
+  head.fault.of(before, String.lines(before))
 
 # the head's lines, with the request-line read off the first
 def ask.head(+ls: List<&2, String>, body: String) -> Request:
   match ls:
     case []:
       Bad{"the request has no request line"}
-    case +h <> +t:
-      ask.spaced(h <> t, body, head.spaced(t))
+    case +h <> t:
+      ask.parts(String.split(h, ' '), h <> t, body)
+
+# a head's lines, once it is known whether the request is refused for them
+def ask.sound(
+  fault: Maybe<&2, String>,
+  +ls: List<&2, String>,
+  body: String
+) -> Request:
+  match fault:
+    case Some{why}:
+      Bad{why}
+    case None{}:
+      ask.head(ls, body)
+
+# a request's head, its lines and what follows it
+def ask.lined(before: String, +ls: List<&2, String>, body: String) -> Request:
+  ask.sound(head.fault.of(before, ls), ls, body)
 
 # a request divided into its head and everything after the blank line
 def ask.cut(c: Cut) -> Request:
   match c:
     case NoCut{}:
       Bad{"the request head has no blank line after it"}
-    case Cut{before, after}:
-      ask.head(String.lines(before), after)
+    case Cut{+before, after}:
+      ask.lined(before, String.lines(before), after)
 
 # the method, target, headers, and body of a raw request
 def ask(raw: String) -> Request:

@@ -189,6 +189,22 @@ def step.frame.agree(
 def step.frame(te: Http.Coding, +lens: List<&2, String>) -> Http.Frame:
   step.frame.agree(te, lens, Http.clen.agree(lens))
 
+# how a request's body is framed, given its head's lines and why it is refused
+# for its head, if it is: then the server waits for no body
+def step.frame.head(
+  fault: Maybe<&2, String>,
+  +ls: List<&2, String>
+) -> Http.Frame:
+  match fault:
+    case Some{why}:
+      Http.Bare{}
+    case None{}:
+      step.frame(Http.head.coding(ls), Http.head.values(ls, "content-length"))
+
+# the same, given the head's text too
+def step.frame.lined(before: String, +ls: List<&2, String>) -> Http.Frame:
+  step.frame.head(Http.head.fault.of(before, ls), ls)
+
 # where a request stands: its head has not ended, or how much of its body
 # has arrived
 type Wait is Data:
@@ -200,10 +216,9 @@ def step.wait.at(raw: String, c: Http.Cut) -> Wait:
   match c:
     case Http.NoCut{}:
       Head{raw}
-    case Http.Cut{before, after}:
-      +ls = String.lines(before)
-      Body{Http.hear.body(step.frame(Http.head.coding(ls),
-        Http.head.values(ls, "content-length")), after)}
+    case Http.Cut{+before, after}:
+      Body{Http.hear.body(step.frame.lined(before, String.lines(before)),
+        after)}
 
 # where a request stands, read from all the text received so far
 def step.wait.of(+raw: String) -> Wait:

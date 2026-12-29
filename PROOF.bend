@@ -160,6 +160,8 @@ import ./proofs/RequestHeaderFieldsOrdered.bend as PRequestHeaderFieldsOrdered
 import ./proofs/RequestKeepsFieldNameSpelling.bend as PRequestKeepsFieldNameSpelling
 import ./proofs/RequestLineAndHost.bend as PRequestLineAndHost
 import ./proofs/RequestLineOpensWithMethod.bend as PRequestLineOpensWithMethod
+import ./proofs/RequestLinesNotMisread.bend as PRequestLinesNotMisread
+import ./proofs/RequestNamesItsHost.bend as PRequestNamesItsHost
 import ./proofs/RequestNeedsBlankLine.bend as PRequestNeedsBlankLine
 import ./proofs/RequestNeedsRequestLine.bend as PRequestNeedsRequestLine
 import ./proofs/RequestReadUntilWhole.bend as PRequestReadUntilWhole

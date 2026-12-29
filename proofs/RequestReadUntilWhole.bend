@@ -27,9 +27,7 @@ def more_at(a, b, c, ec):
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      +ls = String.lines(before)
-      +f = Step.step.frame(Http.head.coding(ls),
-        Http.head.values(ls, "content-length"))
+      +f = Step.step.frame.head(Http.head.fault(before), String.lines(before))
       Equal.trans(Step.Wait,
         Step.Body{Http.hear.more(Http.hear.body(f, after), b)},
         Step.Body{Http.hear.body(f, after ++ b)}, Step.step.wait.of(a ++ b),
@@ -321,27 +319,6 @@ def parts_final(ps, ls, body, b, e):
           origin_final(m, t, ls, body, b,
             Http.target.form(m, t, Http.target.origin(t)), e)
 
-# a header name with whitespace after it makes the request bad whatever its
-# body is
-law spaced_final:
-  for spaced: Bool
-  for +h: String
-  for +t: List<&2, String>
-  for +body: String
-  for +b: String
-  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.coding(h <> t), Http.head.values(h <> t,
-    "content-length")), body)) : Bool}
-  {Http.ask.spaced(h <> t, body ++ b, spaced)
-    == Http.ask.spaced(h <> t, body, spaced) : Http.Request}
-
-def spaced_final(spaced, h, t, body, b, e):
-  match spaced:
-    case True{}:
-      {==}
-    case False{}:
-      parts_final(String.split(h, ' '), h <> t, body, b, e)
-
 law head_final:
   for +ls: List<&2, String>
   for +body: String
@@ -356,7 +333,25 @@ def head_final(ls, body, b, e):
     case []:
       {==}
     case +h <> +t:
-      spaced_final(Http.head.spaced(t), h, t, body, b, e)
+      parts_final(String.split(h, ' '), h <> t, body, b, e)
+
+# a head that is refused is refused whatever its body is
+law sound_final:
+  for fault: Maybe<&2, String>
+  for +ls: List<&2, String>
+  for +body: String
+  for +b: String
+  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame.head(fault,
+    ls), body)) : Bool}
+  {Http.ask.sound(fault, ls, body ++ b) == Http.ask.sound(fault, ls, body)
+    : Http.Request}
+
+def sound_final(fault, ls, body, b, e):
+  match fault:
+    case Some{why}:
+      {==}
+    case None{}:
+      head_final(ls, body, b, e)
 
 law final_at:
   for +a: String
@@ -373,12 +368,14 @@ def final_at(a, b, c, ec, e):
         : Http.Request}, Equal.sym(Bool, True{}, False{}, e))
     case Http.Cut{+before, +after}:
       Equal.trans(Http.Request, Http.ask(a ++ b),
-        Http.ask.head(String.lines(before), after ++ b),
-        Http.ask.head(String.lines(before), after),
+        Http.ask.sound(Http.head.fault(before), String.lines(before),
+          after ++ b),
+        Http.ask.sound(Http.head.fault(before), String.lines(before), after),
         Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(x),
           Http.divide(a ++ b, "\r\n\r\n"), Http.Cut{before, after ++ b},
           Settled.cut_more(a, "\r\n\r\n", b, before, after, ec)),
-        head_final(String.lines(before), after, b, e))
+        sound_final(Http.head.fault(before), String.lines(before), after, b,
+          e))
 
 def Laws.wait_final(a, b, e):
   final_at(a, b, Http.divide(a, "\r\n\r\n"), {==}, e)
@@ -632,25 +629,6 @@ def parts_open(ps, ls, body, e):
           origin_open(m, t, ls, body,
             Http.target.form(m, t, Http.target.origin(t)), e)
 
-# the same for a body that has not all arrived
-law spaced_open:
-  for spaced: Bool
-  for +h: String
-  for +t: List<&2, String>
-  for +body: String
-  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.coding(h <> t), Http.head.values(h <> t,
-    "content-length")), body)) : Bool}
-  {Bool.or(Arr.bad(Http.ask.spaced(h <> t, body, spaced)),
-    Arr.trailing.body(body)) == True{} : Bool}
-
-def spaced_open(spaced, h, t, body, e):
-  match spaced:
-    case True{}:
-      {==}
-    case False{}:
-      parts_open(String.split(h, ' '), h <> t, body, e)
-
 law head_open:
   for +ls: List<&2, String>
   for +body: String
@@ -665,7 +643,24 @@ def head_open(ls, body, e):
     case []:
       {==}
     case +h <> +t:
-      spaced_open(Http.head.spaced(t), h, t, body, e)
+      parts_open(String.split(h, ' '), h <> t, body, e)
+
+# a head that is refused waits for nothing
+law sound_open:
+  for fault: Maybe<&2, String>
+  for +ls: List<&2, String>
+  for +body: String
+  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame.head(
+    fault, ls), body)) : Bool}
+  {Bool.or(Arr.bad(Http.ask.sound(fault, ls, body)), Arr.trailing.body(body))
+    == True{} : Bool}
+
+def sound_open(fault, ls, body, e):
+  match fault:
+    case Some{why}:
+      {==}
+    case None{}:
+      head_open(ls, body, e)
 
 law open_at:
   for +a: String
@@ -678,12 +673,17 @@ def open_at(a, c, e):
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      head_open(String.lines(before), after, e)
+      sound_open(Http.head.fault(before), String.lines(before), after, e)
 
 def Laws.wait_open(a, e):
   open_at(a, Http.divide(a, "\r\n\r\n"), e)
 
-# --- framing fields that are refused ---
+# --- a head that is refused ---
+
+def Laws.refused_head(_raw, before, after, why, e):
+  %e : {Step.step.settled(Http.hear.body(Step.step.frame.head(_,
+    String.lines(before)), after)) == True{} : Bool}
+  {==}
 
 law agreed_other:
   for +lens: List<&2, String>
