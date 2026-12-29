@@ -19,7 +19,9 @@ import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostEleven
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks
+import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
+import ./proofs/ClientsGetBoundedTime.bend as PClientsGetBoundedTime
 import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal
 import ./proofs/ContentLengthRejectsJunk.bend as PContentLengthRejectsJunk
@@ -158,12 +160,15 @@ import ./proofs/RequestHeaderFieldsOrdered.bend as PRequestHeaderFieldsOrdered
 import ./proofs/RequestKeepsFieldNameSpelling.bend as PRequestKeepsFieldNameSpelling
 import ./proofs/RequestLineAndHost.bend as PRequestLineAndHost
 import ./proofs/RequestLineOpensWithMethod.bend as PRequestLineOpensWithMethod
+import ./proofs/RequestLinesNotMisread.bend as PRequestLinesNotMisread
+import ./proofs/RequestNamesItsHost.bend as PRequestNamesItsHost
 import ./proofs/RequestNeedsBlankLine.bend as PRequestNeedsBlankLine
 import ./proofs/RequestNeedsRequestLine.bend as PRequestNeedsRequestLine
 import ./proofs/RequestReadUntilWhole.bend as PRequestReadUntilWhole
 import ./proofs/RequestWithBothFramingsRejected.bend as PRequestWithBothFramingsRejected
 import ./proofs/RespondOpensWithVersion.bend as PRespondOpensWithVersion
 import ./proofs/ResponseCompleteByFraming.bend as PResponseCompleteByFraming
+import ./proofs/ResponseNamesReadWithoutBlanks.bend as PResponseNamesReadWithoutBlanks
 import ./proofs/ResponseNeedsBlankLine.bend as PResponseNeedsBlankLine
 import ./proofs/ResponseNeedsStatus.bend as PResponseNeedsStatus
 import ./proofs/SchemeBeforeFirstColon.bend as PSchemeBeforeFirstColon

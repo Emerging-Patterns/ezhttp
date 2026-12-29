@@ -114,9 +114,9 @@ def hd.clen_gone(
         : List<&2, Http.Header>}
       {==}
 
-def Laws.fields_host_caller(host, hs, body, h, t, e):
+def Laws.fields_host_caller(method, host, hs, body, h, t, e):
   Equal.trans(List<&2, Http.Header>,
-    Http.fields.of(Http.FHost{}, Http.request.fields(host, hs, body)),
+    Http.fields.of(Http.FHost{}, Http.request.fields(method, host, hs, body)),
     List.append(&2, Http.Header, h <> t, []), h <> t,
     M1.hd.of_fields(Http.FHost{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
@@ -125,7 +125,7 @@ def Laws.fields_host_caller(host, hs, body, h, t, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       h <> t, [], [], [], [],
       Equal.trans(List<&2, Http.Header>, h <> t,
         Http.fields.or(Http.fields.of(Http.FHost{}, hs),
@@ -150,10 +150,10 @@ def Laws.fields_host_caller(host, hs, body, h, t, e):
         Http.fields.of(Http.FHost{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FHost{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FHost{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))),
     hd.app_nil(h <> t))
 
-def Laws.fields_host_dflt(host, hs, body, e):
+def Laws.fields_host_dflt(method, host, hs, body, e):
   M1.hd.of_fields(Http.FHost{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
       Http.fields.or(Http.fields.of(Http.FAgent{}, hs),
@@ -161,7 +161,7 @@ def Laws.fields_host_dflt(host, hs, body, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [Http.H{"Host", host}], [], [], [], [],
       Equal.trans(List<&2, Http.Header>, [Http.H{"Host", host}],
         Http.fields.or(Http.fields.of(Http.FHost{}, hs),
@@ -186,11 +186,11 @@ def Laws.fields_host_dflt(host, hs, body, e):
         Http.fields.of(Http.FHost{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FHost{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FHost{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))
+      Http.clen.unsaid(method, Http.utf8.len(body))))
 
-def Laws.fields_agent_caller(host, hs, body, h, t, e):
+def Laws.fields_agent_caller(method, host, hs, body, h, t, e):
   Equal.trans(List<&2, Http.Header>,
-    Http.fields.of(Http.FAgent{}, Http.request.fields(host, hs, body)),
+    Http.fields.of(Http.FAgent{}, Http.request.fields(method, host, hs, body)),
     List.append(&2, Http.Header, h <> t, []), h <> t,
     M1.hd.of_fields(Http.FAgent{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
@@ -199,7 +199,7 @@ def Laws.fields_agent_caller(host, hs, body, h, t, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], h <> t, [], [], [],
       M1.hd.or_gone(Http.FAgent{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -224,10 +224,10 @@ def Laws.fields_agent_caller(host, hs, body, h, t, e):
         Http.fields.of(Http.FAgent{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FAgent{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FAgent{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))),
     hd.app_nil(h <> t))
 
-def Laws.fields_agent_dflt(host, hs, body, e):
+def Laws.fields_agent_dflt(method, host, hs, body, e):
   M1.hd.of_fields(Http.FAgent{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
       Http.fields.or(Http.fields.of(Http.FAgent{}, hs),
@@ -235,7 +235,7 @@ def Laws.fields_agent_dflt(host, hs, body, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [Http.H{"User-Agent", "ezhttp"}], [], [], [],
       M1.hd.or_gone(Http.FAgent{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -260,11 +260,11 @@ def Laws.fields_agent_dflt(host, hs, body, e):
         Http.fields.of(Http.FAgent{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FAgent{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FAgent{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))
+      Http.clen.unsaid(method, Http.utf8.len(body))))
 
-def Laws.fields_accept_caller(host, hs, body, h, t, e):
+def Laws.fields_accept_caller(method, host, hs, body, h, t, e):
   Equal.trans(List<&2, Http.Header>,
-    Http.fields.of(Http.FAccept{}, Http.request.fields(host, hs, body)),
+    Http.fields.of(Http.FAccept{}, Http.request.fields(method, host, hs, body)),
     List.append(&2, Http.Header, h <> t, []), h <> t,
     M1.hd.of_fields(Http.FAccept{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
@@ -273,7 +273,7 @@ def Laws.fields_accept_caller(host, hs, body, h, t, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [], h <> t, [], [],
       M1.hd.or_gone(Http.FAccept{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -298,10 +298,10 @@ def Laws.fields_accept_caller(host, hs, body, h, t, e):
         Http.fields.of(Http.FAccept{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FAccept{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FAccept{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))),
     hd.app_nil(h <> t))
 
-def Laws.fields_accept_dflt(host, hs, body, e):
+def Laws.fields_accept_dflt(method, host, hs, body, e):
   M1.hd.of_fields(Http.FAccept{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
       Http.fields.or(Http.fields.of(Http.FAgent{}, hs),
@@ -309,7 +309,7 @@ def Laws.fields_accept_dflt(host, hs, body, e):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [], [Http.H{"Accept", "*/*"}], [], [],
       M1.hd.or_gone(Http.FAccept{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -334,9 +334,9 @@ def Laws.fields_accept_dflt(host, hs, body, e):
         Http.fields.of(Http.FAccept{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FAccept{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FAccept{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))
+      Http.clen.unsaid(method, Http.utf8.len(body))))
 
-def Laws.fields_conn(host, hs, body):
+def Laws.fields_conn(method, host, hs, body):
   M1.hd.of_fields(Http.FConn{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
       Http.fields.or(Http.fields.of(Http.FAgent{}, hs),
@@ -344,7 +344,7 @@ def Laws.fields_conn(host, hs, body):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [], [], [], [],
       M1.hd.or_gone(Http.FConn{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -359,9 +359,9 @@ def Laws.fields_conn(host, hs, body):
         Http.fields.of(Http.FConn{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FConn{}, Http.FOther{}, {==}, hs)),
       hd.clen_gone(Http.FConn{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))
+      Http.clen.unsaid(method, Http.utf8.len(body))))
 
-def Laws.fields_clen(host, hs, body):
+def Laws.fields_clen(method, host, hs, body):
   M1.hd.of_fields(Http.FClen{},
       Http.fields.or(Http.fields.of(Http.FHost{}, hs), [Http.H{"Host", host}]),
       Http.fields.or(Http.fields.of(Http.FAgent{}, hs),
@@ -369,10 +369,10 @@ def Laws.fields_clen(host, hs, body):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [], [], [],
         Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n)),
+        Http.clen.unsaid(method, Http.utf8.len(body))),
       M1.hd.or_gone(Http.FClen{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
       M1.hd.disj(Http.FClen{}, Http.FHost{}, {==}, hs), {==}),
@@ -385,11 +385,38 @@ def Laws.fields_clen(host, hs, body):
       Equal.sym(List<&2, Http.Header>,
         Http.fields.of(Http.FClen{}, Http.fields.of(Http.FOther{}, hs)), [],
       M1.hd.disj(Http.FClen{}, Http.FOther{}, {==}, hs)),
-      M1.hd.clen_self(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)))
+      M1.hd.clen_self(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))))
 
-def Laws.fields_other(host, hs, body):
+def Laws.clen_some(_method, _m):
+  {==}
+
+def Laws.clen_none_post(_method, e):
+  %e : {Http.clen.field(0n, Http.clen.unsaid(_, 0n))
+    == [Http.H{"Content-Length", "0"}] : List<&2, Http.Header>}
+  {==}
+
+def Laws.clen_none_put(_method, e):
+  %e : {Http.clen.field(0n, Http.clen.unsaid(_, 0n))
+    == [Http.H{"Content-Length", "0"}] : List<&2, Http.Header>}
+  {==}
+
+def Laws.clen_none_patch(_method, e):
+  %e : {Http.clen.field(0n, Http.clen.unsaid(_, 0n))
+    == [Http.H{"Content-Length", "0"}] : List<&2, Http.Header>}
+  {==}
+
+def Laws.clen_none_other(method, e1, e2, e3):
+  %e1 : {Http.clen.field(0n, Bool.not(Bool.or(_,
+    Bool.or(String.eq(method, "PUT"), String.eq(method, "PATCH"))))) == []
+    : List<&2, Http.Header>}
+  %e2 : {Http.clen.field(0n, Bool.not(Bool.or(_, String.eq(method, "PATCH"))))
+    == [] : List<&2, Http.Header>}
+  %e3 : {Http.clen.field(0n, Bool.not(_)) == [] : List<&2, Http.Header>}
+  {==}
+
+def Laws.fields_other(method, host, hs, body):
   Equal.trans(List<&2, Http.Header>,
-    Http.fields.of(Http.FOther{}, Http.request.fields(host, hs, body)),
+    Http.fields.of(Http.FOther{}, Http.request.fields(method, host, hs, body)),
     List.append(&2, Http.Header, Http.fields.of(Http.FOther{}, hs), []),
       Http.fields.of(Http.FOther{}, hs),
     M1.hd.of_fields(Http.FOther{},
@@ -399,7 +426,7 @@ def Laws.fields_other(host, hs, body):
       Http.fields.or(Http.fields.of(Http.FAccept{}, hs),
         [Http.H{"Accept", "*/*"}]),
       Http.fields.of(Http.FOther{}, hs),
-      Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n)),
+      Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body))),
       [], [], [], Http.fields.of(Http.FOther{}, hs), [],
       M1.hd.or_gone(Http.FOther{}, Http.fields.of(Http.FHost{}, hs),
         [Http.H{"Host", host}],
@@ -415,7 +442,7 @@ def Laws.fields_other(host, hs, body):
         Http.fields.of(Http.FOther{}, hs),
         hd.idem(Http.FOther{}, hs)),
       hd.clen_gone(Http.FOther{}, {==}, Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))),
     hd.app_nil(Http.fields.of(Http.FOther{}, hs)))
 
 # string append is associative
@@ -464,6 +491,7 @@ def hd.lines_app(
 # with none of Host, User-Agent, Accept from the caller and only other
 # fields, the request's fields are the defaults, the caller's, Content-Length
 def hd.plain_fields(
+  +method: String,
   +host: String,
   +hs: List<&2, Http.Header>,
   +body: String,
@@ -471,9 +499,9 @@ def hd.plain_fields(
   +ea: {Http.fields.of(Http.FAgent{}, hs) == [] : List<&2, Http.Header>},
   +ec: {Http.fields.of(Http.FAccept{}, hs) == [] : List<&2, Http.Header>},
   +eo: {Http.fields.of(Http.FOther{}, hs) == hs : List<&2, Http.Header>}
-) -> {Http.request.fields(host, hs, body) == Http.H{"Host", host} <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept",
+) -> {Http.request.fields(method, host, hs, body) == Http.H{"Host", host} <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept",
     "*/*"} <> Http.H{"Connection", "close"} <> List.append(&2, Http.Header, hs, Http.clen.field(Http.utf8.len(body),
-    Nat.is_eq(Http.utf8.len(body), 0n))) : List<&2, Http.Header>}:
+    Http.clen.unsaid(method, Http.utf8.len(body)))) : List<&2, Http.Header>}:
   %Equal.sym(List<&2, Http.Header>, Http.fields.of(Http.FHost{}, hs), [], eh)
     : {List.append(&2, Http.Header, Http.fields.or(_, [Http.H{"Host", host}]),
       List.append(&2, Http.Header,
@@ -484,12 +512,12 @@ def hd.plain_fields(
       [Http.H{"Accept", "*/*"}]), Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, Http.fields.of(Http.FOther{}, hs),
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))))) == Http.H{"Host", host}
+      Http.clen.unsaid(method, Http.utf8.len(body))))))) == Http.H{"Host", host}
       <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept", "*/*"}
       <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))) : List<&2, Http.Header>}
+      Http.clen.unsaid(method, Http.utf8.len(body)))) : List<&2, Http.Header>}
   %Equal.sym(List<&2, Http.Header>, Http.fields.of(Http.FAgent{}, hs), [], ea)
     : {List.append(&2, Http.Header, Http.fields.or([], [Http.H{"Host", host}]),
       List.append(&2, Http.Header,
@@ -499,12 +527,12 @@ def hd.plain_fields(
       [Http.H{"Accept", "*/*"}]), Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, Http.fields.of(Http.FOther{}, hs),
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))))) == Http.H{"Host", host}
+      Http.clen.unsaid(method, Http.utf8.len(body))))))) == Http.H{"Host", host}
       <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept", "*/*"}
       <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))) : List<&2, Http.Header>}
+      Http.clen.unsaid(method, Http.utf8.len(body)))) : List<&2, Http.Header>}
   %Equal.sym(List<&2, Http.Header>, Http.fields.of(Http.FAccept{}, hs), [], ec)
     : {List.append(&2, Http.Header, Http.fields.or([], [Http.H{"Host", host}]),
       List.append(&2, Http.Header,
@@ -514,12 +542,12 @@ def hd.plain_fields(
       Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, Http.fields.of(Http.FOther{}, hs),
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))))) == Http.H{"Host", host}
+      Http.clen.unsaid(method, Http.utf8.len(body))))))) == Http.H{"Host", host}
       <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept", "*/*"}
       <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))) : List<&2, Http.Header>}
+      Http.clen.unsaid(method, Http.utf8.len(body)))) : List<&2, Http.Header>}
   %Equal.sym(List<&2, Http.Header>, Http.fields.of(Http.FOther{}, hs), hs, eo)
     : {List.append(&2, Http.Header, Http.fields.or([], [Http.H{"Host", host}]),
       List.append(&2, Http.Header,
@@ -529,106 +557,107 @@ def hd.plain_fields(
       Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, _,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))))) == Http.H{"Host", host}
+      Http.clen.unsaid(method, Http.utf8.len(body))))))) == Http.H{"Host", host}
       <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept", "*/*"}
       <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))) : List<&2, Http.Header>}
+      Http.clen.unsaid(method, Http.utf8.len(body)))) : List<&2, Http.Header>}
   {==}
 
 # the plain request's text after `Host: `
 def hd.plain_tail(
+  +method: String,
   +host: String,
   +hs: List<&2, Http.Header>,
   +body: String
 ) -> {String.append(String.append(String.append(host, "\r\n"), Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
     <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"} <> List.append(&2, Http.Header, hs,
-    Http.clen.field(Http.utf8.len(body), Nat.is_eq(Http.utf8.len(body), 0n))))), "\r\n" ++ body) == String.append(host,
-    "\r\n" ++ "User-Agent: ezhttp\r\n" ++ "Accept: */*\r\n" ++ "Connection: close\r\n"
+    Http.clen.field(Http.utf8.len(body), Http.clen.unsaid(method, Http.utf8.len(body)))))), "\r\n" ++ body)
+    == String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n" ++ "Accept: */*\r\n" ++ "Connection: close\r\n"
     ++ String.append(Http.headers.lines(hs), String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-    Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body))) : String}:
+    Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body))) : String}:
   Equal.trans(String,
     String.append(String.append(String.append(host, "\r\n"),
     Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
     <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
     <> List.append(&2, Http.Header, hs,
     Http.clen.field(Http.utf8.len(body),
-    Nat.is_eq(Http.utf8.len(body), 0n))))), "\r\n" ++ body),
+    Http.clen.unsaid(method, Http.utf8.len(body)))))), "\r\n" ++ body),
     String.append(String.append(host, "\r\n"),
       String.append(Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
       <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body)),
+      Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body)),
     String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n" ++ "Accept: */*\r\n"
       ++ "Connection: close\r\n"
       ++ String.append(Http.headers.lines(hs),
       String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body))),
     eq.app_assoc(String.append(host, "\r\n"),
       Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
       <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body),
+      Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body),
     Equal.trans(String,
       String.append(String.append(host, "\r\n"),
       String.append(Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
       <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body)),
+      Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body)),
       String.append(host,
         String.append("\r\n",
         String.append(Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
         <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
         <> List.append(&2, Http.Header, hs,
         Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body))),
+        Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body))),
       String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n"
         ++ "Accept: */*\r\n" ++ "Connection: close\r\n"
         ++ String.append(Http.headers.lines(hs),
         String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body))),
+        Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body))),
       eq.app_assoc(host, "\r\n",
         String.append(Http.headers.lines(Http.H{"User-Agent", "ezhttp"}
         <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
         <> List.append(&2, Http.Header, hs,
         Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body)),
+        Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body)),
       Equal.cong(String, String,
         x => String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n"
         ++ "Accept: */*\r\n" ++ "Connection: close\r\n" ++ x),
         String.append(Http.headers.lines(List.append(&2, Http.Header, hs,
           Http.clen.field(Http.utf8.len(body),
-          Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body),
+          Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body),
         String.append(Http.headers.lines(hs),
           String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-          Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body)),
+          Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body)),
         Equal.trans(String,
           String.append(Http.headers.lines(List.append(&2, Http.Header, hs,
           Http.clen.field(Http.utf8.len(body),
-          Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body),
+          Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body),
           String.append(String.append(Http.headers.lines(hs),
             Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-            Nat.is_eq(Http.utf8.len(body), 0n)))), "\r\n" ++ body),
+            Http.clen.unsaid(method, Http.utf8.len(body))))), "\r\n" ++ body),
           String.append(Http.headers.lines(hs),
             String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-            Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body)),
+            Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body)),
           Equal.cong(String, String, y => String.append(y, "\r\n" ++ body),
             Http.headers.lines(List.append(&2, Http.Header, hs,
             Http.clen.field(Http.utf8.len(body),
-            Nat.is_eq(Http.utf8.len(body), 0n)))),
+            Http.clen.unsaid(method, Http.utf8.len(body))))),
             String.append(Http.headers.lines(hs),
               Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-              Nat.is_eq(Http.utf8.len(body), 0n)))),
+              Http.clen.unsaid(method, Http.utf8.len(body))))),
               hd.lines_app(hs,
               Http.clen.field(Http.utf8.len(body),
-              Nat.is_eq(Http.utf8.len(body), 0n)))),
+              Http.clen.unsaid(method, Http.utf8.len(body))))),
           eq.app_assoc(Http.headers.lines(hs),
             Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-            Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body)))))
+            Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body)))))
 
 def Laws.request_plain(method, host, path, hs, body, eh, ea, ec, eo):
   Equal.trans(String,
@@ -639,23 +668,23 @@ def Laws.request_plain(method, host, path, hs, body, eh, ea, ec, eo):
       <> Http.H{"Connection", "close"}
       <> List.append(&2, Http.Header, hs,
       Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n)))) ++ "\r\n" ++ body,
+      Http.clen.unsaid(method, Http.utf8.len(body))))) ++ "\r\n" ++ body,
     method ++ " " ++ path ++ " HTTP/1.1\r\n" ++ "Host: "
       ++ String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n"
       ++ "Accept: */*\r\n" ++ "Connection: close\r\n"
       ++ String.append(Http.headers.lines(hs),
       String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-      Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body))),
+      Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body))),
     Equal.cong(List<&2, Http.Header>, String,
       z => method ++ " " ++ path ++ " HTTP/1.1\r\n" ++ Http.headers.lines(z)
         ++ "\r\n" ++ body,
-      Http.request.fields(host, hs, body), Http.H{"Host", host}
+      Http.request.fields(method, host, hs, body), Http.H{"Host", host}
         <> Http.H{"User-Agent", "ezhttp"} <> Http.H{"Accept", "*/*"}
         <> Http.H{"Connection", "close"}
         <> List.append(&2, Http.Header, hs,
         Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n))),
-      hd.plain_fields(host, hs, body, eh, ea, ec, eo)),
+        Http.clen.unsaid(method, Http.utf8.len(body)))),
+      hd.plain_fields(method, host, hs, body, eh, ea, ec, eo)),
     Equal.cong(String, String,
       x => method ++ " " ++ path ++ " HTTP/1.1\r\n" ++ "Host: " ++ x,
       String.append(String.append(String.append(host, "\r\n"),
@@ -663,10 +692,10 @@ def Laws.request_plain(method, host, path, hs, body, eh, ea, ec, eo):
         <> Http.H{"Accept", "*/*"} <> Http.H{"Connection", "close"}
         <> List.append(&2, Http.Header, hs,
         Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n))))), "\r\n" ++ body),
+        Http.clen.unsaid(method, Http.utf8.len(body)))))), "\r\n" ++ body),
         String.append(host, "\r\n" ++ "User-Agent: ezhttp\r\n"
         ++ "Accept: */*\r\n" ++ "Connection: close\r\n"
         ++ String.append(Http.headers.lines(hs),
         String.append(Http.headers.lines(Http.clen.field(Http.utf8.len(body),
-        Nat.is_eq(Http.utf8.len(body), 0n))), "\r\n" ++ body))),
-        hd.plain_tail(host, hs, body)))
+        Http.clen.unsaid(method, Http.utf8.len(body)))), "\r\n" ++ body))),
+        hd.plain_tail(method, host, hs, body)))

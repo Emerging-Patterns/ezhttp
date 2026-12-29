@@ -272,6 +272,15 @@ made from the request cannot add a header
 response to HEAD, and a 204 or 304, is written with an empty body. The request reaches
 the handler as text (decoded from the octets that arrived as UTF-8).
 
+A client has 60 s, and 2 ms more for each octet, to send its request, and
+again to take each 64 KiB of its reply, so one that sends nothing, sends an
+octet now and then or stops reading does not hold a connection for ever, and
+one that keeps up 500 octets a second is never cut off. A request that is late
+is answered `408`; a client that sent nothing is closed without an answer
+([laws/ClientsGetBoundedTime.bend](laws/ClientsGetBoundedTime.bend)). The time
+your handler takes is not counted. `http.serve_opts` below sets the 60 s. There
+is no limit on the size of a request.
+
 A connection that fails (a failed accept, recv or send, such as a client resetting
 mid-request) is closed and logged to stderr as one line, `ezhttp: <phase>: <why>`; it
 counts toward `limit`. The server guarantees under [laws/](laws/) state this (such
@@ -288,6 +297,11 @@ It answers a `Server.Answer`: `text_reply(status, headers, body)` (UTF-8),
 `stream_reply(status, headers, chan)`, written chunked as a producer sends
 `Bytes` on the channel, until it closes the channel, so a large reply is
 written in flat memory. The plain serves are these with a text handler.
+
+`http.serve_opts(~C, handle, ctx, host, port, limit, max, wait_ms)` and
+`http.serve_forever_opts` (the same without `limit`) are `http.serve_io_with`
+and `http.serve_forever_with` that also say how long a client gets: `wait_ms`
+in place of the 60000 the others give, 0 for no limit.
 
 <!-- x-release-please-start-version -->
 ```
@@ -476,17 +490,18 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `https` selects the TLS wire path and port 443. The TLS handshake itself
   is bend-kit-wire's.
 - [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) HTTP Semantics:
-  case-insensitive field names (§5.1), optional whitespace trimmed and
-  obs-fold rejected (§5.5), `Host` on every HTTP/1.1 client request, with
-  the port when it is not the scheme's default (§7.2),
-  `Content-Length` as an exact octet count, omitted when the body is empty
-  (§8.6), the first of a repeated field is the one lookup returns (§5.2),
-  safe methods GET / HEAD / OPTIONS (§9.2.1), idempotent methods adding PUT /
-  DELETE (§9.2.2), method tokens case-sensitive (§9.3), HEAD response body
-  omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
+  case-insensitive field names (§5.1), optional whitespace trimmed (§5.5),
+  `Host` on every HTTP/1.1 client request, with the port when it is not the
+  scheme's default (§7.2), `Content-Length` as an exact octet count, omitted
+  when the body is empty, except on POST, PUT and PATCH, which then say
+  `Content-Length: 0` (§8.6), the first of a repeated field is the one lookup
+  returns (§5.2), safe methods GET / HEAD / OPTIONS (§9.2.1), idempotent
+  methods adding PUT / DELETE (§9.2.2), method tokens case-sensitive (§9.3),
+  HEAD response body omitted (§9.3.2), PUT / DELETE / OPTIONS request lines (§9.3.4, §9.3.5,
   §9.3.7), reason-phrases for 200, 201, 202, 204, 301, 302, 303, 304, 307,
-  308, 400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 429 (RFC 6585 §4),
-  500, 501, 502, 503 and 504 (§15).
+  308, 400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429 (RFC 6585
+  §4), 500, 501, 502, 503 and 504 (§15). A request that is late is answered 408
+  (§15.5.9).
   A 204 or 304 response is written with an empty body (§15.3.5, §15.4.5).
 - [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) HTTP/1.1 Message Syntax
   and Routing: header section ended by a blank line (§2.1), origin-form
@@ -494,10 +509,17 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `HTTP/1.1` (§4), `Content-Length` values that disagree, one that is not a
   number of at most 13 digits, and `Content-Length` together with
   `Transfer-Encoding` are rejected, while identical `Content-Length` values
-  are that one length, a request with neither has no body, and one with a
-  `Transfer-Encoding` other than chunked is rejected (§6.3), as is one with
-  whitespace between a header name and its colon (§5.1), chunked
-  bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
+  are that one length, a request with neither has no body, and a message is
+  chunked only when `chunked`, the whole word, is the last item of all its
+  `Transfer-Encoding` fields, so that a request whose last coding is another
+  is rejected and such a response runs to the close (§6.3); a request with
+  whitespace between a header name and its colon is rejected, and in a
+  response that whitespace is dropped (§5.1); the server also rejects, with a
+  400, an HTTP/1.1 request without `Host` and any request with two or with one
+  that is not a host and port (§3.2), a request head with a line that starts
+  with whitespace (§2.2, obs-fold §5.2), a CR without an LF (§2.2) or a NUL (RFC
+  9110 §5.5), and an HTTP/1.0 request with a `Transfer-Encoding` (§6.1);
+  chunked bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
   size or one of more than 11 digits, which is refused, and a size of 0 that
   ends the body before any trailer (§7.1),
   `Connection: close` (§9.6). A body shorter than its `Content-Length` is
@@ -515,17 +537,22 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   boundary that occurs in a part is refused.
 - [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) Base64 (§4, §10) and
   [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617) Basic authentication
-  (§2): `Authorization: Basic` is Base64 of `user:password`.
+  (§2): `Authorization: Basic` is Base64 of `user:password` in UTF-8, as
+  browsers and curl send it.
 - [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) Bearer (§2.1):
   `Authorization: Bearer` plus a token with no whitespace.
 - [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265) cookies: `Set-Cookie`
   name=value and attributes Expires, Max-Age, Domain, Path, Secure, HttpOnly,
   SameSite (§4.1.1, canonical Lax / Strict / None; anything else is dropped),
   domain-match and path-match (§5.1.3, §5.1.4), the `Cookie` request header
-  joined by `; ` (§5.4). An empty cookie-name is rejected. A non-digit
-  Max-Age is ignored. Domain is stored lowercase. Expires is stored and not
-  compared to a clock. SameSite is stored; there is no browsing context to
-  suppress a cross-site send.
+  joined by `; ` (§5.4). An empty cookie-name is rejected. A Max-Age of 0 or
+  below, such as `-1`, means the cookie has expired, and one that is not a
+  number is ignored (§5.2.2). Domain is stored lowercase without a leading `.`,
+  and ignored when empty (§5.2.3). A Path that does not start with `/` is the
+  default-path (§5.2.4). `Secure` and `HttpOnly` count whatever value they come
+  with (§5.2.5, §5.2.6). Expires is stored and not compared to a clock.
+  SameSite is stored; there is no browsing context to suppress a cross-site
+  send.
 - [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111) HTTP Caching: `max-age`
   freshness, including `max-age=0` stale (§4.2.1), `Cache-Control` directives
   `no-store`, `no-cache`, `max-age`, `public`, `private` with case-insensitive
@@ -547,5 +574,6 @@ server, multipart bodies, pipelining, trailers, 1xx / `Expect`, a shared
 cache or IMF-fixdate arithmetic, a full cookie jar (public suffix, eviction,
 the Expires clock, SameSite cross-site suppression), `allow_origin_regex`,
 IPv6 zone identifiers, absolute-form request-targets, and unfolding
-obs-fold (it is rejected). Userinfo is stripped, not turned into
+obs-fold (a request with it is rejected, and in a response the folded line is
+not joined to its field). Userinfo is stripped, not turned into
 `Authorization`.

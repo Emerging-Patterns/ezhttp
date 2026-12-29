@@ -4,16 +4,17 @@ import ../src/http.bend as Http
 import ../laws/ResponseCompleteByFraming.bend as Laws
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/NatOrder.bend as M2
+import ./lemmas/OctetLength.bend as Len
 
 def Laws.whole_open(_f, _asked):
   {==}
 
 def Laws.whole_head(f, asked, before, after, e):
-  %e : {Http.whole.step(asked, String.lines(before), after, _,
+  %e : {Http.whole.step(asked, Http.head.lines(before), after, _,
     cut => Http.whole.go(f, asked, cut))
-    == Http.whole.of(Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(String.lines(before)))),
-      Http.head.go(String.lines(before), "transfer-encoding"),
-      Http.head.values(String.lines(before), "content-length")), after) : Bool}
+    == Http.whole.of(Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(Http.head.lines(before)))),
+      Http.head.coding(Http.head.lines(before)),
+      Http.head.values(Http.head.lines(before), "content-length")), after) : Bool}
   {==}
 
 def Laws.status_of(_ls):
@@ -29,29 +30,34 @@ def Laws.status_bare_none(_m, e):
 def Laws.frame_bare(_te, _lens):
   {==}
 
-def Laws.frame_chunked(_te, lens, e):
-  %e : {Http.frame.te(lens, _) == Http.Chunked{} : Http.Frame}
+def Laws.frame_chunked(_lens):
   {==}
 
-def Laws.frame_sized(_te, lens, e1, e2, n, e3):
-  %e1 : {Http.frame.te(lens, _) == Http.Sized{n} : Http.Frame}
+def Laws.frame_other(lens, e):
+  %e : {Http.frame.other(_) == Http.Closed{} : Http.Frame}
+  {==}
+
+def Laws.frame_other_conflict(lens, e):
+  %e : {Http.frame.other(_) == Http.Bare{} : Http.Frame}
+  {==}
+
+def Laws.frame_sized(lens, e2, n, e3):
   %e2 : {Http.frame.agree(lens, _) == Http.Sized{n} : Http.Frame}
   %e3 : {Http.frame.sized(_) == Http.Sized{n} : Http.Frame}
   {==}
 
-def Laws.frame_disagree(_te, lens, e1, e2):
-  %e1 : {Http.frame.te(lens, _) == Http.Bare{} : Http.Frame}
+def Laws.frame_disagree(lens, e2):
   %e2 : {Http.frame.agree(lens, _) == Http.Bare{} : Http.Frame}
   {==}
 
-def Laws.frame_unread(_te, lens, e1, e2, e3):
-  %e1 : {Http.frame.te(lens, _) == Http.Bare{} : Http.Frame}
+def Laws.frame_unread(lens, e2, e3):
   %e2 : {Http.frame.agree(lens, _) == Http.Bare{} : Http.Frame}
   %e3 : {Http.frame.sized(_) == Http.Bare{} : Http.Frame}
   {==}
 
-def Laws.frame_unsized(_te, e1):
-  %e1 : {Http.frame.te([], _) == Http.Closed{} : Http.Frame}
+def Laws.frame_unsized(lens, e1, e2):
+  %e1 : {Http.frame.agree(lens, _) == Http.Closed{} : Http.Frame}
+  %e2 : {Http.frame.sized(_) == Http.Closed{} : Http.Frame}
   {==}
 
 # --- counting octets without walking all of them (utf8.has) ---
@@ -132,6 +138,8 @@ def has_len(s, n):
       M2.ge_not_lt(0n, n)
     case SCon{+h, +t}:
       +w = Http.octs.width(Char.to_u32(h))
+      %Len.len_cons(h, t)
+        : {Http.octs.has(SCon{h, t}, n) == Bool.not(Nat.is_lt(_, n)) : Bool}
       has_len.arm(n, w, Http.octs.len(t), Http.octs.has(t, Nat.sub(n, w)),
         Nat.is_lt(n, w), {==}, has_len(t, Nat.sub(n, w)))
 
@@ -203,7 +211,7 @@ def Laws.whole_fuel(_asked, _c):
   {==}
 
 def Laws.whole_interim(f, asked, before, after, e):
-  %e : {Http.whole.step(asked, String.lines(before), after, _,
+  %e : {Http.whole.step(asked, Http.head.lines(before), after, _,
     cut => Http.whole.go(f, asked, cut))
     == Http.whole.go(f, asked, Http.divide(after, "\r\n\r\n")) : Bool}
   {==}

@@ -41,7 +41,7 @@ law phrase_interim:
   for f: Nat
   for +before: String
   for +after: String
-  for e: {True{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e: {True{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   {Http.phrase.to.go(1n+f, Http.Cut{before, after})
     == Http.phrase.to.go(f, Http.divide(after, "\r\n\r\n")) : String}
@@ -52,10 +52,10 @@ law phrase_final:
   for f: Nat
   for +before: String
   for +after: String
-  for e: {False{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e: {False{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   {Http.phrase.to.go(1n+f, Http.Cut{before, after})
-    == Http.phrase.line(Http.first(String.lines(before))) : String}
+    == Http.phrase.line(Http.first(Http.head.lines(before))) : String}
 
 # LAW (RFC 9112 §4): a status line `<v> SP <c> SP <r>` whose version and code
 # hold no SP and whose reason holds no CR has reason exactly r

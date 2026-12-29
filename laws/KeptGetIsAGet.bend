@@ -25,7 +25,7 @@ law kept_exchange:
   {Spec.wire.exchange.kept(Url.Loc{scheme, host, port, path}, hs)
     == Spec.Exchange{String.eq(scheme, "https"), Url.dial(host), port, "GET",
       "GET " ++ path ++ " HTTP/1.1\r\n"
-        ++ Http.headers.lines(Http.request.fields.on("keep-alive",
+        ++ Http.headers.lines(Http.request.fields.on("GET", "keep-alive",
           Http.authority(String.eq(scheme, "https"), host, port), hs, 0n))
         ++ "\r\n"}
     : Spec.Exchange}
@@ -36,7 +36,7 @@ law kept_conn:
   for +host: String
   for +hs: List<&2, Http.Header>
   {Http.fields.of(Http.FConn{},
-      Http.request.fields.on("keep-alive", host, hs, 0n))
+      Http.request.fields.on("GET", "keep-alive", host, hs, 0n))
     == [Http.H{"Connection", "keep-alive"}] : List<&2, Http.Header>}
 
 # LAW: its fields of every other name are those of the request on a
@@ -46,6 +46,6 @@ law kept_others:
   for +host: String
   for +hs: List<&2, Http.Header>
   for +e: {False{} == Http.field.same(f, Http.FConn{}) : Bool}
-  {Http.fields.of(f, Http.request.fields.on("keep-alive", host, hs, 0n))
-    == Http.fields.of(f, Http.request.fields(host, hs, ""))
+  {Http.fields.of(f, Http.request.fields.on("GET", "keep-alive", host, hs, 0n))
+    == Http.fields.of(f, Http.request.fields("GET", host, hs, ""))
     : List<&2, Http.Header>}

@@ -463,7 +463,8 @@ def get(ps: List<&2, Kv()>, +name: String) -> Maybe<&2, String>:
 
 # --- received octets as text (laws/OctetsDecodeAsUtf8.bend) ---
 
-# octets, one character each, as the pieces utf.dec reads
+# octets, one character each, as the pieces utf.dec reads: what the laws say
+# a received text is decoded from
 def octets.toks(s: String) -> List<&2, Tok>:
   match s:
     case SNil{}:
@@ -471,10 +472,81 @@ def octets.toks(s: String) -> List<&2, Tok>:
     case SCon{c, t}:
       B{Char.to_u32(c)} <> octets.toks(t)
 
+# utf.dec puts each character in front of what the rest decodes to, so its
+# calls wait for one another, and the interpreter's stack ends after some
+# thousands of them. The defs below read octets as utf.step does, but keep the
+# text so far, last character first, and call the rest last.
+
+# a byte between characters, as utf.lead reads it
+def text.lead(
+  +b: U32,
+  so_far: String,
+  k: Utf -> String -> String,
+  l: Lead
+) -> String:
+  match l:
+    case Ascii{}:
+      k(Idle{})(SCon{Chr{b}, so_far})
+    case Bad{}:
+      k(Idle{})(SCon{fffd(), so_far})
+    case Opens{cp, left, lo, hi}:
+      k(Need{cp, left, lo, hi})(so_far)
+
+# a continuation byte that fits, as utf.more reads it
+def text.more(
+  +cp: U32,
+  left: Nat,
+  +b: U32,
+  so_far: String,
+  k: Utf -> String -> String
+) -> String:
+  match left:
+    case 0n:
+      k(Idle{})(SCon{Chr{utf.add(cp, b)}, so_far})
+    case 1n+l:
+      k(Need{utf.add(cp, b), l, 128, 191})(so_far)
+
+# a byte inside a sequence, as utf.byte reads it
+def text.byte(
+  +cp: U32,
+  left: Nat,
+  +b: U32,
+  so_far: String,
+  k: Utf -> String -> String,
+  fits: Bool
+) -> String:
+  match fits:
+    case True{}:
+      text.more(cp, left, b, so_far, k)
+    case False{}:
+      text.lead(b, SCon{fffd(), so_far}, k, lead(b))
+
+# one octet where the decoding stands
+def text.step(
+  st: Utf,
+  +b: U32,
+  so_far: String,
+  k: Utf -> String -> String
+) -> String:
+  match st:
+    case Idle{}:
+      text.lead(b, so_far, k, lead(b))
+    case Need{cp, left, +lo, +hi}:
+      text.byte(cp, left, b, so_far, k,
+        Bool.and(U32.is_le(lo, b), U32.is_le(b, hi)))
+
+# the text of the octets left, after the text so far
+def octets.text.go(o: String, st: Utf, so_far: String) -> String:
+  match o:
+    case SNil{}:
+      String.reverse.go(so_far, utf.end(st))
+    case SCon{c, t}:
+      text.step(st, Char.to_u32(c), so_far, st2 => s2 => octets.text.go(t, st2, s2))
+
 # received octets as text: decoded as UTF-8, each ill-formed sequence's
 # maximal subpart one U+FFFD (laws/Utf8DecodesWithReplacement.bend)
 def octets.text(o: String) -> String:
-  utf.dec(octets.toks(o), Idle{})
+  octets.text.go(o, Idle{}, "")
 
 # received header fields as text, name and value each decoded
 def octets.headers(hs: List<&2, Http.Header>) -> List<&2, Http.Header>:

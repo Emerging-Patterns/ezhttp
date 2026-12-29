@@ -9,49 +9,70 @@ def Laws.plan_none(_ls):
   {==}
 
 def Laws.plan_disagree(n, ls, e):
-  %e : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
+  %e : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls),
     Http.head.values(ls, "content-length"), _)
     == Http.Unplanned{"Content-Length values disagree"} : Http.Plan}
   {==}
 
 def Laws.plan_conflict(n, ls, e1, e2, e3):
   +V = Http.head.values(ls, "content-length")
-  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    V, _) == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), V,
-      _) == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"} : Http.Plan}
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), V, _)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, V)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"} : Http.Plan}
   %e3 : {Http.plan.clash(n, Http.head.list(ls),
       _) == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"} : Http.Plan}
   {==}
 
 def Laws.plan_chunked(n, ls, e1, e2, e3):
   +V = Http.head.values(ls, "content-length")
-  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    V, _) == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), V, _) == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), V, _)
+    == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, V) == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
   %e3 : {Http.plan.clash(n, Http.head.list(ls), _) == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
+  {==}
+
+def Laws.plan_other_conflict(n, ls, e1, e2, e3):
+  +V = Http.head.values(ls, "content-length")
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), V, _)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"}
+    : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, V)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"}
+    : Http.Plan}
+  %e3 : {Http.plan.other(n, Http.head.list(ls), _)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"}
+    : Http.Plan}
+  {==}
+
+def Laws.plan_other(n, ls, e1, e2):
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), _,
+    Http.clen.agree(_)) == Http.Planned{n, Http.head.list(ls), Http.Closed{}}
+    : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, [])
+    == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
   {==}
 
 def Laws.plan_sized(n, ls, e1, e2, k, e3):
   +V = Http.head.values(ls, "content-length")
-  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    V, _) == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), V, _) == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), V, _)
+    == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, V) == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
   %e3 : {Http.plan.len(n, Http.head.list(ls), _) == Http.Planned{n, Http.head.list(ls), Http.Sized{k}} : Http.Plan}
   {==}
 
 def Laws.plan_unread(n, ls, e1, e2, e3):
   +V = Http.head.values(ls, "content-length")
-  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    V, _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), V, _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), V, _)
+    == Http.Unplanned{Http.clen.bad()} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, V) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
   %e3 : {Http.plan.len(n, Http.head.list(ls), _) == Http.Unplanned{Http.clen.bad()} : Http.Plan}
   {==}
 
 def Laws.plan_closed(n, ls, e1, e2):
-  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.go(ls, "transfer-encoding"),
-    _, Http.clen.agree(_)) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
-  %e2 : {Http.plan.te(n, Http.head.list(ls), [], _) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
+  %e1 : {Http.plan.agree(n, Http.head.list(ls), Http.head.coding(ls), _, Http.clen.agree(_))
+    == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
+  %e2 : {Http.plan.te(n, Http.head.list(ls), _, []) == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
   {==}
 
 def Laws.plan_status(_m, _ls, _body):
@@ -77,7 +98,7 @@ def final_of(b, m, _ls, _after):
       {==}
 
 def Laws.plan_final(f, head, before, after, e):
-  +L = String.lines(before)
+  +L = Http.head.lines(before)
   +M = Http.status.of(L)
   %e : {Http.parse.to.step(head, L, M, after, _, cut => Http.parse.to.go(f, head, cut))
     == Http.plan.text(Http.head.final(head, L), after) : Http.Reply}

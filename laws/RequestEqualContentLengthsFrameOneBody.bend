@@ -30,7 +30,7 @@ law ask_equal_content_lengths:
   for +lens: List<&2, String>
   for body: String
   for ea: {True{} == Http.clen.agree(lens) : Bool}
-  {Http.ask.frame(method, target, hs, "", lens, body)
+  {Http.ask.frame(method, target, hs, Http.NoCoding{}, lens, body)
     == Http.ask.len(method, target, hs, Http.clen.read(lens), body)
     : Http.Request}
 

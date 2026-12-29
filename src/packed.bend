@@ -287,7 +287,7 @@ def packed.head.text(
   rest: Bytes.Bytes -> U32 -> Got
 ) -> Got:
   (b, before) = r
-  +ls = String.lines(before)
+  +ls = Http.head.lines(before)
   packed.step(asked, b, q, len, ls,
     Http.interim.skip.of(Http.status.of(ls), U32.is_lt(q, len)), rest)
 

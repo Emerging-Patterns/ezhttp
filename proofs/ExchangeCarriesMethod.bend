@@ -26,7 +26,7 @@ def Laws.exchange_method(_method, _scheme, _host, _port, _path, _hs, _body):
 
 def Laws.request_line(method, secure, host, port, path, hs, body):
   +rest = Http.headers.lines(
-    Http.request.fields(Http.authority(secure, host, port), hs, body))
+    Http.request.fields(method, Http.authority(secure, host, port), hs, body))
     ++ "\r\n" ++ body
   Equal.trans(Bool,
     String.starts_with.go(method ++ " " ++ path ++ " HTTP/1.1\r\n",

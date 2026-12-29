@@ -18,7 +18,7 @@ law ask_rejects_disagreeing_cl:
   for method: String
   for target: String
   for hs: List<&2, Http.Header>
-  for te: String
+  for te: Http.Coding
   for +lens: List<&2, String>
   for body: String
   for e: {False{} == Http.clen.agree(lens) : Bool}

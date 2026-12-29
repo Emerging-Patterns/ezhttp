@@ -18,15 +18,15 @@ def Laws.phrase_open(_f):
   {==}
 
 def Laws.phrase_interim(f, before, after, e):
-  %e : {Http.phrase.to.step(String.lines(before), after, _,
+  %e : {Http.phrase.to.step(Http.head.lines(before), after, _,
     cut => Http.phrase.to.go(f, cut))
     == Http.phrase.to.go(f, Http.divide(after, "\r\n\r\n")) : String}
   {==}
 
 def Laws.phrase_final(f, before, after, e):
-  %e : {Http.phrase.to.step(String.lines(before), after, _,
+  %e : {Http.phrase.to.step(Http.head.lines(before), after, _,
     cut => Http.phrase.to.go(f, cut))
-    == Http.phrase.line(Http.first(String.lines(before))) : String}
+    == Http.phrase.line(Http.first(Http.head.lines(before))) : String}
   {==}
 
 # LAW: a string that avoids a character does not start with it

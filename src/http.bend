@@ -3,6 +3,7 @@
 # message syntax and framing follow RFC 9112. TLS is outside this module.
 import Base
 import ./safe.bend as Safe
+import ./url.bend as Url
 
 # a string divided at the first occurrence of a pattern, or not divided at all
 type Cut is Data:
@@ -167,13 +168,19 @@ def utf8.width(+u: U32) -> Nat:
     Bool.pick(Nat, U32.is_lt(u, 2048), 2n,
       Bool.pick(Nat, U32.is_lt(u, 65536), 3n, 4n)))
 
-# how many octets of UTF-8 a text is
-def utf8.len(s: String) -> Nat:
+# how many octets of UTF-8 a text is, on top of those counted so far. It
+# calls itself last, as every walk over a body does: the interpreter's stack
+# ends after some thousands of calls that wait for one another.
+def utf8.len.go(s: String, so_far: Nat) -> Nat:
   match s:
     case SNil{}:
-      0n
+      so_far
     case SCon{h, t}:
-      Nat.add(utf8.width(Char.to_u32(h)), utf8.len(t))
+      utf8.len.go(t, Nat.add(so_far, utf8.width(Char.to_u32(h))))
+
+# how many octets of UTF-8 a text is
+def utf8.len(s: String) -> Nat:
+  utf8.len.go(s, 0n)
 
 # What is received is octets, one character each
 # (laws/OneOctetPerChar.bend): the octs.* walks below count a character as
@@ -183,30 +190,45 @@ def utf8.len(s: String) -> Nat:
 def octs.width(+_u: U32) -> Nat:
   1n
 
-# how many octets a received text is
-def octs.len(s: String) -> Nat:
+# how many octets a received text is, on top of those counted so far
+def octs.len.go(s: String, so_far: Nat) -> Nat:
   match s:
     case SNil{}:
-      0n
+      so_far
     case SCon{h, t}:
-      Nat.add(octs.width(Char.to_u32(h)), octs.len(t))
+      octs.len.go(t, Nat.add(octs.width(Char.to_u32(h)), so_far))
 
-# one step of the take
-def octs.take.step(short: Bool, h: Char, rest: Unit -> String) -> String:
+# how many octets a received text is
+def octs.len(s: String) -> Nat:
+  octs.len.go(s, 0n)
+
+# one step of the take: the end, or one character more, last first
+def octs.take.step(
+  short: Bool,
+  h: Char,
+  taken: String,
+  rest: String -> String
+) -> String:
   match short:
     case True{}:
-      SNil{}
+      String.reverse(taken)
     case False{}:
-      SCon{h, rest(Unit{})}
+      rest(SCon{h, taken})
+
+# the front of a string that is this many bytes of UTF-8, after what is
+# taken so far, last first
+def octs.take.go(s: String, +n: Nat, +taken: String) -> String:
+  match s:
+    case SNil{}:
+      String.reverse(taken)
+    case SCon{+h, t}:
+      +w = octs.width(Char.to_u32(h))
+      octs.take.step(Nat.is_lt(n, w), h, taken,
+        more => octs.take.go(t, Nat.sub(n, w), more))
 
 # the front of a string that is this many bytes of UTF-8
 def octs.take(s: String, +n: Nat) -> String:
-  match s:
-    case SNil{}:
-      SNil{}
-    case SCon{+h, t}:
-      +w = octs.width(Char.to_u32(h))
-      octs.take.step(Nat.is_lt(n, w), h, _u => octs.take(t, Nat.sub(n, w)))
+  octs.take.go(s, n, "")
 
 # one step of the drop
 def octs.drop.step(
@@ -434,42 +456,87 @@ def chunks(fuel: Nat, c: Cut) -> String:
 def dechunk(+s: String) -> String:
   chunks(String.length(s), divide(s, "\r\n"))
 
+# whether a line starts with a prefix, once in lower case
+def head.opens(prefix: String, line: String) -> Bool:
+  match prefix line:
+    case SNil{} _:
+      True{}
+    case SCon{p, pt} SNil{}:
+      False{}
+    case SCon{p, pt} SCon{c, ct}:
+      Safe.all.step(Char.is_eq(Char.to_lower(c), p), _u => head.opens(pt, ct))
+
 # whether a head line names this header (field names are case-insensitive:
 # RFC 9110 §5.1)
 def head.hit(h: String, +name: String) -> Bool:
-  String.starts_with(String.to_lower(h), name ++ ":")
+  head.opens(name ++ ":", h)
 
-# this line's value when it is the header asked for
-def head.pick(hit: Bool, h: String, name: String, rest: String) -> String:
-  match hit:
+# a space or a tab, HTTP's only whitespace within a line (RFC 9110 §5.6.3)
+def blank(+c: Char) -> Bool:
+  Bool.or(Char.is_eq(c, ' '), Char.is_eq(c, '\t'))
+
+# one step of the skip
+def blanks.skip.step(sp: Bool, h: Char, t: String, rest: Unit -> String) -> String:
+  match sp:
     case True{}:
-      String.trim(String.drop(h, Nat.add(String.length(name), 1n)))
+      rest(Unit{})
     case False{}:
-      rest
+      SCon{h, t}
 
-# the value a head gave a header, "" when it gave none
-def head.go(ls: List<&2, String>, +name: String) -> String:
-  match ls:
-    case []:
-      ""
-    case +h <> t:
-      head.pick(head.hit(h, name), h, name, head.go(t, name))
+# a text without the blanks it starts with
+def blanks.skip(s: String) -> String:
+  match s:
+    case SNil{}:
+      SNil{}
+    case SCon{+h, +t}:
+      blanks.skip.step(blank(h), h, t, _u => blanks.skip(t))
 
-# this line's trimmed field value
+# a text without the blanks it ends with
+def blanks.cut(s: String) -> String:
+  String.reverse(blanks.skip(String.reverse(s)))
+
+# a text without the blanks around it
+def blanks.trim(s: String) -> String:
+  blanks.cut(blanks.skip(s))
+
+# a line's text back to front without the CR of its line end
+def line.end.step(cr: Bool, h: Char, t: String) -> String:
+  match cr:
+    case True{}:
+      t
+    case False{}:
+      SCon{h, t}
+
+# the same, once its last character is known
+def line.end(r: String) -> String:
+  match r:
+    case SNil{}:
+      SNil{}
+    case SCon{+h, t}:
+      line.end.step(Char.is_eq(h, '\r'), h, t)
+
+# what follows a field name's colon as its value: without the line's CR and
+# the blanks around it. Other characters String.trim would drop, such as a
+# vertical tab, stay, so that no value reads as a length or a coding that
+# another reader of the same message does not see (RFC 9110 §5.5).
+def field.value(s: String) -> String:
+  String.reverse(blanks.skip(line.end(String.reverse(blanks.skip(s)))))
+
+# this line's field value
 def head.value(h: String, name: String) -> String:
-  String.trim(String.drop(h, Nat.add(String.length(name), 1n)))
+  field.value(String.drop(h, Nat.add(String.length(name), 1n)))
 
 # cons a value when the line is the header asked for
 def head.values.cons(
   hit: Bool,
-  value: String,
+  value: Unit -> String,
   rest: Unit -> List<&2, String>
 ) -> List<&2, String>:
   match hit:
     case False{}:
       rest(Unit{})
     case True{}:
-      value <> rest(Unit{})
+      value(Unit{}) <> rest(Unit{})
 
 # every value a head gave a header, in order (RFC 9112 §6.3 lists Content-Length)
 def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
@@ -477,8 +544,119 @@ def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
     case []:
       []
     case +h <> t:
-      head.values.cons(head.hit(h, name), head.value(h, name),
-        _u => head.values(t, name))
+      head.values.cons(head.hit(h, name), _u => head.value(h, name),
+        _v => head.values(t, name))
+
+# --- a response's header names (laws/ResponseNamesReadWithoutBlanks.bend) ---
+
+# one character of a line's name: its first colon ends the name, and the
+# blanks before it are dropped; blanks before anything else are kept
+def name.tight.step(
+  colon: Bool,
+  sp: Bool,
+  +h: Char,
+  +t: String,
+  +held: String,
+  rest: String -> String
+) -> String:
+  match colon:
+    case True{}:
+      SCon{h, t}
+    case False{}:
+      match sp:
+        case True{}:
+          rest(held ++ SCon{h, ""})
+        case False{}:
+          held ++ SCon{h, rest("")}
+
+# a header line without the blanks before its first colon; `held` are the
+# blanks just walked past
+def name.tight(line: String, +held: String) -> String:
+  match line:
+    case SNil{}:
+      held
+    case SCon{+h, +t}:
+      name.tight.step(Char.is_eq(h, ':'), blank(h), h, t, held,
+        r => name.tight(t, r))
+
+# every line so
+def lines.tight(ls: List<&2, String>) -> List<&2, String>:
+  match ls:
+    case []:
+      []
+    case h <> t:
+      name.tight(h, "") <> lines.tight(t)
+
+# a response head's lines, all but its status line so
+def head.tight(ls: List<&2, String>) -> List<&2, String>:
+  match ls:
+    case []:
+      []
+    case h <> t:
+      h <> lines.tight(t)
+
+# a response head's lines. A server that writes `Content-Length : 5` is read
+# as it means: RFC 9112 §5.1 has a proxy remove that whitespace from a
+# response, so a client behind one sees the field. A request with such a line
+# is refused (head.fault.lines).
+def head.lines(before: String) -> List<&2, String>:
+  head.tight(String.lines(before))
+
+# --- which transfer coding is the last (laws/ChunkedOnlyWhenLastCoding.bend) ---
+
+# what a message's Transfer-Encoding fields say of its framing (RFC 9112
+# §6.3): there are none, chunked is the last coding applied, or some other
+# text stands there
+type Coding is Data:
+  NoCoding{}
+  ByChunks{}
+  OtherCoding{}
+
+# a list's item, unless it is empty (RFC 9110 §5.6.1.2: empty items are
+# ignored)
+def coding.step(empty: Bool, item: String, sofar: String) -> String:
+  match empty:
+    case True{}:
+      sofar
+    case False{}:
+      item
+
+# the last item of a comma list, or `sofar` when it has none
+def coding.last(items: List<&2, String>, sofar: String) -> String:
+  match items:
+    case []:
+      sofar
+    case h <> t:
+      +item = String.to_lower(blanks.trim(h))
+      coding.last(t, coding.step(String.is_empty(item), item, sofar))
+
+# the last item of all the fields, which are one list (RFC 9110 §5.3)
+def coding.final(vs: List<&2, String>, sofar: String) -> String:
+  match vs:
+    case []:
+      sofar
+    case v <> t:
+      coding.final(t, coding.last(String.split(v, ','), sofar))
+
+# a last coding, by whether it is chunked
+def coding.of(chunked: Bool) -> Coding:
+  match chunked:
+    case True{}:
+      ByChunks{}
+    case False{}:
+      OtherCoding{}
+
+# what the values of the Transfer-Encoding fields say
+def coding.read(vs: List<&2, String>) -> Coding:
+  match vs:
+    case []:
+      NoCoding{}
+    case h <> t:
+      coding.of(String.eq(coding.final(h <> t, ""), "chunked"))
+
+# what a head's Transfer-Encoding fields say
+def head.coding(ls: List<&2, String>) -> Coding:
+  coding.read(head.values(ls, "transfer-encoding"))
 
 # a field value still holding a line break is obs-fold, which we refuse
 def field.folded(+value: String) -> Bool:
@@ -575,17 +753,28 @@ def headers.flat(hs: List<&2, Header>) -> List<&2, Header>:
     case h <> t:
       header.flat(h) <> headers.flat(t)
 
-# the Content-Length field when the body is not empty (RFC 9110 §8.6)
-def clen.field(+n: Nat, empty: Bool) -> List<&2, Header>:
-  match empty:
+# the Content-Length field for n octets, unless there is to be none
+def clen.field(+n: Nat, none: Bool) -> List<&2, Header>:
+  match none:
     case True{}:
       []
     case False{}:
       [H{"Content-Length", Nat.show(n)}]
 
-# Content-Length line when the body is not empty (RFC 9110 §8.6)
-def clen.line(+n: Nat, empty: Bool) -> String:
-  headers.lines(clen.field(n, empty))
+# the Content-Length line for n octets, unless there is to be none
+def clen.line(+n: Nat, none: Bool) -> String:
+  headers.lines(clen.field(n, none))
+
+# whether a request's method gives content a meaning, so that a server expects
+# to hear how much there is (RFC 9110 §9.3.3, §9.3.4, RFC 5789 §2)
+def method.takes_content(+method: String) -> Bool:
+  Bool.or(String.eq(method, "POST"),
+    Bool.or(String.eq(method, "PUT"), String.eq(method, "PATCH")))
+
+# whether a request with n octets of content says nothing of its length: there
+# is none, and its method does not lead a server to expect any (RFC 9110 §8.6)
+def clen.unsaid(method: String, n: Nat) -> Bool:
+  Bool.and(Nat.is_eq(n, 0n), Bool.not(method.takes_content(method)))
 
 # the fields a request names: the ones ezhttp writes a default for, the ones
 # it always computes, and every other (laws/RequestHeaderFieldsOrdered.bend)
@@ -708,6 +897,7 @@ def fields.or(
 # A caller's Connection or Content-Length is not sent: the client decides
 # what becomes of the connection, and the body's length is computed.
 def request.fields.on(
+  method: String,
   conn: String,
   host: String,
   +hs: List<&2, Header>,
@@ -720,37 +910,39 @@ def request.fields.on(
         fields.or(fields.of(FAccept{}, hs), [H{"Accept", "*/*"}]),
         H{"Connection", conn}
           <> List.append(&2, Header, fields.of(FOther{}, hs),
-            clen.field(n, Nat.is_eq(n, 0n))))))
+            clen.field(n, clen.unsaid(method, n))))))
 
 # a request's header fields for a body of n octets, on a connection of its
 # own: Connection: close lets the connection's end frame the response when no
 # Content-Length / chunked framing applies (RFC 9112 §9.6 / §6.3)
 def request.fields.n(
+  method: String,
   host: String,
   hs: List<&2, Header>,
   n: Nat
 ) -> List<&2, Header>:
-  request.fields.on("close", host, hs, n)
+  request.fields.on(method, "close", host, hs, n)
 
 # a request's header fields for a text body: the fields for its UTF-8 octets
 def request.fields(
+  method: String,
   host: String,
   +hs: List<&2, Header>,
   +body: String
 ) -> List<&2, Header>:
-  request.fields.n(host, hs, utf8.len(body))
+  request.fields.n(method, host, hs, utf8.len(body))
 
 # a request-line and headers (RFC 9112 §3, §5). Absolute-path request-target
 # (RFC 9112 §3.2.1); the fields are request.fields'.
 def request(
-  method: String,
+  +method: String,
   host: String,
   path: String,
   headers: List<&2, Header>,
   +body: String
 ) -> String:
   method ++ " " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields(host, headers, body))
+    ++ headers.lines(request.fields(method, host, headers, body))
     ++ "\r\n"
     ++ body
 
@@ -791,14 +983,14 @@ def request.at(
 # the request text for a body of n octets that is sent after it as its own
 # octets: the request line, the fields for n octets, and the blank line
 def request.head(
-  method: String,
+  +method: String,
   host: String,
   path: String,
   headers: List<&2, Header>,
   +n: Nat
 ) -> String:
   method ++ " " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields.n(host, headers, n))
+    ++ headers.lines(request.fields.n(method, host, headers, n))
     ++ "\r\n"
 
 # the request text a client sends to host and port ahead of n octets
@@ -822,7 +1014,7 @@ def request.kept(
   headers: List<&2, Header>
 ) -> String:
   "GET " ++ path ++ " HTTP/1.1\r\n"
-    ++ headers.lines(request.fields.on("keep-alive",
+    ++ headers.lines(request.fields.on("GET", "keep-alive",
       authority(secure, host, port), headers, 0n))
     ++ "\r\n"
 
@@ -1046,24 +1238,35 @@ def plan.len(status: U32, headers: List<&2, Header>, l: Length) -> Plan:
     case BadLength{}:
       Unplanned{clen.bad()}
 
+# some other coding runs to the close, and says nothing beside a
+# Content-Length (RFC 9112 §6.3 items 3, 4)
+def plan.other(status: U32, headers: List<&2, Header>, present: Bool) -> Plan:
+  match present:
+    case True{}:
+      Unplanned{"Content-Length and Transfer-Encoding conflict"}
+    case False{}:
+      Planned{status, headers, Closed{}}
+
 # chunked framing, or Content-Length, or the rest of the connection
 def plan.te(
   status: U32,
   headers: List<&2, Header>,
-  +lens: List<&2, String>,
-  chunked: Bool
+  te: Coding,
+  +lens: List<&2, String>
 ) -> Plan:
-  match chunked:
-    case False{}:
+  match te:
+    case NoCoding{}:
       plan.len(status, headers, clen.read(lens))
-    case True{}:
+    case ByChunks{}:
       plan.clash(status, headers, clen.any(lens))
+    case OtherCoding{}:
+      plan.other(status, headers, clen.any(lens))
 
 # disagreeing Content-Length values are torn before framing
 def plan.agree(
   status: U32,
   headers: List<&2, Header>,
-  te: String,
+  te: Coding,
   +lens: List<&2, String>,
   ok: Bool
 ) -> Plan:
@@ -1071,8 +1274,7 @@ def plan.agree(
     case False{}:
       Unplanned{"Content-Length values disagree"}
     case True{}:
-      plan.te(status, headers, lens,
-        String.contains(String.to_lower(te), "chunked"))
+      plan.te(status, headers, te, lens)
 
 # a final head's plan, its status line read (RFC 9112 §4, §6.3)
 def head.plan(m: Maybe<&2, U32>, +ls: List<&2, String>) -> Plan:
@@ -1081,8 +1283,7 @@ def head.plan(m: Maybe<&2, U32>, +ls: List<&2, String>) -> Plan:
       Unplanned{"the response has no status line"}
     case Some{n}:
       +lens = head.values(ls, "content-length")
-      plan.agree(n, head.list(ls), head.go(ls, "transfer-encoding"), lens,
-        clen.agree(lens))
+      plan.agree(n, head.list(ls), head.coding(ls), lens, clen.agree(lens))
 
 # a body under its framing, as the text parse reads it
 def plan.body(
@@ -1132,7 +1333,7 @@ def parse.cut(c: Cut) -> Reply:
     case NoCut{}:
       Torn{"the response head has no blank line after it"}
     case Cut{before, after}:
-      parse.head(String.lines(before), after)
+      parse.head(head.lines(before), after)
 
 # the status, headers, and body of a raw response
 def parse(raw: String) -> Reply:
@@ -1165,8 +1366,8 @@ def reasons() -> List<&2, Phrase>:
     P{304, "Not Modified"}, P{307, "Temporary Redirect"},
     P{308, "Permanent Redirect"}, P{400, "Bad Request"},
     P{401, "Unauthorized"}, P{403, "Forbidden"}, P{404, "Not Found"},
-    P{405, "Method Not Allowed"}, P{409, "Conflict"}, P{410, "Gone"},
-    P{413, "Content Too Large"}, P{415, "Unsupported Media Type"},
+    P{405, "Method Not Allowed"}, P{408, "Request Timeout"},
+    P{409, "Conflict"}, P{410, "Gone"}, P{413, "Content Too Large"}, P{415, "Unsupported Media Type"},
     P{422, "Unprocessable Content"}, P{429, "Too Many Requests"},
     P{500, "Internal Server Error"}, P{501, "Not Implemented"},
     P{502, "Bad Gateway"}, P{503, "Service Unavailable"},
@@ -1359,22 +1560,6 @@ def ask.len(
     case BadLength{}:
       Bad{clen.bad()}
 
-# a request that is not chunked: bad when Transfer-Encoding names some other
-# coding, which does not say where its body ends (RFC 9112 §6.3 item 4)
-def ask.plain(
-  method: String,
-  target: String,
-  headers: List<&2, Header>,
-  l: Length,
-  body: String,
-  plain: Bool
-) -> Request:
-  match plain:
-    case False{}:
-      Bad{"Transfer-Encoding is not chunked"}
-    case True{}:
-      ask.len(method, target, headers, l, body)
-
 # a chunked request body, or why the chunk framing was rejected
 def ask.chunked(
   method: String,
@@ -1413,29 +1598,30 @@ def ask.te.clash(
     case False{}:
       ask.chunks(method, target, headers, body)
 
-# chunked framing, or Content-Length, or no body
+# chunked framing, or Content-Length, or no body; a last coding other than
+# chunked does not say where the body ends (RFC 9112 §6.3 item 4)
 def ask.te(
   method: String,
   target: String,
   headers: List<&2, Header>,
-  te: String,
+  te: Coding,
   +lens: List<&2, String>,
-  +body: String,
-  chunked: Bool
+  body: String
 ) -> Request:
-  match chunked:
-    case False{}:
-      ask.plain(method, target, headers, clen.read(lens), body,
-        String.is_empty(te))
-    case True{}:
+  match te:
+    case NoCoding{}:
+      ask.len(method, target, headers, clen.read(lens), body)
+    case ByChunks{}:
       ask.te.clash(method, target, headers, body, clen.any(lens))
+    case OtherCoding{}:
+      Bad{"Transfer-Encoding is not chunked"}
 
 # disagreeing Content-Length values are bad before framing
 def ask.agree(
   method: String,
   target: String,
   headers: List<&2, Header>,
-  +te: String,
+  te: Coding,
   +lens: List<&2, String>,
   body: String,
   ok: Bool
@@ -1444,15 +1630,14 @@ def ask.agree(
     case False{}:
       Bad{"Content-Length values disagree"}
     case True{}:
-      ask.te(method, target, headers, te, lens, body,
-        String.contains(String.to_lower(te), "chunked"))
+      ask.te(method, target, headers, te, lens, body)
 
 # the headers that decide request framing (RFC 9112 §6.3)
 def ask.frame(
   method: String,
   target: String,
   headers: List<&2, Header>,
-  te: String,
+  te: Coding,
   +lens: List<&2, String>,
   body: String
 ) -> Request:
@@ -1471,7 +1656,7 @@ def ask.origin(
       Bad{"the request-target is not in origin-form"}
     case True{}:
       +hs = head.list(ls)
-      ask.frame(method, target, hs, head.go(ls, "transfer-encoding"),
+      ask.frame(method, target, hs, head.coding(ls),
         head.values(ls, "content-length"), body)
 
 # request-line: method SP request-target SP HTTP-version (RFC 9112 §3)
@@ -1500,10 +1685,6 @@ def ask.parts(
         case t <> _ver:
           ask.line(m, t, ls, body)
 
-# a space or a tab
-def blank(+c: Char) -> Bool:
-  Bool.or(Char.is_eq(c, ' '), Char.is_eq(c, '\t'))
-
 # one character of a header line: its first colon ends the name
 def name.spaced.step(colon: Bool, sp: Bool, rest: Unit -> Bool) -> Bool:
   match colon:
@@ -1529,32 +1710,282 @@ def head.spaced(ls: List<&2, String>) -> Bool:
     case h <> t:
       Bool.or(name.spaced(h, False{}), head.spaced(t))
 
-# a head once it is known whether a header name has whitespace after it. Such
-# a line names no field here, so a Content-Length or Transfer-Encoding in it
+# --- what a request's head is refused for (laws/RequestLinesNotMisread.bend,
+# laws/RequestNamesItsHost.bend, laws/RequestBodyNeverGuessed.bend) ---
+
+# a search that is over, or goes on
+def search.step(found: Bool, rest: Unit -> Bool) -> Bool:
+  match found:
+    case True{}:
+      True{}
+    case False{}:
+      rest(Unit{})
+
+# whether a head holds a CR that no LF comes after, or a NUL; `cr` says
+# whether the character before this text is a CR. A head is cut before the CR
+# LF CR LF that ends it, so a CR it ends with is followed by another CR.
+def head.stray(s: String, cr: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      cr
+    case SCon{+h, t}:
+      search.step(Bool.or(Char.is_eq(h, Chr{0}),
+        Bool.and(cr, Bool.not(Char.is_eq(h, '\n')))),
+        _u => head.stray(t, Char.is_eq(h, '\r')))
+
+# whether a line of a head starts with a space or a tab; `first` says whether
+# this text starts a line
+def head.folded(s: String, first: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{+h, t}:
+      search.step(Bool.and(first, blank(h)),
+        _u => head.folded(t, Char.is_eq(h, '\n')))
+
+# the third of a request line's words
+def third(ps: List<&2, String>) -> String:
+  match ps:
+    case []:
+      ""
+    case _h <> t:
+      second(t)
+
+# the HTTP-version a request line names, without the CR that ends the line
+def version.of(start: String) -> String:
+  first(String.split(third(String.split(start, ' ')), '\r'))
+
+# what a character of a Host value is: one a name may hold, the `%` two hex
+# digits follow, the `:` a port follows, or none of these
+type HostChar is Data:
+  Plain{}
+  Percent{}
+  Colon{}
+  Alien{}
+
+# the characters a host's name is made of, but for `%` and its digits:
+# unreserved and sub-delims (RFC 3986 §2.2, §2.3, §3.2.2)
+def host.plain() -> String:
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;="
+
+# a character by whether it is a `%`, a `:` or one a name may hold
+def host.char.of(percent: Bool, colon: Bool, plain: Bool) -> HostChar:
+  match percent colon plain:
+    case True{} _ _:
+      Percent{}
+    case False{} True{} _:
+      Colon{}
+    case False{} False{} True{}:
+      Plain{}
+    case False{} False{} False{}:
+      Alien{}
+
+# what a character of a Host value is
+def host.char(+c: Char) -> HostChar:
+  host.char.of(Char.is_eq(c, '%'), Char.is_eq(c, ':'),
+    Url.holds(host.plain(), c))
+
+# whether a text is digits, or empty: what may follow a host's `:`
+def host.digits(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      True{}
+    case SCon{h, t}:
+      Safe.all.step(Url.holds("0123456789", h), _u => host.digits(t))
+
+# one character of a name: `rest` reads on, given how many hex digits have to
+# come first, and `port` reads what follows as a port
+def host.name.step(c: HostChar, rest: Nat -> Bool, port: Unit -> Bool) -> Bool:
+  match c:
+    case Plain{}:
+      rest(0n)
+    case Percent{}:
+      rest(2n)
+    case Colon{}:
+      port(Unit{})
+    case Alien{}:
+      False{}
+
+# whether a text is a name and a port after a `:`, if there is one; `hex` is
+# how many hex digits a `%` before this text still needs
+def host.name(s: String, hex: Nat) -> Bool:
+  match s hex:
+    case SNil{} 0n:
+      True{}
+    case SNil{} 1n+_k:
+      False{}
+    case SCon{h, t} 1n+k:
+      Safe.all.step(Url.holds("0123456789abcdefABCDEF", h),
+        _u => host.name(t, k))
+    case SCon{+h, +t} 0n:
+      host.name.step(host.char(h), n => host.name(t, n), _u => host.digits(t))
+
+# whether what follows an address in brackets is nothing, or a port
+def host.port(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      True{}
+    case SCon{h, t}:
+      Safe.all.step(Char.is_eq(h, ':'), _u => host.digits(t))
+
+# one character of an address in brackets: its `]`, after which `port` reads a
+# port, one an address may hold, or neither
+def host.six.step(
+  end: Bool,
+  ok: Bool,
+  port: Unit -> Bool,
+  rest: Unit -> Bool
+) -> Bool:
+  match end ok:
+    case True{} _:
+      port(Unit{})
+    case False{} True{}:
+      rest(Unit{})
+    case False{} False{}:
+      False{}
+
+# whether a text is the rest of an address in brackets, its `]`, and a port if
+# there is one; `colon` says whether the address has had a `:`. Which such
+# texts are addresses is not looked into.
+def host.six(s: String, +colon: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{+h, +t}:
+      host.six.step(Char.is_eq(h, ']'), Url.v6.char(h),
+        _u => Bool.and(colon, host.port(t)),
+        _v => host.six(t, Bool.or(colon, Char.is_eq(h, ':'))))
+
+# a Host value once it is known whether it opens with a `[`
+def host.ok.at(six: Bool, h: Char, t: String) -> Bool:
+  match six:
+    case True{}:
+      host.six(t, False{})
+    case False{}:
+      host.name(SCon{h, t}, 0n)
+
+# whether a Host value is one: empty, or a host and its port, if it has one
+# (RFC 9110 §7.2)
+def host.ok(value: String) -> Bool:
+  match value:
+    case SNil{}:
+      True{}
+    case SCon{+h, t}:
+      host.ok.at(Char.is_eq(h, '['), h, t)
+
+# a reason a head is refused, when it is
+def fault.when(bad: Bool, why: String) -> Maybe<&2, String>:
+  match bad:
+    case True{}:
+      Some{why}
+    case False{}:
+      None{}
+
+# the first reason there is
+def fault.or(m: Maybe<&2, String>, rest: Unit -> Maybe<&2, String>) -> Maybe<&2, String>:
+  match m:
+    case Some{why}:
+      Some{why}
+    case None{}:
+      rest(Unit{})
+
+# what is wrong with a request's Host fields, given their values (RFC 9112
+# §3.2: a server must answer 400): an HTTP/1.1 request has none, there is more
+# than one, or the one there is names no host
+def host.fault(+version: String, hosts: List<&2, String>) -> Maybe<&2, String>:
+  match hosts:
+    case []:
+      fault.when(String.eq(version, "HTTP/1.1"), "the request has no Host")
+    case v <> t:
+      match t:
+        case []:
+          fault.when(Bool.not(host.ok(v)), "the Host is not a valid host and port")
+        case _w <> _r:
+          Some{"the request has more than one Host"}
+
+# whether there is a Transfer-Encoding
+def coding.any(te: Coding) -> Bool:
+  match te:
+    case NoCoding{}:
+      False{}
+    case ByChunks{}:
+      True{}
+    case OtherCoding{}:
+      True{}
+
+# what is wrong with a Transfer-Encoding, given a head's fields: HTTP/1.0 has
+# none, so whatever passed such a request on may have framed it otherwise (RFC
+# 9112 §6.1: the framing is faulty)
+def coding.fault(old: Bool, ls: List<&2, String>) -> Maybe<&2, String>:
+  match old:
+    case False{}:
+      None{}
+    case True{}:
+      fault.when(coding.any(head.coding(ls)),
+        "an HTTP/1.0 request has a Transfer-Encoding")
+
+# what is wrong with a head, given its lines. A header name with whitespace
+# after it names no field here, so a Content-Length or Transfer-Encoding in it
 # would go unread, and whatever passed the request on may have read it (RFC
 # 9112 §5.1: a server must answer 400).
-def ask.spaced(+ls: List<&2, String>, body: String, spaced: Bool) -> Request:
-  match spaced:
-    case True{}:
-      Bad{"a header name has whitespace before its colon"}
-    case False{}:
-      ask.parts(String.split(first(ls), ' '), ls, body)
+def head.fault.lines(ls: List<&2, String>) -> Maybe<&2, String>:
+  match ls:
+    case []:
+      None{}
+    case start <> +t:
+      +version = version.of(start)
+      fault.or(fault.when(head.spaced(t),
+        "a header name has whitespace before its colon"),
+        _u => fault.or(host.fault(version, head.values(t, "host")),
+          _v => coding.fault(String.eq(version, "HTTP/1.0"), t)))
+
+# why a request is refused for its head alone, if it is, given the head's
+# lines too. A CR alone or a NUL
+# must not be passed on (RFC 9112 §2.2, RFC 9110 §5.5), nor a line that starts
+# with whitespace: it goes on the field before it for one reader and is a field
+# for another (RFC 9112 §2.2, §5.2).
+def head.fault.of(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
+  fault.or(fault.when(head.stray(before, False{}),
+    "the request head has a CR without an LF, or a NUL"),
+    _u => fault.or(fault.when(head.folded(before, False{}),
+      "a header line starts with whitespace"),
+      _v => head.fault.lines(ls)))
+
+# why a request is refused for its head alone, if it is
+def head.fault(+before: String) -> Maybe<&2, String>:
+  head.fault.of(before, String.lines(before))
 
 # the head's lines, with the request-line read off the first
 def ask.head(+ls: List<&2, String>, body: String) -> Request:
   match ls:
     case []:
       Bad{"the request has no request line"}
-    case +h <> +t:
-      ask.spaced(h <> t, body, head.spaced(t))
+    case +h <> t:
+      ask.parts(String.split(h, ' '), h <> t, body)
+
+# a head's lines, once it is known whether the request is refused for them
+def ask.sound(
+  fault: Maybe<&2, String>,
+  +ls: List<&2, String>,
+  body: String
+) -> Request:
+  match fault:
+    case Some{why}:
+      Bad{why}
+    case None{}:
+      ask.head(ls, body)
+
+# a request's head, its lines and what follows it
+def ask.lined(before: String, +ls: List<&2, String>, body: String) -> Request:
+  ask.sound(head.fault.of(before, ls), ls, body)
 
 # a request divided into its head and everything after the blank line
 def ask.cut(c: Cut) -> Request:
   match c:
     case NoCut{}:
       Bad{"the request head has no blank line after it"}
-    case Cut{before, after}:
-      ask.head(String.lines(before), after)
+    case Cut{+before, after}:
+      ask.lined(before, String.lines(before), after)
 
 # the method, target, headers, and body of a raw request
 def ask(raw: String) -> Request:
@@ -1608,23 +2039,34 @@ def frame.agree(+lens: List<&2, String>, ok: Bool) -> Frame:
     case True{}:
       frame.sized(clen.read(lens))
 
-# chunked framing wins over Content-Length (RFC 9112 §6.3 item 4)
-def frame.te(+lens: List<&2, String>, chunked: Bool) -> Frame:
-  match chunked:
+# some other coding runs to the close; beside a Content-Length the response
+# is torn, so nothing more is needed
+def frame.other(present: Bool) -> Frame:
+  match present:
     case True{}:
-      Chunked{}
+      Bare{}
     case False{}:
+      Closed{}
+
+# the last coding wins over Content-Length (RFC 9112 §6.3 item 4)
+def frame.te(te: Coding, +lens: List<&2, String>) -> Frame:
+  match te:
+    case NoCoding{}:
       frame.agree(lens, clen.agree(lens))
+    case ByChunks{}:
+      Chunked{}
+    case OtherCoding{}:
+      frame.other(clen.any(lens))
 
 # the framing of a response: none when bare (a reply to HEAD, a 204 or a 304)
-# or refused for its Content-Length, else Transfer-Encoding chunked, else
+# or refused for its Content-Length, else by its last transfer coding, else
 # Content-Length, else the close
-def frame(bare: Bool, te: String, +lens: List<&2, String>) -> Frame:
+def frame(bare: Bool, te: Coding, +lens: List<&2, String>) -> Frame:
   match bare:
     case True{}:
       Bare{}
     case False{}:
-      frame.te(lens, String.contains(String.to_lower(te), "chunked"))
+      frame.te(te, lens)
 
 # a zero chunk's trailer section has ended: at once, or after its fields
 def chunks.trailer(+after: String) -> Bool:
@@ -1712,7 +2154,7 @@ def whole.step(
       rest(divide(after, "\r\n\r\n"))
     case False{}:
       whole.of(frame(Bool.or(asked, status.bare(status.of(ls))),
-        head.go(ls, "transfer-encoding"), head.values(ls, "content-length")),
+        head.coding(ls), head.values(ls, "content-length")),
         after)
 
 # a response whose head has ended, or not yet
@@ -1721,7 +2163,7 @@ def whole.at(asked: Bool, c: Cut, rest: Cut -> Bool) -> Bool:
     case NoCut{}:
       False{}
     case Cut{before, after}:
-      +ls = String.lines(before)
+      +ls = head.lines(before)
       whole.step(asked, ls, after, status.interim(status.of(ls)), rest)
 
 # the heads in turn, at most `fuel` of them
@@ -1821,7 +2263,7 @@ def parse.to.at(head: Bool, c: Cut, rest: Cut -> Reply) -> Reply:
     case NoCut{}:
       Torn{"the response head has no blank line after it"}
     case Cut{before, +after}:
-      +ls = String.lines(before)
+      +ls = head.lines(before)
       +m = status.of(ls)
       parse.to.step(head, ls, m, after, interim.skip(m, after), rest)
 
@@ -2031,7 +2473,7 @@ def hear.step(
       go(after)
     case False{}:
       hear.body(frame(Bool.or(asked, status.bare(status.of(ls))),
-        head.go(ls, "transfer-encoding"), head.values(ls, "content-length")),
+        head.coding(ls), head.values(ls, "content-length")),
         after)
 
 # a head that has ended, or not yet
@@ -2046,7 +2488,7 @@ def hear.at(
     case NoCut{}:
       Heads{1n+g, asked, raw}
     case Cut{before, after}:
-      +ls = String.lines(before)
+      +ls = head.lines(before)
       hear.step(asked, ls, after, status.interim(status.of(ls)), go)
 
 # the heads in turn, as whole.go reads them
@@ -2215,7 +2657,7 @@ def phrase.to.at(cut: Cut, rest: Cut -> String) -> String:
     case NoCut{}:
       ""
     case Cut{before, +after}:
-      +ls = String.lines(before)
+      +ls = head.lines(before)
       phrase.to.step(ls, after, interim.skip(status.of(ls), after), rest)
 
 # the heads in turn, at most `fuel` of them

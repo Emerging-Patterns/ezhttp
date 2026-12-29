@@ -27,9 +27,7 @@ def more_at(a, b, c, ec):
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      +ls = String.lines(before)
-      +f = Step.step.frame(Http.head.go(ls, "transfer-encoding"),
-        Http.head.values(ls, "content-length"))
+      +f = Step.step.frame.head(Http.head.fault(before), String.lines(before))
       Equal.trans(Step.Wait,
         Step.Body{Http.hear.more(Http.hear.body(f, after), b)},
         Step.Body{Http.hear.body(f, after ++ b)}, Step.step.wait.of(a ++ b),
@@ -211,26 +209,6 @@ def len_final(method, target, hs, l, body, b, e):
     case Http.BadLength{}:
       {==}
 
-law plain_final:
-  for +method: String
-  for +target: String
-  for +hs: List<&2, Http.Header>
-  for +l: Http.Length
-  for +body: String
-  for +b: String
-  for plain: Bool
-  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame.plain(l,
-    plain), body)) : Bool}
-  {Http.ask.plain(method, target, hs, l, body ++ b, plain)
-    == Http.ask.plain(method, target, hs, l, body, plain) : Http.Request}
-
-def plain_final(method, target, hs, l, body, b, plain, e):
-  match plain:
-    case False{}:
-      {==}
-    case True{}:
-      len_final(method, target, hs, l, body, b, e)
-
 law clash_final:
   for +method: String
   for +target: String
@@ -254,30 +232,29 @@ law te_final:
   for +method: String
   for +target: String
   for +hs: List<&2, Http.Header>
-  for +te: String
+  for te: Http.Coding
   for +lens: List<&2, String>
   for +body: String
   for +b: String
-  for chunked: Bool
   for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame.te(te,
-    lens, chunked), body)) : Bool}
-  {Http.ask.te(method, target, hs, te, lens, body ++ b, chunked)
-    == Http.ask.te(method, target, hs, te, lens, body, chunked)
-    : Http.Request}
+    lens), body)) : Bool}
+  {Http.ask.te(method, target, hs, te, lens, body ++ b)
+    == Http.ask.te(method, target, hs, te, lens, body) : Http.Request}
 
-def te_final(method, target, hs, te, lens, body, b, chunked, e):
-  match chunked:
-    case False{}:
-      plain_final(method, target, hs, Http.clen.read(lens), body, b,
-        String.is_empty(te), e)
-    case True{}:
+def te_final(method, target, hs, te, lens, body, b, e):
+  match te:
+    case Http.NoCoding{}:
+      len_final(method, target, hs, Http.clen.read(lens), body, b, e)
+    case Http.ByChunks{}:
       clash_final(method, target, hs, body, b, Http.clen.any(lens), e)
+    case Http.OtherCoding{}:
+      {==}
 
 law frame_final:
   for +method: String
   for +target: String
   for +hs: List<&2, Http.Header>
-  for +te: String
+  for +te: Http.Coding
   for +lens: List<&2, String>
   for +body: String
   for +b: String
@@ -292,8 +269,7 @@ def frame_final(method, target, hs, te, lens, body, b, ok, e):
     case False{}:
       {==}
     case True{}:
-      te_final(method, target, hs, te, lens, body, b,
-        String.contains(String.to_lower(te), "chunked"), e)
+      te_final(method, target, hs, te, lens, body, b, e)
 
 # --- the head around it ---
 
@@ -305,7 +281,7 @@ law origin_final:
   for +b: String
   for ok: Bool
   for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Http.ask.origin(method, target, ls, body ++ b, ok)
     == Http.ask.origin(method, target, ls, body, ok) : Http.Request}
@@ -317,7 +293,7 @@ def origin_final(method, target, ls, body, b, ok, e):
     case True{}:
       +lens = Http.head.values(ls, "content-length")
       frame_final(method, target, Http.head.list(ls),
-        Http.head.go(ls, "transfer-encoding"), lens, body, b,
+        Http.head.coding(ls), lens, body, b,
         Http.clen.agree(lens), e)
 
 law parts_final:
@@ -326,7 +302,7 @@ law parts_final:
   for +body: String
   for +b: String
   for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Http.ask.parts(ps, ls, body ++ b) == Http.ask.parts(ps, ls, body)
     : Http.Request}
@@ -343,33 +319,12 @@ def parts_final(ps, ls, body, b, e):
           origin_final(m, t, ls, body, b,
             Http.target.form(m, t, Http.target.origin(t)), e)
 
-# a header name with whitespace after it makes the request bad whatever its
-# body is
-law spaced_final:
-  for spaced: Bool
-  for +h: String
-  for +t: List<&2, String>
-  for +body: String
-  for +b: String
-  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(h <> t, "transfer-encoding"), Http.head.values(h <> t,
-    "content-length")), body)) : Bool}
-  {Http.ask.spaced(h <> t, body ++ b, spaced)
-    == Http.ask.spaced(h <> t, body, spaced) : Http.Request}
-
-def spaced_final(spaced, h, t, body, b, e):
-  match spaced:
-    case True{}:
-      {==}
-    case False{}:
-      parts_final(String.split(h, ' '), h <> t, body, b, e)
-
 law head_final:
   for +ls: List<&2, String>
   for +body: String
   for +b: String
   for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Http.ask.head(ls, body ++ b) == Http.ask.head(ls, body) : Http.Request}
 
@@ -378,7 +333,25 @@ def head_final(ls, body, b, e):
     case []:
       {==}
     case +h <> +t:
-      spaced_final(Http.head.spaced(t), h, t, body, b, e)
+      parts_final(String.split(h, ' '), h <> t, body, b, e)
+
+# a head that is refused is refused whatever its body is
+law sound_final:
+  for fault: Maybe<&2, String>
+  for +ls: List<&2, String>
+  for +body: String
+  for +b: String
+  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame.head(fault,
+    ls), body)) : Bool}
+  {Http.ask.sound(fault, ls, body ++ b) == Http.ask.sound(fault, ls, body)
+    : Http.Request}
+
+def sound_final(fault, ls, body, b, e):
+  match fault:
+    case Some{why}:
+      {==}
+    case None{}:
+      head_final(ls, body, b, e)
 
 law final_at:
   for +a: String
@@ -395,12 +368,14 @@ def final_at(a, b, c, ec, e):
         : Http.Request}, Equal.sym(Bool, True{}, False{}, e))
     case Http.Cut{+before, +after}:
       Equal.trans(Http.Request, Http.ask(a ++ b),
-        Http.ask.head(String.lines(before), after ++ b),
-        Http.ask.head(String.lines(before), after),
+        Http.ask.sound(Http.head.fault(before), String.lines(before),
+          after ++ b),
+        Http.ask.sound(Http.head.fault(before), String.lines(before), after),
         Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(x),
           Http.divide(a ++ b, "\r\n\r\n"), Http.Cut{before, after ++ b},
           Settled.cut_more(a, "\r\n\r\n", b, before, after, ec)),
-        head_final(String.lines(before), after, b, e))
+        sound_final(Http.head.fault(before), String.lines(before), after, b,
+          e))
 
 def Laws.wait_final(a, b, e):
   final_at(a, b, Http.divide(a, "\r\n\r\n"), {==}, e)
@@ -550,26 +525,6 @@ def len_open(method, target, hs, l, body, t, e):
     case Http.BadLength{}:
       {==}
 
-law plain_open:
-  for +method: String
-  for +target: String
-  for +hs: List<&2, Http.Header>
-  for +l: Http.Length
-  for +body: String
-  for +t: Bool
-  for plain: Bool
-  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame.plain(l,
-    plain), body)) : Bool}
-  {Bool.or(Arr.bad(Http.ask.plain(method, target, hs, l, body, plain)), t)
-    == True{} : Bool}
-
-def plain_open(method, target, hs, l, body, t, plain, e):
-  match plain:
-    case False{}:
-      {==}
-    case True{}:
-      len_open(method, target, hs, l, body, t, e)
-
 law clash_open:
   for +method: String
   for +target: String
@@ -592,28 +547,29 @@ law te_open:
   for +method: String
   for +target: String
   for +hs: List<&2, Http.Header>
-  for +te: String
+  for te: Http.Coding
   for +lens: List<&2, String>
   for +body: String
-  for chunked: Bool
   for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame.te(te,
-    lens, chunked), body)) : Bool}
-  {Bool.or(Arr.bad(Http.ask.te(method, target, hs, te, lens, body, chunked)),
+    lens), body)) : Bool}
+  {Bool.or(Arr.bad(Http.ask.te(method, target, hs, te, lens, body)),
     Arr.trailing.body(body)) == True{} : Bool}
 
-def te_open(method, target, hs, te, lens, body, chunked, e):
-  match chunked:
-    case False{}:
-      plain_open(method, target, hs, Http.clen.read(lens), body,
-        Arr.trailing.body(body), String.is_empty(te), e)
-    case True{}:
+def te_open(method, target, hs, te, lens, body, e):
+  match te:
+    case Http.NoCoding{}:
+      len_open(method, target, hs, Http.clen.read(lens), body,
+        Arr.trailing.body(body), e)
+    case Http.ByChunks{}:
       clash_open(method, target, hs, body, Http.clen.any(lens), e)
+    case Http.OtherCoding{}:
+      {==}
 
 law frame_open:
   for +method: String
   for +target: String
   for +hs: List<&2, Http.Header>
-  for +te: String
+  for +te: Http.Coding
   for +lens: List<&2, String>
   for +body: String
   for ok: Bool
@@ -627,8 +583,7 @@ def frame_open(method, target, hs, te, lens, body, ok, e):
     case False{}:
       {==}
     case True{}:
-      te_open(method, target, hs, te, lens, body,
-        String.contains(String.to_lower(te), "chunked"), e)
+      te_open(method, target, hs, te, lens, body, e)
 
 law origin_open:
   for +method: String
@@ -637,7 +592,7 @@ law origin_open:
   for +body: String
   for ok: Bool
   for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Bool.or(Arr.bad(Http.ask.origin(method, target, ls, body, ok)),
     Arr.trailing.body(body)) == True{} : Bool}
@@ -649,7 +604,7 @@ def origin_open(method, target, ls, body, ok, e):
     case True{}:
       +lens = Http.head.values(ls, "content-length")
       frame_open(method, target, Http.head.list(ls),
-        Http.head.go(ls, "transfer-encoding"), lens, body,
+        Http.head.coding(ls), lens, body,
         Http.clen.agree(lens), e)
 
 law parts_open:
@@ -657,7 +612,7 @@ law parts_open:
   for +ls: List<&2, String>
   for +body: String
   for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Bool.or(Arr.bad(Http.ask.parts(ps, ls, body)), Arr.trailing.body(body))
     == True{} : Bool}
@@ -674,30 +629,11 @@ def parts_open(ps, ls, body, e):
           origin_open(m, t, ls, body,
             Http.target.form(m, t, Http.target.origin(t)), e)
 
-# the same for a body that has not all arrived
-law spaced_open:
-  for spaced: Bool
-  for +h: String
-  for +t: List<&2, String>
-  for +body: String
-  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(h <> t, "transfer-encoding"), Http.head.values(h <> t,
-    "content-length")), body)) : Bool}
-  {Bool.or(Arr.bad(Http.ask.spaced(h <> t, body, spaced)),
-    Arr.trailing.body(body)) == True{} : Bool}
-
-def spaced_open(spaced, h, t, body, e):
-  match spaced:
-    case True{}:
-      {==}
-    case False{}:
-      parts_open(String.split(h, ' '), h <> t, body, e)
-
 law head_open:
   for +ls: List<&2, String>
   for +body: String
   for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.go(ls, "transfer-encoding"), Http.head.values(ls,
+    Http.head.coding(ls), Http.head.values(ls,
     "content-length")), body)) : Bool}
   {Bool.or(Arr.bad(Http.ask.head(ls, body)), Arr.trailing.body(body))
     == True{} : Bool}
@@ -707,7 +643,24 @@ def head_open(ls, body, e):
     case []:
       {==}
     case +h <> +t:
-      spaced_open(Http.head.spaced(t), h, t, body, e)
+      parts_open(String.split(h, ' '), h <> t, body, e)
+
+# a head that is refused waits for nothing
+law sound_open:
+  for fault: Maybe<&2, String>
+  for +ls: List<&2, String>
+  for +body: String
+  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame.head(
+    fault, ls), body)) : Bool}
+  {Bool.or(Arr.bad(Http.ask.sound(fault, ls, body)), Arr.trailing.body(body))
+    == True{} : Bool}
+
+def sound_open(fault, ls, body, e):
+  match fault:
+    case Some{why}:
+      {==}
+    case None{}:
+      head_open(ls, body, e)
 
 law open_at:
   for +a: String
@@ -720,7 +673,50 @@ def open_at(a, c, e):
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      head_open(String.lines(before), after, e)
+      sound_open(Http.head.fault(before), String.lines(before), after, e)
 
 def Laws.wait_open(a, e):
   open_at(a, Http.divide(a, "\r\n\r\n"), e)
+
+# --- a head that is refused ---
+
+def Laws.refused_head(_raw, before, after, why, e):
+  %e : {Step.step.settled(Http.hear.body(Step.step.frame.head(_,
+    String.lines(before)), after)) == True{} : Bool}
+  {==}
+
+law agreed_other:
+  for +lens: List<&2, String>
+  for +body: String
+  for ok: Bool
+  {Step.step.settled(Http.hear.body(Step.step.frame.agree(Http.OtherCoding{},
+    lens, ok), body)) == True{} : Bool}
+
+def agreed_other(lens, body, ok):
+  match ok:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def Laws.refused_coding(lens, body):
+  agreed_other(lens, body, Http.clen.agree(lens))
+
+def Laws.refused_disagree(te, lens, body, e):
+  %e : {Step.step.settled(Http.hear.body(Step.step.frame.agree(te, lens, _),
+    body)) == True{} : Bool}
+  {==}
+
+def Laws.refused_unread(lens, body, ea, er):
+  %ea : {Step.step.settled(Http.hear.body(Step.step.frame.agree(
+    Http.NoCoding{}, lens, _), body)) == True{} : Bool}
+  %er : {Step.step.settled(Http.hear.body(Step.step.frame.len(_), body))
+    == True{} : Bool}
+  {==}
+
+def Laws.refused_clash(lens, body, ea, ep):
+  %ea : {Step.step.settled(Http.hear.body(Step.step.frame.agree(
+    Http.ByChunks{}, lens, _), body)) == True{} : Bool}
+  %ep : {Step.step.settled(Http.hear.body(Step.step.frame.clash(_), body))
+    == True{} : Bool}
+  {==}

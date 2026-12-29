@@ -3,41 +3,80 @@ import Base
 import ../src/http.bend as Http
 import ../laws/RequestBodyNeverGuessed.bend as Laws
 import ../laws/defs/CharacterAbsent.bend as D1
+import ../laws/defs/HeadRefused.bend as R
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/EqualMeansOne.bend as One
+import ./lemmas/HeadRefusals.bend as Ref
 
 def Laws.ask_unframed(_method, _target, _hs, _body):
   {==}
 
 def Laws.ask_unread(method, target, hs, lens, body, ea, er):
-  %ea : {Http.ask.agree(method, target, hs, "", lens, body, _)
+  %ea : {Http.ask.agree(method, target, hs, Http.NoCoding{}, lens, body, _)
     == Http.Bad{Http.clen.bad()} : Http.Request}
   %er : {Http.ask.len(method, target, hs, _, body)
     == Http.Bad{Http.clen.bad()} : Http.Request}
   {==}
 
-def Laws.ask_coded(method, target, hs, te, lens, body, ea, ec, en):
-  %ea : {Http.ask.agree(method, target, hs, te, lens, body, _)
-    == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
-  %ec : {Http.ask.te(method, target, hs, te, lens, body, _)
-    == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
-  %en : {Http.ask.plain(method, target, hs, Http.clen.read(lens), body, _)
+def Laws.ask_coded(method, target, hs, lens, body, ea):
+  %ea : {Http.ask.agree(method, target, hs, Http.OtherCoding{}, lens, body, _)
     == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
   {==}
 
 # --- whitespace before a colon ---
 
-def Laws.ask_spaced(start, ls, body, e):
-  %e : {Http.ask.spaced(start <> ls, body, _)
-    == Http.Bad{"a header name has whitespace before its colon"}
-    : Http.Request}
+def Laws.fault_spaced(start, ls, e):
+  %e : {Http.fault.or(Http.fault.when(_,
+    "a header name has whitespace before its colon"),
+    _u => Http.fault.or(Http.host.fault(Http.version.of(start),
+      Http.head.values(ls, "host")),
+      _v => Http.coding.fault(String.eq(Http.version.of(start), "HTTP/1.0"),
+        ls)))
+    == Some{"a header name has whitespace before its colon"}
+    : Maybe<&2, String>}
   {==}
 
-def Laws.ask_unspaced(start, ls, body, e):
-  %e : {Http.ask.spaced(start <> ls, body, _)
-    == Http.ask.parts(String.split(start, ' '), start <> ls, body)
-    : Http.Request}
-  {==}
+# a coding there is, chunked or not
+law coded:
+  for chunked: Bool
+  {Http.coding.any(Http.coding.of(chunked)) == True{} : Bool}
+
+def coded(chunked):
+  match chunked:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
+law old_coded:
+  for +start: String
+  for +ls: List<&2, String>
+  for +v: String
+  for +more: List<&2, String>
+  for ev: {"HTTP/1.0" == Http.version.of(start) : String}
+  for et: {v <> more == Http.head.values(ls, "transfer-encoding")
+    : List<&2, String>}
+  {R.refused(Http.coding.fault(String.eq(Http.version.of(start), "HTTP/1.0"),
+    ls)) == True{} : Bool}
+
+def old_coded(_start, _ls, v, more, ev, et):
+  %ev : {R.refused(Http.coding.fault(String.eq(_, "HTTP/1.0"), _ls)) == True{}
+    : Bool}
+  %et : {R.refused(Http.fault.when(Http.coding.any(Http.coding.read(_)),
+    "an HTTP/1.0 request has a Transfer-Encoding")) == True{} : Bool}
+  Equal.cong(Bool, Bool, b => R.refused(Http.fault.when(b,
+    "an HTTP/1.0 request has a Transfer-Encoding")),
+    Http.coding.any(Http.coding.of(String.eq(Http.coding.final(v <> more, ""),
+      "chunked"))), True{},
+    coded(String.eq(Http.coding.final(v <> more, ""), "chunked")))
+
+def Laws.fault_coded_old(start, ls, v, more, ev, et):
+  +hosts = Http.host.fault(Http.version.of(start), Http.head.values(ls, "host"))
+  +te = Http.coding.fault(String.eq(Http.version.of(start), "HTTP/1.0"), ls)
+  Ref.refused_or(Http.fault.when(Http.head.spaced(ls),
+    "a header name has whitespace before its colon"),
+    Http.fault.or(hosts, _v => te), Ref.refused_or(hosts, te,
+      old_coded(start, ls, v, more, ev, et)))
 
 # past a name's character that is no colon, the walk goes on
 law walk_on:

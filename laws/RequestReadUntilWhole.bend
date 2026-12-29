@@ -8,7 +8,9 @@
 # is a chunked one whose trailer section has not ended (RFC 9112 §7.1.2). So
 # the server neither answers a request that is still arriving nor waits for
 # more than its head frames: the chunks up to the last one, the octets its
-# Content-Length names, or nothing.
+# Content-Length names, or nothing. A head that is refused, for its framing
+# fields or for what laws/RequestLinesNotMisread.bend says, is answered at
+# once: it says of no text where the body would end.
 import Base
 import ../src/http.bend as Http
 import ../src/step.bend as Step
@@ -35,3 +37,52 @@ law wait_open:
   for +a: String
   for +e: {False{} == Step.step.wait.done(Step.step.wait.of(a)) : Bool}
   {Bool.or(Arr.bad(Http.ask(a)), Arr.trailing(a)) == True{} : Bool}
+
+# --- a head that is refused waits for no body ---
+
+# LAW (RFC 9112 §2.2, §3.2, §5.1, §5.2, §6.1): a head that is refused whatever
+# its body
+law refused_head:
+  for +raw: String
+  for +before: String
+  for +after: String
+  for +why: String
+  for e: {Some{why} == Http.head.fault(before) : Maybe<&2, String>}
+  {Step.step.wait.done(Step.step.wait.at(raw, Http.Cut{before, after}))
+    == True{} : Bool}
+
+# --- nor do framing fields that are refused ---
+
+# LAW (RFC 9112 §6.3 item 4): a last transfer coding other than chunked
+law refused_coding:
+  for +lens: List<&2, String>
+  for +body: String
+  {Step.step.settled(Http.hear.body(Step.step.frame(Http.OtherCoding{}, lens),
+    body)) == True{} : Bool}
+
+# LAW (RFC 9112 §6.3 item 5): Content-Length values that disagree
+law refused_disagree:
+  for te: Http.Coding
+  for +lens: List<&2, String>
+  for +body: String
+  for e: {False{} == Http.clen.agree(lens) : Bool}
+  {Step.step.settled(Http.hear.body(Step.step.frame(te, lens), body))
+    == True{} : Bool}
+
+# LAW (RFC 9112 §6.3 item 5): a Content-Length that is not a number
+law refused_unread:
+  for +lens: List<&2, String>
+  for +body: String
+  for ea: {True{} == Http.clen.agree(lens) : Bool}
+  for er: {Http.BadLength{} == Http.clen.read(lens) : Http.Length}
+  {Step.step.settled(Http.hear.body(Step.step.frame(Http.NoCoding{}, lens),
+    body)) == True{} : Bool}
+
+# LAW (RFC 9112 §6.3 item 3): a Content-Length beside a chunked body
+law refused_clash:
+  for +lens: List<&2, String>
+  for +body: String
+  for ea: {True{} == Http.clen.agree(lens) : Bool}
+  for ep: {True{} == Http.clen.any(lens) : Bool}
+  {Step.step.settled(Http.hear.body(Step.step.frame(Http.ByChunks{}, lens),
+    body)) == True{} : Bool}

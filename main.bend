@@ -436,6 +436,35 @@ def http.serve_io_with(
 ) -> IO(Unit):
   Server.server.serve_forever_with(~C, handle, ctx, host, port, max)
 
+# http.serve_io_with that also says how long a client gets, in ms: `wait_ms`
+# and 2 ms more for each octet, to send its request and again to take its
+# reply (0: no limit). The other serves give 60000
+# (laws/ClientsGetBoundedTime.bend)
+def http.serve_opts(
+  ~C: Data,
+  ~handle: C -> Server.Req -> IO(Server.Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  limit: U32,
+  max: U32,
+  wait_ms: U32
+) -> IO(Unit):
+  Server.server.serve_opts(~C, handle, ctx, host, port, limit, max, wait_ms)
+
+# the same with no limit on connections: it serves until the process is
+# stopped
+@unsafe def http.serve_forever_opts(
+  ~C: Data,
+  ~handle: C -> Server.Req -> IO(Server.Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  max: U32,
+  wait_ms: U32
+) -> IO(Unit):
+  Server.server.serve_forever_opts(~C, handle, ctx, host, port, max, wait_ms)
+
 # a reply with a text body, written as UTF-8
 def text_reply(  # noqa: L001 constructor of Server.Answer, which holds Bytes
   status: U32,

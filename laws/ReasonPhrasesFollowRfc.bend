@@ -3,11 +3,12 @@
 # 202 `Accepted`, 204 `No Content`, 301 `Moved Permanently`, 302 `Found`,
 # 303 `See Other`, 304 `Not Modified`, 307 `Temporary Redirect`, 308
 # `Permanent Redirect`, 400 `Bad Request`, 401 `Unauthorized`, 403
-# `Forbidden`, 404 `Not Found`, 405 `Method Not Allowed`, 409 `Conflict`,
-# 410 `Gone`, 413 `Content Too Large`, 415 `Unsupported Media Type`, 422
-# `Unprocessable Content`, 429 `Too Many Requests`, 500 `Internal Server
-# Error`, 501 `Not Implemented`, 502 `Bad Gateway`, 503 `Service
-# Unavailable`, 504 `Gateway Timeout`; for every other status it is empty.
+# `Forbidden`, 404 `Not Found`, 405 `Method Not Allowed`, 408
+# `Request Timeout`, 409 `Conflict`, 410 `Gone`, 413 `Content Too Large`,
+# 415 `Unsupported Media Type`, 422 `Unprocessable Content`, 429 `Too Many
+# Requests`, 500 `Internal Server Error`, 501 `Not Implemented`, 502 `Bad
+# Gateway`, 503 `Service Unavailable`, 504 `Gateway Timeout`; for every other
+# status it is empty.
 #
 # also rests on: laws/PhraseTableLookup.bend,
 # laws/ReplyFieldsKeepTheirLine.bend
@@ -41,6 +42,7 @@ def phrases() -> List<&2, Http.Phrase>:
     Http.P{308, "Permanent Redirect"}, Http.P{400, "Bad Request"},
     Http.P{401, "Unauthorized"}, Http.P{403, "Forbidden"},
     Http.P{404, "Not Found"}, Http.P{405, "Method Not Allowed"},
+    Http.P{408, "Request Timeout"},
     Http.P{409, "Conflict"}, Http.P{410, "Gone"},
     Http.P{413, "Content Too Large"}, Http.P{415, "Unsupported Media Type"},
     Http.P{422, "Unprocessable Content"}, Http.P{429, "Too Many Requests"},

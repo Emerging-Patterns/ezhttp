@@ -4,8 +4,8 @@
 # those octets. For every shape, method, headers and URL that parses, a
 # `ShapeOctets{n}` exchange's request text is the request line, the header
 # fields laws/RequestHeaderFieldsOrdered.bend gives for a body of `n` octets
-# (so its Content-Length fields are exactly `Content-Length: <n>`, and none
-# when `n` is 0), and a blank line; a text exchange is the one
+# (so its Content-Length fields are exactly `Content-Length: <n>`, or none
+# when `n` is 0 and the method has no content), and a blank line; a text exchange is the one
 # laws/RequestLineAndHost.bend describes, its header fields the ones
 # laws/RequestHeaderFieldsOrdered.bend gives for the text's UTF-8 octets.
 # What is sent is the request text as its UTF-8 octets (`wire.payload`, RFC
@@ -93,33 +93,43 @@ law request_head_at:
   {Http.request.head.at(method, secure, host, port, path, hs, n)
     == method ++ " " ++ path ++ " HTTP/1.1\r\n"
       ++ Http.headers.lines(
-        Http.request.fields.n(Http.authority(secure, host, port), hs, n))
+        Http.request.fields.n(method, Http.authority(secure, host, port), hs, n))
       ++ "\r\n"
     : String}
 
 # LAW (RFC 9110 §8.6): a text body's header fields are the fields for its
 # UTF-8 octets
 law fields_n:
+  for +method: String
   for host: String
   for +hs: List<&2, Http.Header>
   for +body: String
-  {Http.request.fields(host, hs, body)
-    == Http.request.fields.n(host, hs, Http.utf8.len(body))
+  {Http.request.fields(method, host, hs, body)
+    == Http.request.fields.n(method, host, hs, Http.utf8.len(body))
     : List<&2, Http.Header>}
 
 # LAW (RFC 9110 §8.6): whatever the caller gave, the Content-Length fields for
-# n octets are exactly `Content-Length: n`, and none for none
+# n octets are exactly the ones computed from the method and n: `Content-Length:
+# n`, or none for no octets of a method that has no content
+# (laws/RequestHeaderFieldsOrdered.bend)
 law fields_clen_n:
+  for +method: String
   for +host: String
   for +hs: List<&2, Http.Header>
   for +n: Nat
-  {Http.fields.of(Http.FClen{}, Http.request.fields.n(host, hs, n))
-    == Http.clen.field(n, Nat.is_eq(n, 0n)) : List<&2, Http.Header>}
+  {Http.fields.of(Http.FClen{}, Http.request.fields.n(method, host, hs, n))
+    == Http.clen.field(n, Http.clen.unsaid(method, n)) : List<&2, Http.Header>}
 
 # LAW: what is sent ahead of the body's octets is the request text's octets
 law payload_is:
   for req: String
   {Spec.wire.payload(req) == Spec.wire.payload.text(req, "") : String}
+
+# LAW (RFC 9110 §8.6): the length a text body is sent with (`utf8.len`) is the
+# number of octets sent for it
+law payload_len:
+  for +text: String
+  {Http.utf8.len(text) == String.length(Spec.wire.payload(text)) : Nat}
 
 # LAW: an empty request text writes no octets ahead of what follows it
 law payload_nil:

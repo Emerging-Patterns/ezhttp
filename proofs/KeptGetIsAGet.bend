@@ -107,7 +107,7 @@ def Laws.kept_conn(host, hs):
   +F = Http.fields.of(Http.FConn{}, tail2("keep-alive", hs))
   Equal.trans(List<&2, Http.Header>,
     Http.fields.of(Http.FConn{},
-      Http.request.fields.on("keep-alive", host, hs, 0n)), F,
+      Http.request.fields.on("GET", "keep-alive", host, hs, 0n)), F,
     [Http.H{"Connection", "keep-alive"}],
     gone_before(Http.FConn{}, slot(Http.FHost{}, hs, Http.H{"Host", host}),
       tail2("keep-alive", hs),
