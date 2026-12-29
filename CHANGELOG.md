@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.34.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.33.0...v0.34.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* `http.get_opts` and `http.request_opts` with `follow` set no longer send `Authorization`, `Cookie`, `Proxy-Authorization` or `Host` past a redirect to another scheme, host or port.
+
+### Bug Fixes
+
+* a chunked body cut before its last chunk is torn ([9031ab0](https://github.com/Emerging-Patterns/ezhttp/commit/9031ab0bba6cc857b0ce30306c3aa9f52ec7d92f))
+* a Content-Length is read or refused, never ignored ([9031ab0](https://github.com/Emerging-Patterns/ezhttp/commit/9031ab0bba6cc857b0ce30306c3aa9f52ec7d92f))
+* a long chunk size no longer ends the program ([9031ab0](https://github.com/Emerging-Patterns/ezhttp/commit/9031ab0bba6cc857b0ce30306c3aa9f52ec7d92f))
+* a redirect to another origin leaves the caller's credentials behind ([#99](https://github.com/Emerging-Patterns/ezhttp/issues/99)) ([9031ab0](https://github.com/Emerging-Patterns/ezhttp/commit/9031ab0bba6cc857b0ce30306c3aa9f52ec7d92f))
+* the server waits for a chunked request body ([9031ab0](https://github.com/Emerging-Patterns/ezhttp/commit/9031ab0bba6cc857b0ce30306c3aa9f52ec7d92f))
+
 ## [0.33.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.32.0...v0.33.0) (2026-12-28)
 
 
