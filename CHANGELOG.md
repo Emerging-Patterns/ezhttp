@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.35.0...v0.36.0) (2026-12-29)
+
+
+### Features
+
+* **qs:** target_path and target_query, the two parts of a request target ([#103](https://github.com/Emerging-Patterns/ezhttp/issues/103)) ([46598bf](https://github.com/Emerging-Patterns/ezhttp/commit/46598bf56a73b6bce814bf598271374971569fad))
+
 ## [0.35.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.34.0...v0.35.0) (2026-12-29)
 
 
