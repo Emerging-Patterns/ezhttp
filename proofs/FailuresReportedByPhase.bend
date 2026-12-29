@@ -24,8 +24,7 @@ def fail.resolve.some(
   host: String,
   +n: U32,
   e: {False{} == U32.is_eq(n, 2) : Bool}
-) -> {Spec.wire.fail.resolve(host, n, U32.is_eq(n, 2)) == "6\ncould not resolve " ++ host ++ ": "
-    ++ Spec.wire.cause(n) : String}:
+) -> {Spec.wire.fail.resolve(host, n, U32.is_eq(n, 2)) == "6\ncould not resolve " ++ host ++ ": " ++ Spec.wire.cause(n) : String}:
   %e : {Spec.wire.fail.resolve(host, n, _)
     == "6\ncould not resolve " ++ host ++ ": " ++ Spec.wire.cause(n)
     : String}
