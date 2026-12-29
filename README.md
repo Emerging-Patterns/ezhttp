@@ -14,13 +14,13 @@ step: import ezhttp by its hub name and `bend` fetches it from
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
+import ezhttp@0.35.0.0/main.bend as Http
 ```
 <!-- x-release-please-end -->
 
 <!-- x-release-please-start-version -->
 To pin it by content instead, import `0x<hash>/main.bend`, with the hash
-<https://hub.bend-lang.com/name/ezhttp@0.34.0.0> answers with.
+<https://hub.bend-lang.com/name/ezhttp@0.35.0.0> answers with.
 <!-- x-release-please-end -->
 
 Or with [ez](https://github.com/Emerging-Patterns/ez), which records the
@@ -85,9 +85,9 @@ def status_and_text(r: Client.Response) -> String:
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/client.bend as Client
-import ezhttp@0.34.0.0/src/body.bend as Body
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/client.bend as Client
+import ezhttp@0.35.0.0/src/body.bend as Body
 
 def main() -> IO(Client.Response):
   Http.http.get("https://example.com/")
@@ -196,10 +196,10 @@ Percent-encode a URL's parts with `quote_path` and `quote_component`.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/client.bend as Client
-import ezhttp@0.34.0.0/src/http.bend as Msg
-import ezhttp@0.34.0.0/src/body.bend as Body
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/client.bend as Client
+import ezhttp@0.35.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/src/body.bend as Body
 
 def ingest(url: String, json: String) -> IO(Client.Response):
   Http.http.post_opts(url,
@@ -225,10 +225,10 @@ unchanged; the builder searches it for the delimiter with `Bytes.find`.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/client.bend as Client
-import ezhttp@0.34.0.0/src/http.bend as Msg
-import ezhttp@0.34.0.0/src/form.bend as Form
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/client.bend as Client
+import ezhttp@0.35.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/src/form.bend as Form
 # x-release-please-end
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 
@@ -305,9 +305,9 @@ in place of the 60000 the others give, 0 for no limit.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/server.bend as Server
-import ezhttp@0.34.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/server.bend as Server
+import ezhttp@0.35.0.0/src/http.bend as Msg
 # x-release-please-end
 
 # echo the body back byte for byte, with the context in a header
@@ -326,8 +326,8 @@ service; it is `@unsafe` recursion, so a program calling it is not proof-clean.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/http.bend as Msg
 # x-release-please-end
 
 def handle(req: Msg.Request) -> Msg.Reply:
@@ -343,8 +343,8 @@ def main() -> IO(Unit):
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/http.bend as Msg
 # x-release-please-end
 
 def handle(req: Msg.Request) -> IO(Msg.Reply):
@@ -363,10 +363,10 @@ Cookies, `Cache-Control`, and CORS are pure helpers on the same messages.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
-import ezhttp@0.34.0.0/src/http.bend as Msg
-import ezhttp@0.34.0.0/src/cookie.bend as Cookie
-import ezhttp@0.34.0.0/src/cors.bend as Cors
+import ezhttp@0.35.0.0/main.bend as Http
+import ezhttp@0.35.0.0/src/http.bend as Msg
+import ezhttp@0.35.0.0/src/cookie.bend as Cookie
+import ezhttp@0.35.0.0/src/cors.bend as Cors
 
 def authed() -> Msg.Header:
   Http.basic("user", "pass")
@@ -407,7 +407,7 @@ new after ezhttp 0.9.0.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
+import ezhttp@0.35.0.0/main.bend as Http
 
 def search(q: String) -> String:
   "https://example.com/search?q=" ++ Http.quote_component(q)
@@ -436,7 +436,7 @@ new after ezhttp 0.14.0.
 
 <!-- x-release-please-start-version -->
 ```
-import ezhttp@0.34.0.0/main.bend as Http
+import ezhttp@0.35.0.0/main.bend as Http
 
 def page(query: String) -> Maybe<&2, String>:
   Http.query_get(Http.parse_query(query), "page")
