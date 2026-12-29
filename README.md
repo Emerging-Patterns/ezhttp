@@ -533,7 +533,8 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   boundary that occurs in a part is refused.
 - [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) Base64 (§4, §10) and
   [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617) Basic authentication
-  (§2): `Authorization: Basic` is Base64 of `user:password`.
+  (§2): `Authorization: Basic` is Base64 of `user:password` in UTF-8, as
+  browsers and curl send it.
 - [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) Bearer (§2.1):
   `Authorization: Bearer` plus a token with no whitespace.
 - [RFC 6265](https://www.rfc-editor.org/rfc/rfc6265) cookies: `Set-Cookie`
