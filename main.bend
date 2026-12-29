@@ -73,6 +73,16 @@ def parse_query(text: String) -> List<&2, Qs.Kv()>:  # noqa: L001 re-export of Q
 def query_get(pairs: List<&2, Qs.Kv()>, name: String) -> Maybe<&2, String>:  # noqa: L001 re-export of Qs.get
   Qs.get(pairs, name)
 
+# a request's target without its query: `/search` of `/search?q=a%20b`, as
+# written, not percent-decoded
+def target_path(target: String) -> String:  # noqa: L001 re-export of Qs.target.path
+  Qs.target.path(target)
+
+# a request target's query, what follows its first `?`: `q=a%20b` of
+# `/search?q=a%20b`, for parse_query; "" when there is none
+def target_query(target: String) -> String:  # noqa: L001 re-export of Qs.target.query
+  Qs.target.query(target)
+
 # response parse re-export; `raw` is octets, one character each
 # (laws/OneOctetPerChar.bend)
 def parse_response(raw: String) -> Http.Reply:  # noqa: L001 re-export of Http.parse

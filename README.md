@@ -434,12 +434,18 @@ value for a name (the query-string guarantees under [laws/](laws/), such as
 [laws/ParseQuerySplitsPairs.bend](laws/ParseQuerySplitsPairs.bend)). They are
 new after ezhttp 0.14.0.
 
+`target_path(target)` and `target_query(target)` are the two parts of a
+request's target, cut at its first `?`: `/search` and `q=a%20b` of
+`/search?q=a%20b`, both as written, and an empty query when there is none
+([laws/TargetSplitsAtQuery.bend](laws/TargetSplitsAtQuery.bend)). A handler
+that compares the whole target to `/search` misses the request with a query.
+
 <!-- x-release-please-start-version -->
 ```
 import ezhttp@0.35.0.0/main.bend as Http
 
-def page(query: String) -> Maybe<&2, String>:
-  Http.query_get(Http.parse_query(query), "page")
+def page(target: String) -> Maybe<&2, String>:
+  Http.query_get(Http.parse_query(Http.target_query(target)), "page")
 
 def link(q: String) -> String:
   "/search?" ++ Http.urlencode([("q", q), ("page", "2")])

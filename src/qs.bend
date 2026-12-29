@@ -555,3 +555,37 @@ def octets.headers(hs: List<&2, Http.Header>) -> List<&2, Http.Header>:
       []
     case Http.H{name, value} <> t:
       Http.H{octets.text(name), octets.text(value)} <> octets.headers(t)
+
+# --- a request target ---
+
+# one character of the path; the first `?` ends it
+def target.path.at(end: Bool, ch: Char, more: Unit -> String) -> String:
+  match end:
+    case True{}:
+      ""
+    case False{}:
+      SCon{ch, more(Unit{})}
+
+# a request target up to its first `?`
+def target.path(target: String) -> String:
+  match target:
+    case SNil{}:
+      ""
+    case SCon{+hd, +tl}:
+      target.path.at(Char.is_eq(hd, '?'), hd, _u => target.path(tl))
+
+# what is left after the first `?`, looked for one character at a time
+def target.query.at(end: Bool, tl: String, more: Unit -> String) -> String:
+  match end:
+    case True{}:
+      tl
+    case False{}:
+      more(Unit{})
+
+# a request target after its first `?`, "" when it has none
+def target.query(target: String) -> String:
+  match target:
+    case SNil{}:
+      ""
+    case SCon{+hd, +tl}:
+      target.query.at(Char.is_eq(hd, '?'), tl, _u => target.query(tl))

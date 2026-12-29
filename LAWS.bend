@@ -214,6 +214,7 @@ import ./laws/ShowTornIsMarked.bend as ShowTornIsMarked
 import ./laws/SplitAtCharacter.bend as SplitAtCharacter
 import ./laws/StreamedRepliesAreChunked.bend as StreamedRepliesAreChunked
 import ./laws/TakeDropSplitAtOneOffset.bend as TakeDropSplitAtOneOffset
+import ./laws/TargetSplitsAtQuery.bend as TargetSplitsAtQuery
 import ./laws/TimeoutZeroIsOneMs.bend as TimeoutZeroIsOneMs
 import ./laws/TimeoutsReadAsTimedOut.bend as TimeoutsReadAsTimedOut
 import ./laws/UnescapeFindsReferences.bend as UnescapeFindsReferences
