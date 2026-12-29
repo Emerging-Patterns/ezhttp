@@ -159,6 +159,7 @@ import ./proofs/RequestLineAndHost.bend as PRequestLineAndHost
 import ./proofs/RequestLineOpensWithMethod.bend as PRequestLineOpensWithMethod
 import ./proofs/RequestNeedsBlankLine.bend as PRequestNeedsBlankLine
 import ./proofs/RequestNeedsRequestLine.bend as PRequestNeedsRequestLine
+import ./proofs/RequestReadUntilWhole.bend as PRequestReadUntilWhole
 import ./proofs/RequestWithBothFramingsRejected.bend as PRequestWithBothFramingsRejected
 import ./proofs/RespondOpensWithVersion.bend as PRespondOpensWithVersion
 import ./proofs/ResponseCompleteByFraming.bend as PResponseCompleteByFraming

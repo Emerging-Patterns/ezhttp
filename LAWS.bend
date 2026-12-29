@@ -190,6 +190,7 @@ import ./laws/RequestLineAndHost.bend as RequestLineAndHost
 import ./laws/RequestLineOpensWithMethod.bend as RequestLineOpensWithMethod
 import ./laws/RequestNeedsBlankLine.bend as RequestNeedsBlankLine
 import ./laws/RequestNeedsRequestLine.bend as RequestNeedsRequestLine
+import ./laws/RequestReadUntilWhole.bend as RequestReadUntilWhole
 import ./laws/RequestWithBothFramingsRejected.bend as RequestWithBothFramingsRejected
 import ./laws/RespondOpensWithVersion.bend as RespondOpensWithVersion
 import ./laws/ResponseCompleteByFraming.bend as ResponseCompleteByFraming

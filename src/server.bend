@@ -22,11 +22,13 @@
 # (`IO.spawn`); with a concurrency limit `max` other than 0 it takes a slot
 # before forking and gives it back when the connection is closed, so at most
 # `max` connections are served at once. On each connection it has the socket
-# send at once (src/nodelay.bend), then receives the request until the octets
-# `step.need` names have arrived (the head, its blank line and its
-# Content-Length), the peer closes, or 65536 receives have been made, parses
-# it, calls the handler only for a `Call`, with the serve's context and the
-# request `step.text` and `step.octets` give, writes the reply `step.bare`
+# send at once (src/nodelay.bend), then receives the request, keeping where
+# it stands (`step.wait.more` of each receive's octets), until
+# `step.wait.done` says nothing more is needed
+# (laws/RequestReadUntilWhole.bend), the peer closes, or 65536 receives have
+# been made, parses it, calls the handler only for a `Call`, with the serve's
+# context and the request `step.text` and `step.octets` give, writes the
+# reply `step.bare`
 # shapes (a text reply as the UTF-8 of `respond`, a packed octets reply as
 # `respond.head` and its octets, a streamed one as `respond.stream`, then each
 # chunk the channel gives as `chunk.frame` writes it until the channel is
@@ -117,76 +119,51 @@ def server.read.done(
   IO.pure(Socket & Step.Got<Http.Request>,
     (sock, Step.Kept{Http.ask(Spec.wire.join(ps))}))
 
-# what the request needs, kept once its head has ended
-def server.read.needs(
-  m: Maybe<&2, Nat>,
-  ps: List<&2, String>
-) -> Maybe<&2, Nat>:
-  match m:
-    case None{}:
-      Step.step.need(Spec.wire.join(ps))
-    case Some{n}:
-      Some{n}
-
-# whether as much has arrived as the request needs
-def server.read.whole(m: Maybe<&2, Nat>, +have: Nat) -> Bool:
-  match m:
-    case None{}:
-      False{}
-    case Some{n}:
-      Nat.is_ge(have, n)
-
-# octets that arrived: stop when the request is whole, else read again
+# octets that arrived: stop when nothing more is needed, else read again
 def server.read.more(
   sock: Socket,
   +ps: List<&2, String>,
-  +have: Nat,
-  +need: Maybe<&2, Nat>,
-  whole: Bool,
-  rest: Socket -> List<&2, String> -> Nat -> Maybe<&2, Nat> -> IO(Socket & Step.Got<Http.Request>)
+  w: Step.Wait,
+  done: Bool,
+  rest: Socket -> List<&2, String> -> Step.Wait -> IO(Socket & Step.Got<Http.Request>)
 ) -> IO(Socket & Step.Got<Http.Request>):
-  match whole:
+  match done:
     case True{}:
       server.read.done(sock, ps)
     case False{}:
-      rest(sock)(ps)(have)(need)
+      rest(sock)(ps)(w)
 
-# octets added to the pieces: is the request now whole?
+# octets added to the pieces: is more of the request still to come?
 def server.read.add(
   sock: Socket,
   +ps: List<&2, String>,
-  +have: Nat,
-  need: Maybe<&2, Nat>,
-  rest: Socket -> List<&2, String> -> Nat -> Maybe<&2, Nat> -> IO(Socket & Step.Got<Http.Request>)
+  +w: Step.Wait,
+  rest: Socket -> List<&2, String> -> Step.Wait -> IO(Socket & Step.Got<Http.Request>)
 ) -> IO(Socket & Step.Got<Http.Request>):
-  +need2 = server.read.needs(need, ps)
-  server.read.more(sock, ps, have, need2, server.read.whole(need2, have), rest)
+  server.read.more(sock, ps, w, Step.step.wait.done(w), rest)
 
 # octets that arrived, or none once the peer has closed
 def server.read.text(
   sock: Socket,
   +ps: List<&2, String>,
-  +have: Nat,
-  need: Maybe<&2, Nat>,
+  w: Step.Wait,
   +text: String,
   closed: Bool,
-  rest: Socket -> List<&2, String> -> Nat -> Maybe<&2, Nat> -> IO(Socket & Step.Got<Http.Request>)
+  rest: Socket -> List<&2, String> -> Step.Wait -> IO(Socket & Step.Got<Http.Request>)
 ) -> IO(Socket & Step.Got<Http.Request>):
   match closed:
     case True{}:
       server.read.done(sock, ps)
     case False{}:
-      server.read.add(sock, text <> ps, Nat.add(have, String.length(text)),
-        need, rest)
+      server.read.add(sock, text <> ps, Step.step.wait.more(w, text), rest)
 
 # a receive's answer: a failure loses the connection, no octets is the peer
 # closing, octets go onto the pieces
 def server.read.got(
   +ps: List<&2, String>,
-  +have: Nat,
-  need: Maybe<&2, Nat>,
+  w: Step.Wait,
   r: Socket & Result<&1, &1, U32 & String, String>,
-  rest: Socket -> List<&2, String> -> Nat -> Maybe<&2, Nat> -> IO(Socket & Step.Got<Http.Request>)
+  rest: Socket -> List<&2, String> -> Step.Wait -> IO(Socket & Step.Got<Http.Request>)
 ) -> IO(Socket & Step.Got<Http.Request>):
   (sock, res) = r
   match res:
@@ -194,16 +171,15 @@ def server.read.got(
       IO.pure(Socket & Step.Got<Http.Request>,
         (sock, Step.Dropped{Step.step.line("read", why)}))
     case Done{+text}:
-      server.read.text(sock, ps, have, need, text, String.is_empty(text), rest)
+      server.read.text(sock, ps, w, text, String.is_empty(text), rest)
 
-# receive until the head has ended and its Content-Length has arrived, the
-# peer closes, or the receives run out
+# receive until the head and the body it frames have arrived, the peer
+# closes, or the receives run out
 def server.read.go(
   fuel: Nat,
   sock: Socket,
   +ps: List<&2, String>,
-  +have: Nat,
-  +need: Maybe<&2, Nat>
+  +w: Step.Wait
 ) -> IO(Socket & Step.Got<Http.Request>):
   match fuel:
     case 0n:
@@ -212,12 +188,11 @@ def server.read.go(
       IO.bind(Socket & Result<&1, &1, U32 & String, String>,
         Socket & Step.Got<Http.Request>,
         W.recv(sock, server.max(), 0),
-        r => server.read.got(ps, have, need, r,
-          s => p => h => m => server.read.go(f, s, p, h, m)))
+        r => server.read.got(ps, w, r, s => p => v => server.read.go(f, s, p, v)))
 
 # receive then parse an HTTP request (RFC 9112 §3)
 def server.read(sock: Socket) -> IO(Socket & Step.Got<Http.Request>):
-  server.read.go(server.reads(), sock, [], 0n, None{})
+  server.read.go(server.reads(), sock, [], Step.step.wait.of(""))
 
 # --- writing a reply ---
 

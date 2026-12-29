@@ -496,7 +496,9 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   ends the body before any trailer (§7.1),
   `Connection: close` (§9.6). A body shorter than its `Content-Length` is
   torn (client response) or bad (server request), and so is a chunked body
-  that ends before its last chunk (§8). Absolute-form is rejected.
+  that ends before its last chunk (§8). The server reads a request until its
+  body has arrived, whether a Content-Length or its chunks frame it, and
+  however it is split on the way. Absolute-form is rejected.
   The client skips interim 1xx responses (RFC 9110 §15.2) and reads no body
   for a reply to HEAD or a 1xx, 204 or 304 status (§6.3 item 1).
 - [RFC 7578](https://www.rfc-editor.org/rfc/rfc7578) multipart/form-data:
