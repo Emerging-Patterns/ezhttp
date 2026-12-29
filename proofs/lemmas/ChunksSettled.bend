@@ -3,9 +3,12 @@
 import Base
 import ../../src/http.bend as Http
 import ../../src/step.bend as Step
+import ../../laws/OneOctetPerChar.bend as L1
 import ../ResponseCompleteByFraming.bend as PWhole
 import ./BaseEqualities.bend as M1
 import ./NatOrder.bend as M3
+import ./OctetLength.bend as Len
+import ./OctetTakeDrop.bend as Take
 import ./WalksOverAppendedText.bend as W
 
 # --- the scan and the decode of a chunked body as one reading ---
@@ -183,59 +186,23 @@ def read_is(fuel, c):
 
 # --- octets taken from a text that has them ---
 
-law take_zero:
-  for b: String
-  {Http.octs.take(b, 0n) == "" : String}
-
-def take_zero(b):
-  match b:
-    case SNil{}:
-      {==}
-    case SCon{h, t}:
-      {==}
-
-law take_app.arm:
-  for +h: Char
-  for +t: String
-  for +b: String
-  for +k: Nat
-  for c: Bool
-  for ih: {Http.octs.take(t ++ b, k) == Http.octs.take(t, k) : String}
-  {Http.octs.take.step(c, h, _u => Http.octs.take(t ++ b, k))
-    == Http.octs.take.step(c, h, _u => Http.octs.take(t, k)) : String}
-
-def take_app.arm(h, t, b, k, c, ih):
-  match c:
-    case True{}:
-      {==}
-    case False{}:
-      Equal.cong(String, String, x => SCon{h, x}, Http.octs.take(t ++ b, k),
-        Http.octs.take(t, k), ih)
-
 law take_app:
-  for s: String
+  for +s: String
   for +b: String
-  for n: Nat
+  for +n: Nat
   for e: {False{} == Nat.is_lt(Http.octs.len(s), n) : Bool}
   {Http.octs.take(s ++ b, n) == Http.octs.take(s, n) : String}
 
 def take_app(s, b, n, e):
-  match s n:
-    case SNil{} 0n:
-      take_zero(b)
-    case SNil{} 1n+m:
-      M1.eq.bit.absurd(&2, {Http.octs.take(b, 1n+m) == "" : String}, e)
-    case SCon{h, t} 0n:
-      {==}
-    case SCon{+h, +t} 1n+q:
-      +m = q
-      take_app.arm(h, t, b, Nat.sub(m, 0n), Nat.is_lt(1n+m, 1n),
-        take_app(t, b, Nat.sub(m, 0n),
-          Equal.trans(Bool, False{}, Nat.is_lt(Http.octs.len(t), m),
-            Nat.is_lt(Http.octs.len(t), Nat.sub(m, 0n)), e,
-            Equal.cong(Nat, Bool, x => Nat.is_lt(Http.octs.len(t), x), m,
-              Nat.sub(m, 0n),
-              Equal.sym(Nat, Nat.sub(m, 0n), m, M3.sub_zero(m))))))
+  %Equal.sym(String, Http.octs.take(s ++ b, n), String.take(s ++ b, n),
+    L1.octs_take(s ++ b, n)) : {_ == Http.octs.take(s, n) : String}
+  %Equal.sym(String, Http.octs.take(s, n), String.take(s, n),
+    L1.octs_take(s, n)) : {String.take(s ++ b, n) == _ : String}
+  Take.take_more(s, b, n,
+    Equal.trans(Bool, False{}, Nat.is_lt(Http.octs.len(s), n),
+      Nat.is_lt(String.length(s), n), e,
+      Equal.cong(Nat, Bool, x => Nat.is_lt(x, n), Http.octs.len(s),
+        String.length(s), L1.octs_len(s))))
 
 law lt_less:
   for a: Nat

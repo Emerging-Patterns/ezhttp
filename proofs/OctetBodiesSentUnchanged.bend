@@ -1,8 +1,10 @@
 # proofs of laws/OctetBodiesSentUnchanged.bend
 import Base
 import ../src/http.bend as Http
+import ../src/wirespec.bend as Spec
 import ../laws/OctetBodiesSentUnchanged.bend as Laws
 import ./lemmas/HeaderFieldSlots.bend as M1
+import ./lemmas/OctetsSentInTurn.bend as Sent
 
 def Laws.exchange_body_text(_method, _l, _hs, _text):
   {==}
@@ -59,5 +61,15 @@ def Laws.payload_nil(_rest):
 def Laws.payload_cons(_cp, _t, _rest):
   {==}
 
-def Laws.payload_is(_req):
-  {==}
+def Laws.payload_is(req):
+  Sent.sent_go(req, "")
+
+def Laws.payload_len(text):
+  Equal.trans(Nat, Http.utf8.len(text),
+    String.length(Spec.wire.payload.text(text, "")),
+    String.length(Spec.wire.payload(text)),
+    Sent.len_go(text, 0n),
+    Equal.cong(String, Nat, x => String.length(x),
+      Spec.wire.payload.text(text, ""), Spec.wire.payload(text),
+      Equal.sym(String, Spec.wire.payload(text),
+        Spec.wire.payload.text(text, ""), Laws.payload_is(text))))

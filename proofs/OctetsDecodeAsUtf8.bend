@@ -3,9 +3,10 @@ import Base
 import ../src/http.bend as Http
 import ../src/qs.bend as Qs
 import ../laws/OctetsDecodeAsUtf8.bend as Laws
+import ./lemmas/OctetsDecodedInTurn.bend as Turn
 
-def Laws.octets_text(_o):
-  {==}
+def Laws.octets_text(o):
+  Turn.text_go(o, Qs.Idle{}, "")
 
 def Laws.octets_toks_nil(_s, e):
   %e : {Qs.octets.toks(_) == [] : List<&2, Qs.Tok>}

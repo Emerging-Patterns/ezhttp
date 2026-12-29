@@ -121,6 +121,12 @@ law payload_is:
   for req: String
   {Spec.wire.payload(req) == Spec.wire.payload.text(req, "") : String}
 
+# LAW (RFC 9110 §8.6): the length a text body is sent with (`utf8.len`) is the
+# number of octets sent for it
+law payload_len:
+  for +text: String
+  {Http.utf8.len(text) == String.length(Spec.wire.payload(text)) : Nat}
+
 # LAW: an empty request text writes no octets ahead of what follows it
 law payload_nil:
   for rest: String

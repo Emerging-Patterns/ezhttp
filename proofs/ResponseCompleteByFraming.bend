@@ -4,6 +4,7 @@ import ../src/http.bend as Http
 import ../laws/ResponseCompleteByFraming.bend as Laws
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/NatOrder.bend as M2
+import ./lemmas/OctetLength.bend as Len
 
 def Laws.whole_open(_f, _asked):
   {==}
@@ -137,6 +138,8 @@ def has_len(s, n):
       M2.ge_not_lt(0n, n)
     case SCon{+h, +t}:
       +w = Http.octs.width(Char.to_u32(h))
+      %Len.len_cons(h, t)
+        : {Http.octs.has(SCon{h, t}, n) == Bool.not(Nat.is_lt(_, n)) : Bool}
       has_len.arm(n, w, Http.octs.len(t), Http.octs.has(t, Nat.sub(n, w)),
         Nat.is_lt(n, w), {==}, has_len(t, Nat.sub(n, w)))
 

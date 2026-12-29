@@ -1,10 +1,12 @@
 # text walks (cut, drop, skip, the chunk walk) over appended text
 import Base
 import ../../src/http.bend as Http
+import ../../laws/OneOctetPerChar.bend as L2
 import ../../laws/ReadStateMatchesWholeText.bend as L1
 import ./BaseEqualities.bend as M1
 import ./DropNothing.bend as M2
 import ./NatOrder.bend as M3
+import ./OctetLength.bend as Len
 
 # --- the chunk walk, read by read ---
 
@@ -1340,24 +1342,19 @@ def add_assoc(x, y, z):
         Nat.add(p, Nat.add(y, z)), add_assoc(p, y, z))
 
 law u8len_app:
-  for a: String
+  for +a: String
   for +b: String
   {Http.octs.len(a ++ b) == Nat.add(Http.octs.len(a), Http.octs.len(b)) : Nat}
 
 def u8len_app(a, b):
-  match a:
-    case SNil{}:
-      {==}
-    case SCon{+h, +t}:
-      +w = Http.octs.width(Char.to_u32(h))
-      Equal.trans(Nat, Nat.add(w, Http.octs.len(t ++ b)),
-        Nat.add(w, Nat.add(Http.octs.len(t), Http.octs.len(b))),
-        Nat.add(Nat.add(w, Http.octs.len(t)), Http.octs.len(b)),
-        Equal.cong(Nat, Nat, k => Nat.add(w, k), Http.octs.len(t ++ b),
-          Nat.add(Http.octs.len(t), Http.octs.len(b)), u8len_app(t, b)),
-        Equal.sym(Nat, Nat.add(Nat.add(w, Http.octs.len(t)), Http.octs.len(b)),
-          Nat.add(w, Nat.add(Http.octs.len(t), Http.octs.len(b))),
-          add_assoc(w, Http.octs.len(t), Http.octs.len(b))))
+  %Equal.sym(Nat, Http.octs.len(a ++ b), String.length(a ++ b),
+    L2.octs_len(a ++ b))
+    : {_ == Nat.add(Http.octs.len(a), Http.octs.len(b)) : Nat}
+  %Equal.sym(Nat, Http.octs.len(a), String.length(a), L2.octs_len(a))
+    : {String.length(a ++ b) == Nat.add(_, Http.octs.len(b)) : Nat}
+  %Equal.sym(Nat, Http.octs.len(b), String.length(b), L2.octs_len(b))
+    : {String.length(a ++ b) == Nat.add(String.length(a), _) : Nat}
+  len_app(a, b)
 
 law hm.body:
   for f: Http.Frame

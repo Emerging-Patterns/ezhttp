@@ -167,13 +167,19 @@ def utf8.width(+u: U32) -> Nat:
     Bool.pick(Nat, U32.is_lt(u, 2048), 2n,
       Bool.pick(Nat, U32.is_lt(u, 65536), 3n, 4n)))
 
-# how many octets of UTF-8 a text is
-def utf8.len(s: String) -> Nat:
+# how many octets of UTF-8 a text is, on top of those counted so far. It
+# calls itself last, as every walk over a body does: the interpreter's stack
+# ends after some thousands of calls that wait for one another.
+def utf8.len.go(s: String, so_far: Nat) -> Nat:
   match s:
     case SNil{}:
-      0n
+      so_far
     case SCon{h, t}:
-      Nat.add(utf8.width(Char.to_u32(h)), utf8.len(t))
+      utf8.len.go(t, Nat.add(so_far, utf8.width(Char.to_u32(h))))
+
+# how many octets of UTF-8 a text is
+def utf8.len(s: String) -> Nat:
+  utf8.len.go(s, 0n)
 
 # What is received is octets, one character each
 # (laws/OneOctetPerChar.bend): the octs.* walks below count a character as
@@ -183,30 +189,45 @@ def utf8.len(s: String) -> Nat:
 def octs.width(+_u: U32) -> Nat:
   1n
 
-# how many octets a received text is
-def octs.len(s: String) -> Nat:
+# how many octets a received text is, on top of those counted so far
+def octs.len.go(s: String, so_far: Nat) -> Nat:
   match s:
     case SNil{}:
-      0n
+      so_far
     case SCon{h, t}:
-      Nat.add(octs.width(Char.to_u32(h)), octs.len(t))
+      octs.len.go(t, Nat.add(octs.width(Char.to_u32(h)), so_far))
 
-# one step of the take
-def octs.take.step(short: Bool, h: Char, rest: Unit -> String) -> String:
+# how many octets a received text is
+def octs.len(s: String) -> Nat:
+  octs.len.go(s, 0n)
+
+# one step of the take: the end, or one character more, last first
+def octs.take.step(
+  short: Bool,
+  h: Char,
+  taken: String,
+  rest: String -> String
+) -> String:
   match short:
     case True{}:
-      SNil{}
+      String.reverse(taken)
     case False{}:
-      SCon{h, rest(Unit{})}
+      rest(SCon{h, taken})
+
+# the front of a string that is this many bytes of UTF-8, after what is
+# taken so far, last first
+def octs.take.go(s: String, +n: Nat, +taken: String) -> String:
+  match s:
+    case SNil{}:
+      String.reverse(taken)
+    case SCon{+h, t}:
+      +w = octs.width(Char.to_u32(h))
+      octs.take.step(Nat.is_lt(n, w), h, taken,
+        more => octs.take.go(t, Nat.sub(n, w), more))
 
 # the front of a string that is this many bytes of UTF-8
 def octs.take(s: String, +n: Nat) -> String:
-  match s:
-    case SNil{}:
-      SNil{}
-    case SCon{+h, t}:
-      +w = octs.width(Char.to_u32(h))
-      octs.take.step(Nat.is_lt(n, w), h, _u => octs.take(t, Nat.sub(n, w)))
+  octs.take.go(s, n, "")
 
 # one step of the drop
 def octs.drop.step(

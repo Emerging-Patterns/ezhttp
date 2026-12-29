@@ -421,7 +421,8 @@ def wire.heard(+method: String, +raw: String) -> Http.Reply:
 
 # --- what goes on the wire (laws/OctetBodiesSentUnchanged.bend) ---
 
-# a request text's UTF-8 octets, one character each, onto the octets after it
+# a request text's UTF-8 octets, one character each, onto the octets after
+# it: what the laws say is sent
 def wire.payload.text(s: String, rest: String) -> String:
   match s:
     case SNil{}:
@@ -429,10 +430,20 @@ def wire.payload.text(s: String, rest: String) -> String:
     case SCon{Chr{+cp}, t}:
       Body.octets.chars(Pct.utf8(cp)) ++ wire.payload.text(t, rest)
 
+# the same octets after those so far, last octet first; it calls itself last,
+# so that the interpreter's stack holds a long body
+def wire.payload.go(s: String, so_far: String) -> String:
+  match s:
+    case SNil{}:
+      String.reverse(so_far)
+    case SCon{Chr{+cp}, t}:
+      wire.payload.go(t,
+        String.reverse.go(Body.octets.chars(Pct.utf8(cp)), so_far))
+
 # the octets of a request text, one character each: its UTF-8 (the body's
 # octets go after them)
 def wire.payload(req: String) -> String:
-  wire.payload.text(req, "")
+  wire.payload.go(req, "")
 
 # --- what a failed socket call is reported as ---
 # laws/FailuresReportedByPhase.bend, laws/ErrnoNamesAreLinux.bend

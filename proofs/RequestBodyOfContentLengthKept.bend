@@ -3,6 +3,7 @@ import Base
 import ../src/http.bend as Http
 import ../laws/RequestBodyOfContentLengthKept.bend as Laws
 import ./lemmas/NatOrder.bend as M1
+import ./lemmas/OctetTakeDrop.bend as Take
 
 def Laws.ask_clen_exact(method, target, hs, body):
   Equal.trans(Http.Request,
@@ -15,4 +16,4 @@ def Laws.ask_clen_exact(method, target, hs, body):
       M1.lt_self(Http.octs.len(body))),
     Equal.cong(String, Http.Request,
       x => Http.Request{method, target, hs, x},
-      Http.octs.take(body, Http.octs.len(body)), body, M1.take_all(body)))
+      Http.octs.take(body, Http.octs.len(body)), body, Take.take_all(body)))
