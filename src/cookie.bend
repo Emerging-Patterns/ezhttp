@@ -48,6 +48,14 @@ def cookie.domain(c: Cookie, host: String) -> Cookie:
       Cookie{name, value, expires, max_age, host, path, secure, http_only,
         same_site, False{}}
 
+# drop Domain and set host-only, as when no Domain was sent
+def cookie.host_only(c: Cookie) -> Cookie:
+  match c:
+    case Cookie{name, value, expires, max_age, domain, path, secure, http_only,
+      same_site, host_only}:
+      Cookie{name, value, expires, max_age, "", path, secure, http_only,
+        same_site, True{}}
+
 # replace Path
 def cookie.dir(c: Cookie, dir: String) -> Cookie:
   match c:
@@ -109,21 +117,111 @@ def cookie.site(+raw: String) -> String:
   +low = String.to_lower(raw)
   cookie.site.lax(low, String.eq(low, "lax"))
 
-# keep a numeric Max-Age, ignore the attribute when it is not digits
-def cookie.age_ok(c: Cookie, +raw: String, m: Maybe<&2, Nat>) -> Cookie:
+# what a Max-Age says (RFC 6265 §5.2.2): nothing, as it is no number, that
+# the cookie has expired, as it is below zero, or how many seconds it lasts
+type Age is Data:
+  NoAge{}
+  Expired{}
+  Lasts{secs: Nat}
+
+# a number with no sign, or none
+def cookie.age.of(m: Maybe<&2, Nat>) -> Age:
   match m:
     case None{}:
-      c
+      NoAge{}
     case Some{n}:
+      Lasts{n}
+
+# whether every character is a digit, and so far they were
+def cookie.digits(s: String, so_far: Bool) -> Bool:
+  match s:
+    case SNil{}:
+      so_far
+    case SCon{h, t}:
+      cookie.digits(t, Bool.and(so_far, U32.is_lt(Http.digits.val(h), 10)))
+
+# what follows a `-`: digits, however many, are a number below zero
+def cookie.age.below(digits: Bool) -> Age:
+  match digits:
+    case True{}:
+      Expired{}
+    case False{}:
+      NoAge{}
+
+# a Max-Age once it is known whether it opens with `-`
+def cookie.age.signed(minus: Bool, h: Char, +t: String) -> Age:
+  match minus:
+    case True{}:
+      cookie.age.below(cookie.digits(t, Bool.not(String.is_empty(t))))
+    case False{}:
+      cookie.age.of(Http.digits.read(SCon{h, t}))
+
+# read a Max-Age: digits, or `-` and digits (laws/CookieMaxAgeIgnoresJunk.bend)
+def cookie.age.read(s: String) -> Age:
+  match s:
+    case SNil{}:
+      NoAge{}
+    case SCon{+h, t}:
+      cookie.age.signed(Char.is_eq(h, '-'), h, t)
+
+# keep a Max-Age that is a number, ignore the attribute when it is not
+def cookie.age_ok(c: Cookie, +raw: String, a: Age) -> Cookie:
+  match a:
+    case NoAge{}:
+      c
+    case Expired{}:
+      cookie.age(c, raw)
+    case Lasts{secs}:
       cookie.age(c, raw)
 
-# HttpOnly flag, or leave the cookie alone
-def cookie.flag.http(c: Cookie, _name: String, hit: Bool) -> Cookie:
+# Domain after its leading dot: with nothing there no Domain was sent
+def cookie.domain.put(c: Cookie, host: String, empty: Bool) -> Cookie:
+  match empty:
+    case True{}:
+      cookie.host_only(c)
+    case False{}:
+      cookie.domain(c, String.to_lower(host))
+
+# Domain once it is known whether it opens with a dot, which is dropped
+def cookie.domain.dot(c: Cookie, dot: Bool, h: Char, +t: String) -> Cookie:
+  match dot:
+    case True{}:
+      cookie.domain.put(c, t, String.is_empty(t))
+    case False{}:
+      cookie.domain(c, String.to_lower(SCon{h, t}))
+
+# the Domain attribute (RFC 6265 §5.2.3): ignored when empty
+def cookie.domain.of(c: Cookie, value: String) -> Cookie:
+  match value:
+    case SNil{}:
+      c
+    case SCon{+h, t}:
+      cookie.domain.dot(c, Char.is_eq(h, '.'), h, t)
+
+# the Path attribute (RFC 6265 §5.2.4): one that does not open with `/` asks
+# for the default-path, as no Path does (cookie.fill_path)
+def cookie.path.of(value: String, rooted: Bool) -> String:
+  match rooted:
+    case True{}:
+      value
+    case False{}:
+      ""
+
+# Path with no value asks for the default-path; any other name is ignored
+def cookie.flag.path(c: Cookie, hit: Bool) -> Cookie:
+  match hit:
+    case True{}:
+      cookie.dir(c, "")
+    case False{}:
+      c
+
+# HttpOnly flag, else Path
+def cookie.flag.http(c: Cookie, +name: String, hit: Bool) -> Cookie:
   match hit:
     case True{}:
       cookie.http_on(c)
     case False{}:
-      c
+      cookie.flag.path(c, String.eq(name, "path"))
 
 # Secure flag, else HttpOnly
 def cookie.flag.secure(c: Cookie, +name: String, hit: Bool) -> Cookie:
@@ -137,10 +235,11 @@ def cookie.flag.secure(c: Cookie, +name: String, hit: Bool) -> Cookie:
 def cookie.flag(c: Cookie, +name: String) -> Cookie:
   cookie.flag.secure(c, name, String.eq(name, "secure"))
 
-# SameSite, or an unrecognized attribute
+# SameSite, or a flag, which is set whatever its value (RFC 6265 §5.2.5,
+# §5.2.6)
 def cookie.named.site(
   c: Cookie,
-  _name: String,
+  name: String,
   value: String,
   hit: Bool
 ) -> Cookie:
@@ -148,7 +247,7 @@ def cookie.named.site(
     case True{}:
       cookie.site_set(c, cookie.site(value))
     case False{}:
-      c
+      cookie.flag(c, name)
 
 # Path
 def cookie.named.path(
@@ -159,11 +258,11 @@ def cookie.named.path(
 ) -> Cookie:
   match hit:
     case True{}:
-      cookie.dir(c, value)
+      cookie.dir(c, cookie.path.of(value, String.starts_with(value, "/")))
     case False{}:
       cookie.named.site(c, name, value, String.eq(name, "samesite"))
 
-# Domain, stored lowercase
+# Domain, stored lowercase without a leading dot
 def cookie.named.domain(
   c: Cookie,
   +name: String,
@@ -172,7 +271,7 @@ def cookie.named.domain(
 ) -> Cookie:
   match hit:
     case True{}:
-      cookie.domain(c, String.to_lower(value))
+      cookie.domain.of(c, value)
     case False{}:
       cookie.named.path(c, name, value, String.eq(name, "path"))
 
@@ -185,7 +284,7 @@ def cookie.named.age(
 ) -> Cookie:
   match hit:
     case True{}:
-      cookie.age_ok(c, value, Http.digits.read(value))
+      cookie.age_ok(c, value, cookie.age.read(value))
     case False{}:
       cookie.named.domain(c, name, value, String.eq(name, "domain"))
 
@@ -552,17 +651,20 @@ def cookie.send(host: String, req_path: String, tls: Bool, c: Cookie) -> Bool:
       cookie.send.domain(req_path, tls, secure, path,
         cookie.domain_ok(host, domain, host_only))
 
-# no Max-Age means a session cookie (still sendable). 0 means already expired.
-def cookie.alive.of(age: Nat, m: Maybe<&2, Nat>) -> Bool:
-  match m:
-    case None{}:
+# no Max-Age means a session cookie (still sendable). 0 and less mean already
+# expired.
+def cookie.alive.of(age: Nat, a: Age) -> Bool:
+  match a:
+    case NoAge{}:
       True{}
-    case Some{n}:
-      Nat.is_lt(age, n)
+    case Expired{}:
+      False{}
+    case Lasts{secs}:
+      Nat.is_lt(age, secs)
 
 # Max-Age against an age in seconds. Expires is not compared to a clock.
 def cookie.alive(max_age: String, age: Nat) -> Bool:
-  cookie.alive.of(age, Http.digits.read(max_age))
+  cookie.alive.of(age, cookie.age.read(max_age))
 
 # cons when the cookie matches the request
 def cookie.select.cons(

@@ -10,3 +10,7 @@ def Laws.cookie_alive_max_age(_max_age, n, age, e):
 def Laws.cookie_alive_session(_max_age, age, e):
   %e : {Cookie.cookie.alive.of(age, _) == True{} : Bool}
   {==}
+
+def Laws.cookie_alive_below(_max_age, age, e):
+  %e : {Cookie.cookie.alive.of(age, _) == False{} : Bool}
+  {==}

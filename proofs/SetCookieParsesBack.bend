@@ -37,7 +37,23 @@ def Laws.cookie_apply_flag(_c, _piece):
 def Laws.cookie_named_expires(_c, _value):
   {==}
 
-def Laws.cookie_named_path(_c, _value):
+def Laws.cookie_named_path(c, value, e):
+  %e : {Cookie.cookie.dir(c, Cookie.cookie.path.of(value, _))
+    == Cookie.cookie.dir(c, value) : Cookie.Cookie}
+  {==}
+
+def Laws.cookie_named_path_default(c, value, e):
+  %e : {Cookie.cookie.dir(c, Cookie.cookie.path.of(value, _))
+    == Cookie.cookie.dir(c, "") : Cookie.Cookie}
+  {==}
+
+def Laws.cookie_flag_path(_c):
+  {==}
+
+def Laws.cookie_named_secure(_c, _value):
+  {==}
+
+def Laws.cookie_named_http_only(_c, _value):
   {==}
 
 def Laws.cookie_flag_secure(_c):

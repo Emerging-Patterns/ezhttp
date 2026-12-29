@@ -5,11 +5,13 @@
 # that name and value; each further piece, trimmed, is an attribute applied
 # in order: one with an `=` is a named attribute, its name trimmed and
 # lowercased and its value trimmed; one without is a flag, trimmed and
-# lowercased. `expires` stores the value as written, `path` the path,
-# `secure` and `httponly` set their flags (Max-Age, Domain and SameSite:
+# lowercased. `expires` stores the value as written; `path` a value that
+# starts with `/`, and any other as no Path, so that the cookie takes the
+# default-path (laws/CookieHostOnlyStoresHost.bend); `secure` and `httponly` set
+# their flags, whatever value they come with (Max-Age, Domain and SameSite:
 # laws/CookieMaxAgeIgnoresJunk.bend, laws/CookieDomainLowercased.bend,
-# laws/CookieSameSiteFoldsCase.bend). So a line written by `cookie.line`
-# parses back to its cookie.
+# laws/CookieSameSiteFoldsCase.bend). So a line written by `cookie.line` for a
+# cookie with such a Path and no `.` before its Domain parses back to it.
 import Base
 import ../src/http.bend as Http
 import ../src/cookie.bend as Cookie
@@ -105,11 +107,40 @@ law cookie_named_expires:
   {Cookie.cookie.named(c, "expires", value) == Cookie.cookie.expires(c, value)
     : Cookie.Cookie}
 
-# LAW (§5.2.4): Path is stored
+# LAW (§5.2.4): a Path that starts with `/` is stored
 law cookie_named_path:
   for c: Cookie.Cookie
-  for value: String
+  for +value: String
+  for e: {True{} == String.starts_with(value, "/") : Bool}
   {Cookie.cookie.named(c, "path", value) == Cookie.cookie.dir(c, value)
+    : Cookie.Cookie}
+
+# LAW (§5.2.4): any other Path, an empty one too, is the default-path, as no
+# Path is
+law cookie_named_path_default:
+  for c: Cookie.Cookie
+  for +value: String
+  for e: {False{} == String.starts_with(value, "/") : Bool}
+  {Cookie.cookie.named(c, "path", value) == Cookie.cookie.dir(c, "")
+    : Cookie.Cookie}
+
+# LAW (§5.2 step 4, §5.2.4): so is a Path with no `=`, whose value is empty
+law cookie_flag_path:
+  for c: Cookie.Cookie
+  {Cookie.cookie.flag(c, "path") == Cookie.cookie.dir(c, "") : Cookie.Cookie}
+
+# LAW (§5.2.5): Secure with a value, whatever it is, sets Secure
+law cookie_named_secure:
+  for c: Cookie.Cookie
+  for value: String
+  {Cookie.cookie.named(c, "secure", value) == Cookie.cookie.secure_on(c)
+    : Cookie.Cookie}
+
+# LAW (§5.2.6): HttpOnly with a value, whatever it is, sets HttpOnly
+law cookie_named_http_only:
+  for c: Cookie.Cookie
+  for value: String
+  {Cookie.cookie.named(c, "httponly", value) == Cookie.cookie.http_on(c)
     : Cookie.Cookie}
 
 # LAW (§5.2.5): the secure flag sets Secure

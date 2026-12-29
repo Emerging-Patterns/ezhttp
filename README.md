@@ -540,10 +540,14 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   name=value and attributes Expires, Max-Age, Domain, Path, Secure, HttpOnly,
   SameSite (§4.1.1, canonical Lax / Strict / None; anything else is dropped),
   domain-match and path-match (§5.1.3, §5.1.4), the `Cookie` request header
-  joined by `; ` (§5.4). An empty cookie-name is rejected. A non-digit
-  Max-Age is ignored. Domain is stored lowercase. Expires is stored and not
-  compared to a clock. SameSite is stored; there is no browsing context to
-  suppress a cross-site send.
+  joined by `; ` (§5.4). An empty cookie-name is rejected. A Max-Age of 0 or
+  below, such as `-1`, means the cookie has expired, and one that is not a
+  number is ignored (§5.2.2). Domain is stored lowercase without a leading `.`,
+  and ignored when empty (§5.2.3). A Path that does not start with `/` is the
+  default-path (§5.2.4). `Secure` and `HttpOnly` count whatever value they come
+  with (§5.2.5, §5.2.6). Expires is stored and not compared to a clock.
+  SameSite is stored; there is no browsing context to suppress a cross-site
+  send.
 - [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111) HTTP Caching: `max-age`
   freshness, including `max-age=0` stale (§4.2.1), `Cache-Control` directives
   `no-store`, `no-cache`, `max-age`, `public`, `private` with case-insensitive
