@@ -8,13 +8,13 @@ def Laws.clen_agree_repeat(v, _w, rest, e):
     == Http.clen.agree.go(rest, v) : Bool}
   {==}
 
-def Laws.ask_equal_content_lengths(method, target, hs, te, lens, body, ea, ec):
-  %ea : {Http.ask.agree(method, target, hs, te, lens, body, _)
-    == Http.ask.len(method, target, hs, Http.digits.read(Http.first(lens)),
-      body) : Http.Request}
-  %ec : {Http.ask.te(method, target, hs, lens, body, _)
-    == Http.ask.len(method, target, hs, Http.digits.read(Http.first(lens)),
-      body) : Http.Request}
+def Laws.clen_read_first(_v, _rest):
+  {==}
+
+def Laws.ask_equal_content_lengths(method, target, hs, lens, body, ea):
+  %ea : {Http.ask.agree(method, target, hs, "", lens, body, _)
+    == Http.ask.len(method, target, hs, Http.clen.read(lens), body)
+    : Http.Request}
   {==}
 
 def Laws.ask_clen_takes_prefix(method, target, hs, n, body, e):

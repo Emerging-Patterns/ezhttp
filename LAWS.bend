@@ -104,6 +104,7 @@ import ./laws/CorsVaryOnSpecificOrigin.bend as CorsVaryOnSpecificOrigin
 import ./laws/CutAtFirstEquals.bend as CutAtFirstEquals
 import ./laws/DeadlineIsTimeout.bend as DeadlineIsTimeout
 import ./laws/DechunkEmptyIsEmpty.bend as DechunkEmptyIsEmpty
+import ./laws/DecimalsReadUpTo13Digits.bend as DecimalsReadUpTo13Digits
 import ./laws/DeleteRequestLine.bend as DeleteRequestLine
 import ./laws/DotSegmentsRemoved.bend as DotSegmentsRemoved
 import ./laws/ErrnoNamesAreLinux.bend as ErrnoNamesAreLinux
@@ -179,6 +180,7 @@ import ./laws/RedirectsFollowLocation.bend as RedirectsFollowLocation
 import ./laws/RelativeLocationsMerge.bend as RelativeLocationsMerge
 import ./laws/ReplyFieldsKeepTheirLine.bend as ReplyFieldsKeepTheirLine
 import ./laws/ReplyHeadFramesBody.bend as ReplyHeadFramesBody
+import ./laws/RequestBodyNeverGuessed.bend as RequestBodyNeverGuessed
 import ./laws/RequestBodyOfContentLengthKept.bend as RequestBodyOfContentLengthKept
 import ./laws/RequestDisagreeingContentLengthsRejected.bend as RequestDisagreeingContentLengthsRejected
 import ./laws/RequestEqualContentLengthsFrameOneBody.bend as RequestEqualContentLengthsFrameOneBody

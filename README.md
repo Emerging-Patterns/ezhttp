@@ -485,9 +485,12 @@ laws are stated on the pure definitions under `src/`, and each re-export in
 - [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) HTTP/1.1 Message Syntax
   and Routing: header section ended by a blank line (§2.1), origin-form
   request-target (§3.2.1), `OPTIONS *` asterisk-form (§3.2.4), status-line
-  `HTTP/1.1` (§4), `Content-Length` values that disagree and
-  `Content-Length` together with `Transfer-Encoding` are rejected, while
-  identical `Content-Length` values are that one length (§6.3), chunked
+  `HTTP/1.1` (§4), `Content-Length` values that disagree, one that is not a
+  number of at most 13 digits, and `Content-Length` together with
+  `Transfer-Encoding` are rejected, while identical `Content-Length` values
+  are that one length, a request with neither has no body, and one with a
+  `Transfer-Encoding` other than chunked is rejected (§6.3), as is one with
+  whitespace between a header name and its colon (§5.1), chunked
   bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
   size or one of more than 11 digits, which is refused, and a size of 0 that
   ends the body before any trailer (§7.1),

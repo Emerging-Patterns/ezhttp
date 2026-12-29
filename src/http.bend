@@ -258,13 +258,17 @@ def digits.go(s: String, +acc: Nat, left: Nat) -> Maybe<&2, Nat>:
       digits.step(U32.is_lt(d, 10),
         _u => digits.go(t, Nat.add(Nat.mul(acc, 10n), U32.to_nat(d)), k))
 
-# a short decimal (Content-Length, max-age). Empty is none. At most 9 digits.
+# a decimal (Content-Length, max-age): one or more digits, at most 13 of them
+# after the leading zeros (laws/DecimalsReadUpTo13Digits.bend). Anything else
+# is none. digits.go adds one digit more before it refuses a longer number, and
+# 14 digits are the most that cannot pass 2^48 - 1, where Bend's runtime ends
+# the process.
 def digits.read(s: String) -> Maybe<&2, Nat>:
   match s:
     case SNil{}:
       None{}
     case SCon{h, t}:
-      digits.go(SCon{h, t}, 0n, 9n)
+      digits.go(zeros.bare(SCon{h, t}), 0n, 14n)
 
 # one step of the count: a character wider than what is still asked for
 # means the string is longer
@@ -937,19 +941,6 @@ def parse.clen(
 ) -> Reply:
   parse.short(status, headers, n, body, Nat.is_lt(octs.len(body), n))
 
-# Content-Length when present; else the rest of the connection is the body
-def parse.len(
-  status: U32,
-  headers: List<&2, Header>,
-  m: Maybe<&2, Nat>,
-  body: String
-) -> Reply:
-  match m:
-    case None{}:
-      Reply{status, headers, body}
-    case Some{n}:
-      parse.clen(status, headers, n, body)
-
 # every Content-Length text equals the first
 def clen.agree.step(same: Bool, rest: Unit -> Bool) -> Bool:
   match same:
@@ -973,6 +964,34 @@ def clen.agree(vs: List<&2, String>) -> Bool:
       True{}
     case h <> t:
       clen.agree.go(t, h)
+
+# what a message's Content-Length values, all of them alike, say of its body:
+# nothing, as there are none; its length; or no length that can be read
+type Length is Data:
+  NoLength{}
+  Length{n: Nat}
+  BadLength{}
+
+# a Content-Length value read
+def clen.value(m: Maybe<&2, Nat>) -> Length:
+  match m:
+    case None{}:
+      BadLength{}
+    case Some{n}:
+      Length{n}
+
+# what Content-Length values that agree say
+def clen.read(vs: List<&2, String>) -> Length:
+  match vs:
+    case []:
+      NoLength{}
+    case h <> t:
+      clen.value(digits.read(h))
+
+# why a message whose Content-Length cannot be read is refused: without it
+# there is no telling where its body ends (RFC 9112 §6.3 item 5)
+def clen.bad() -> String:
+  "Content-Length is not a number of at most 13 digits"
 
 # whether any Content-Length field was present
 def clen.any(vs: List<&2, String>) -> Bool:
@@ -1016,13 +1035,16 @@ def plan.clash(status: U32, headers: List<&2, Header>, present: Bool) -> Plan:
     case False{}:
       Planned{status, headers, Chunked{}}
 
-# Content-Length when it reads as a number; else the rest of the connection
-def plan.len(status: U32, headers: List<&2, Header>, m: Maybe<&2, Nat>) -> Plan:
-  match m:
-    case None{}:
+# Content-Length when it reads as a number, torn when it does not; with none
+# the rest of the connection is the body
+def plan.len(status: U32, headers: List<&2, Header>, l: Length) -> Plan:
+  match l:
+    case NoLength{}:
       Planned{status, headers, Closed{}}
-    case Some{n}:
+    case Length{n}:
       Planned{status, headers, Sized{n}}
+    case BadLength{}:
+      Unplanned{clen.bad()}
 
 # chunked framing, or Content-Length, or the rest of the connection
 def plan.te(
@@ -1033,7 +1055,7 @@ def plan.te(
 ) -> Plan:
   match chunked:
     case False{}:
-      plan.len(status, headers, digits.read(first(lens)))
+      plan.len(status, headers, clen.read(lens))
     case True{}:
       plan.clash(status, headers, clen.any(lens))
 
@@ -1320,19 +1342,38 @@ def ask.clen(
 ) -> Request:
   ask.short(method, target, headers, n, body, Nat.is_lt(octs.len(body), n))
 
-# Content-Length when present; else the rest of the connection is the body
+# Content-Length when it reads as a number, bad when it does not; a request
+# with none has no body, whatever follows it (RFC 9112 §6.3 items 5, 7)
 def ask.len(
   method: String,
   target: String,
   headers: List<&2, Header>,
-  m: Maybe<&2, Nat>,
+  l: Length,
   body: String
 ) -> Request:
-  match m:
-    case None{}:
-      Request{method, target, headers, body}
-    case Some{n}:
+  match l:
+    case NoLength{}:
+      Request{method, target, headers, ""}
+    case Length{n}:
       ask.clen(method, target, headers, n, body)
+    case BadLength{}:
+      Bad{clen.bad()}
+
+# a request that is not chunked: bad when Transfer-Encoding names some other
+# coding, which does not say where its body ends (RFC 9112 §6.3 item 4)
+def ask.plain(
+  method: String,
+  target: String,
+  headers: List<&2, Header>,
+  l: Length,
+  body: String,
+  plain: Bool
+) -> Request:
+  match plain:
+    case False{}:
+      Bad{"Transfer-Encoding is not chunked"}
+    case True{}:
+      ask.len(method, target, headers, l, body)
 
 # a chunked request body, or why the chunk framing was rejected
 def ask.chunked(
@@ -1372,18 +1413,20 @@ def ask.te.clash(
     case False{}:
       ask.chunks(method, target, headers, body)
 
-# chunked framing, or Content-Length, or the rest of the connection
+# chunked framing, or Content-Length, or no body
 def ask.te(
   method: String,
   target: String,
   headers: List<&2, Header>,
+  te: String,
   +lens: List<&2, String>,
   +body: String,
   chunked: Bool
 ) -> Request:
   match chunked:
     case False{}:
-      ask.len(method, target, headers, digits.read(first(lens)), body)
+      ask.plain(method, target, headers, clen.read(lens), body,
+        String.is_empty(te))
     case True{}:
       ask.te.clash(method, target, headers, body, clen.any(lens))
 
@@ -1392,7 +1435,7 @@ def ask.agree(
   method: String,
   target: String,
   headers: List<&2, Header>,
-  te: String,
+  +te: String,
   +lens: List<&2, String>,
   body: String,
   ok: Bool
@@ -1401,7 +1444,7 @@ def ask.agree(
     case False{}:
       Bad{"Content-Length values disagree"}
     case True{}:
-      ask.te(method, target, headers, lens, body,
+      ask.te(method, target, headers, te, lens, body,
         String.contains(String.to_lower(te), "chunked"))
 
 # the headers that decide request framing (RFC 9112 §6.3)
@@ -1457,13 +1500,53 @@ def ask.parts(
         case t <> _ver:
           ask.line(m, t, ls, body)
 
+# a space or a tab
+def blank(+c: Char) -> Bool:
+  Bool.or(Char.is_eq(c, ' '), Char.is_eq(c, '\t'))
+
+# one character of a header line: its first colon ends the name
+def name.spaced.step(colon: Bool, sp: Bool, rest: Unit -> Bool) -> Bool:
+  match colon:
+    case True{}:
+      sp
+    case False{}:
+      rest(Unit{})
+
+# whether a header line has a space or tab before its first colon; `sp` says
+# whether the character before this text is one
+def name.spaced(line: String, sp: Bool) -> Bool:
+  match line:
+    case SNil{}:
+      False{}
+    case SCon{+h, t}:
+      name.spaced.step(Char.is_eq(h, ':'), sp, _u => name.spaced(t, blank(h)))
+
+# whether any header line does
+def head.spaced(ls: List<&2, String>) -> Bool:
+  match ls:
+    case []:
+      False{}
+    case h <> t:
+      Bool.or(name.spaced(h, False{}), head.spaced(t))
+
+# a head once it is known whether a header name has whitespace after it. Such
+# a line names no field here, so a Content-Length or Transfer-Encoding in it
+# would go unread, and whatever passed the request on may have read it (RFC
+# 9112 §5.1: a server must answer 400).
+def ask.spaced(+ls: List<&2, String>, body: String, spaced: Bool) -> Request:
+  match spaced:
+    case True{}:
+      Bad{"a header name has whitespace before its colon"}
+    case False{}:
+      ask.parts(String.split(first(ls), ' '), ls, body)
+
 # the head's lines, with the request-line read off the first
 def ask.head(+ls: List<&2, String>, body: String) -> Request:
   match ls:
     case []:
       Bad{"the request has no request line"}
-    case _:
-      ask.parts(String.split(first(ls), ' '), ls, body)
+    case +h <> +t:
+      ask.spaced(h <> t, body, head.spaced(t))
 
 # a request divided into its head and everything after the blank line
 def ask.cut(c: Cut) -> Request:
@@ -1505,21 +1588,25 @@ def status.interim(m: Maybe<&2, U32>) -> Bool:
     case Some{+n}:
       Bool.and(U32.is_le(100, n), U32.is_lt(n, 200))
 
-# a Content-Length that reads as a number, or the close when none does
-def frame.sized(m: Maybe<&2, Nat>) -> Frame:
-  match m:
-    case None{}:
+# a Content-Length that reads as a number, or the close when there is none;
+# with one that does not read the response is torn, so nothing more is needed
+def frame.sized(l: Length) -> Frame:
+  match l:
+    case NoLength{}:
       Closed{}
-    case Some{n}:
+    case Length{n}:
       Sized{n}
+    case BadLength{}:
+      Bare{}
 
-# Content-Length values that agree frame the body; any others leave the close
+# Content-Length values that agree frame the body; with any others the
+# response is torn, so nothing more is needed
 def frame.agree(+lens: List<&2, String>, ok: Bool) -> Frame:
   match ok:
     case False{}:
-      Closed{}
+      Bare{}
     case True{}:
-      frame.sized(digits.read(first(lens)))
+      frame.sized(clen.read(lens))
 
 # chunked framing wins over Content-Length (RFC 9112 §6.3 item 4)
 def frame.te(+lens: List<&2, String>, chunked: Bool) -> Frame:
@@ -1529,8 +1616,9 @@ def frame.te(+lens: List<&2, String>, chunked: Bool) -> Frame:
     case False{}:
       frame.agree(lens, clen.agree(lens))
 
-# the framing of a response: none when bare (a reply to HEAD, a 204 or a 304),
-# else Transfer-Encoding chunked, else Content-Length, else the close
+# the framing of a response: none when bare (a reply to HEAD, a 204 or a 304)
+# or refused for its Content-Length, else Transfer-Encoding chunked, else
+# Content-Length, else the close
 def frame(bare: Bool, te: String, +lens: List<&2, String>) -> Frame:
   match bare:
     case True{}:
