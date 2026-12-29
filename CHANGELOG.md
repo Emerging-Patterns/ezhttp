@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.34.0...v0.35.0) (2026-12-29)
+
+
+### Features
+
+* **server:** a quiet client no longer holds a connection, and six fixes ([#101](https://github.com/Emerging-Patterns/ezhttp/issues/101)) ([375da50](https://github.com/Emerging-Patterns/ezhttp/commit/375da50fb01e18ca1bea7ae3e610f82ccc07b94b))
+
 ## [0.34.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.33.0...v0.34.0) (2026-12-29)
 
 
