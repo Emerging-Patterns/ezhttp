@@ -183,6 +183,7 @@ import ./proofs/ShowTornIsMarked.bend as PShowTornIsMarked
 import ./proofs/SplitAtCharacter.bend as PSplitAtCharacter
 import ./proofs/StreamedRepliesAreChunked.bend as PStreamedRepliesAreChunked
 import ./proofs/TakeDropSplitAtOneOffset.bend as PTakeDropSplitAtOneOffset
+import ./proofs/TargetSplitsAtQuery.bend as PTargetSplitsAtQuery
 import ./proofs/TimeoutZeroIsOneMs.bend as PTimeoutZeroIsOneMs
 import ./proofs/TimeoutsReadAsTimedOut.bend as PTimeoutsReadAsTimedOut
 import ./proofs/UnescapeFindsReferences.bend as PUnescapeFindsReferences
