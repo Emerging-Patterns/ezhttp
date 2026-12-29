@@ -387,13 +387,15 @@ def chunks.scan.step(
     case Go{cut}:
       rest(cut)
 
-# None when every chunk size is hex and the 0 chunk is reached
+# none when every chunk is whole and the 0 chunk is reached, else why the
+# body is torn; one that ends before its 0 chunk was cut short (RFC 9112 §8)
+# (laws/ChunkedBodyNeedsLastChunk.bend)
 def chunks.scan(fuel: Nat, c: Cut) -> Maybe<&2, String>:
   match fuel c:
     case 0n _:
       Some{"the chunked body is truncated"}
     case 1n+f NoCut{}:
-      None{}
+      Some{chunk.short()}
     case 1n+f Cut{before, +after}:
       chunks.scan.step(chunks.next(before, after), cut => chunks.scan(f, cut))
 
