@@ -111,15 +111,21 @@ keeps the connection open after a whole response is not waited on; only a
 response with none of those framings is read until the server closes. A timeout comes back as `Err` with a
 reason starting `timed out: `, and `http.timed_out(r)` tells it apart from
 other failures. With `follow` set it follows 301, 302, 303, 307 and 308 for up
-to 10 hops. Each hop is a GET with the same headers and timeout. A
+to 10 hops. Each hop is a GET with the same timeout and headers. A
 `Location` is resolved against the current URL as RFC 3986 §5.2 resolves a
 reference: an absolute `http(s)://` URL is taken as it is, `//host/...` keeps
 the scheme, an absolute path keeps the scheme, host and port, and a query or
 a relative path such as `web/` is merged with the current path, dot segments
-removed. An empty `Location`, a fragment, or another scheme ends the chain. The
-caller's headers go to every hop, credentials included, so only follow
-redirects from hosts you trust with them. The client and redirect guarantees
-under [laws/](laws/) state this (such as
+removed. An empty `Location`, a fragment, or another scheme ends the chain.
+Once a hop leads to another scheme, host or port, `Authorization`, `Cookie`,
+`Proxy-Authorization` and `Host` are left out from there on
+([laws/CredentialsStayWithTheirOrigin.bend](laws/CredentialsStayWithTheirOrigin.bend));
+only a host's own move from `http` on port 80 to `https` on port 443 keeps
+them. A token in a header of any other name, such as `X-Api-Key`, goes along,
+so follow redirects with one only from hosts you trust with it. To send a
+credential to another origin, leave `follow` unset, read the `Location`
+yourself and ask again. The client and redirect guarantees under
+[laws/](laws/) state this (such as
 [laws/RedirectsFollowLocation.bend](laws/RedirectsFollowLocation.bend)). They
 are new after ezhttp 0.10.0.
 

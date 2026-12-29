@@ -101,6 +101,7 @@ import ./laws/CorsRefusesMissingOrigin.bend as CorsRefusesMissingOrigin
 import ./laws/CorsSimpleKeepsBody.bend as CorsSimpleKeepsBody
 import ./laws/CorsStarStaysStar.bend as CorsStarStaysStar
 import ./laws/CorsVaryOnSpecificOrigin.bend as CorsVaryOnSpecificOrigin
+import ./laws/CredentialsStayWithTheirOrigin.bend as CredentialsStayWithTheirOrigin
 import ./laws/CutAtFirstEquals.bend as CutAtFirstEquals
 import ./laws/DeadlineIsTimeout.bend as DeadlineIsTimeout
 import ./laws/DechunkEmptyIsEmpty.bend as DechunkEmptyIsEmpty

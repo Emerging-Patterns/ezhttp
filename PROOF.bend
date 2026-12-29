@@ -70,6 +70,7 @@ import ./proofs/CorsRefusesMissingOrigin.bend as PCorsRefusesMissingOrigin
 import ./proofs/CorsSimpleKeepsBody.bend as PCorsSimpleKeepsBody
 import ./proofs/CorsStarStaysStar.bend as PCorsStarStaysStar
 import ./proofs/CorsVaryOnSpecificOrigin.bend as PCorsVaryOnSpecificOrigin
+import ./proofs/CredentialsStayWithTheirOrigin.bend as PCredentialsStayWithTheirOrigin
 import ./proofs/CutAtFirstEquals.bend as PCutAtFirstEquals
 import ./proofs/DeadlineIsTimeout.bend as PDeadlineIsTimeout
 import ./proofs/DechunkEmptyIsEmpty.bend as PDechunkEmptyIsEmpty
