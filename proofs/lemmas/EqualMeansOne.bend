@@ -144,7 +144,6 @@ def char_eq_true(a, b, e):
     case Chr{x} Chr{y}:
       u32_eq(x, y, e)
 
-
 # LAW: a walk of two tails that ends True began with a True bit
 law eq_go_head:
   for t1: String
