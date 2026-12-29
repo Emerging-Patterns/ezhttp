@@ -6,7 +6,7 @@ import ../laws/InterimResponsesSkipped.bend as Laws
 import ./lemmas/DropNothing.bend as M1
 
 def Laws.parse_splits_at_blank_line(_raw, before, after, e):
-  %e : {Http.parse.cut(_) == Http.parse.head(String.lines(before), after)
+  %e : {Http.parse.cut(_) == Http.parse.head(Http.head.lines(before), after)
     : Http.Reply}
   {==}
 
@@ -20,38 +20,38 @@ def Laws.reply_open(_f, _head):
   {==}
 
 def Laws.reply_interim(f, head, before, after, e):
-  %e : {Http.parse.to.step(head, String.lines(before), Http.status.of(String.lines(before)), after, _,
+  %e : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
     == Http.parse.to.go(f, head, Http.divide(after, "\r\n\r\n"))
     : Http.Reply}
   {==}
 
 def Laws.reply_bare(f, head, before, after, e1, e2, n, e3):
-  %e1 : {Http.parse.to.step(head, String.lines(before), Http.status.of(String.lines(before)), after, _,
+  %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
-    == Http.Reply{n, Http.head.list(String.lines(before)), ""} : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(String.lines(before)), String.lines(before), after, _)
-    == Http.Reply{n, Http.head.list(String.lines(before)), ""} : Http.Reply}
-  %e3 : {Http.parse.to.bare(_, String.lines(before))
-    == Http.Reply{n, Http.head.list(String.lines(before)), ""} : Http.Reply}
+    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
+    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
+  %e3 : {Http.parse.to.bare(_, Http.head.lines(before))
+    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
   {==}
 
 def Laws.reply_bare_none(f, head, before, after, e1, e2, e3):
-  %e1 : {Http.parse.to.step(head, String.lines(before), Http.status.of(String.lines(before)), after, _,
+  %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
     == Http.Torn{"the response has no status line"} : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(String.lines(before)), String.lines(before), after, _)
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
     == Http.Torn{"the response has no status line"} : Http.Reply}
-  %e3 : {Http.parse.to.bare(_, String.lines(before))
+  %e3 : {Http.parse.to.bare(_, Http.head.lines(before))
     == Http.Torn{"the response has no status line"} : Http.Reply}
   {==}
 
 def Laws.reply_framed(f, head, before, after, e1, e2):
-  %e1 : {Http.parse.to.step(head, String.lines(before), Http.status.of(String.lines(before)), after, _,
+  %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
-    == Http.parse.head(String.lines(before), after) : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(String.lines(before)), String.lines(before), after, _)
-    == Http.parse.head(String.lines(before), after) : Http.Reply}
+    == Http.parse.head(Http.head.lines(before), after) : Http.Reply}
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
+    == Http.parse.head(Http.head.lines(before), after) : Http.Reply}
   {==}
 
 def Laws.interim_skip(_m, _after):

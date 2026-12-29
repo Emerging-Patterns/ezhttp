@@ -1285,7 +1285,7 @@ def hd.step(_g, asked, ls, after, i, ih):
       ih(after)
     case False{}:
       hd.body(Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(ls))),
-        Http.head.go(ls, "transfer-encoding"),
+        Http.head.coding(ls),
         Http.head.values(ls, "content-length")), after)
 
 law hd.at:
@@ -1304,7 +1304,7 @@ def hd.at(g, asked, _raw, c, ih):
     case Http.NoCut{}:
       {==}
     case Http.Cut{before, +after}:
-      +ls = String.lines(before)
+      +ls = Http.head.lines(before)
       hd.step(g, asked, ls, after, Http.status.interim(Http.status.of(ls)), ih)
 
 law hd:
@@ -1412,7 +1412,7 @@ def hm.step(g, asked, raw, b, ls, after, i, s1, ih):
         Http.hear.more(Http.hear.go(g, asked, after), b), s1, ih(after))
     case False{}:
       +fr = Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(ls))),
-        Http.head.go(ls, "transfer-encoding"),
+        Http.head.coding(ls),
         Http.head.values(ls, "content-length"))
       Equal.trans(Http.Hear, Http.hear.go(Nat.add(1n+g, String.length(b)), asked, raw ++ b),
           Http.hear.body(fr, after ++ b),
@@ -1444,7 +1444,7 @@ def hm.at(g, asked, raw, b, c, ec, ih):
         Equal.cong(Http.Cut, Http.Cut, x => cut.app(x, b), Http.divide(raw, "\r\n\r\n"),
           Http.Cut{before, after},
           Equal.sym(Http.Cut, Http.Cut{before, after}, Http.divide(raw, "\r\n\r\n"), ec)))
-      +ls = String.lines(before)
+      +ls = Http.head.lines(before)
       hm.step(g, asked, raw, b, ls, after, Http.status.interim(Http.status.of(ls)),
         Equal.cong(Http.Cut, Http.Hear,
           x => Http.hear.at(Nat.add(g, String.length(b)), asked, raw ++ b, x, s => Http.hear.go(Nat.add(g,

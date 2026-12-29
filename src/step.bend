@@ -145,15 +145,6 @@ def step.frame.len(l: Http.Length) -> Http.Frame:
     case Http.BadLength{}:
       Http.Bare{}
 
-# a request that is not chunked: bad when Transfer-Encoding names some other
-# coding, so there is nothing to wait for
-def step.frame.plain(l: Http.Length, plain: Bool) -> Http.Frame:
-  match plain:
-    case False{}:
-      Http.Bare{}
-    case True{}:
-      step.frame.len(l)
-
 # a chunked request: bad when it sends a Content-Length too
 def step.frame.clash(present: Bool) -> Http.Frame:
   match present:
@@ -162,21 +153,20 @@ def step.frame.clash(present: Bool) -> Http.Frame:
     case False{}:
       Http.Chunked{}
 
-# chunked framing, or Content-Length, or no body
-def step.frame.te(
-  te: String,
-  +lens: List<&2, String>,
-  chunked: Bool
-) -> Http.Frame:
-  match chunked:
-    case False{}:
-      step.frame.plain(Http.clen.read(lens), String.is_empty(te))
-    case True{}:
+# chunked framing, or Content-Length, or no body; bad when the last coding is
+# another, so there is nothing to wait for
+def step.frame.te(te: Http.Coding, +lens: List<&2, String>) -> Http.Frame:
+  match te:
+    case Http.NoCoding{}:
+      step.frame.len(Http.clen.read(lens))
+    case Http.ByChunks{}:
       step.frame.clash(Http.clen.any(lens))
+    case Http.OtherCoding{}:
+      Http.Bare{}
 
 # a request whose Content-Length values disagree is bad
 def step.frame.agree(
-  +te: String,
+  te: Http.Coding,
   +lens: List<&2, String>,
   ok: Bool
 ) -> Http.Frame:
@@ -184,12 +174,11 @@ def step.frame.agree(
     case False{}:
       Http.Bare{}
     case True{}:
-      step.frame.te(te, lens,
-        String.contains(String.to_lower(te), "chunked"))
+      step.frame.te(te, lens)
 
 # how a request's body is framed, decided as Http.ask decides it; a request
 # that is bad by its head alone waits for no body
-def step.frame(te: String, +lens: List<&2, String>) -> Http.Frame:
+def step.frame(te: Http.Coding, +lens: List<&2, String>) -> Http.Frame:
   step.frame.agree(te, lens, Http.clen.agree(lens))
 
 # where a request stands: its head has not ended, or how much of its body
@@ -205,7 +194,7 @@ def step.wait.at(raw: String, c: Http.Cut) -> Wait:
       Head{raw}
     case Http.Cut{before, after}:
       +ls = String.lines(before)
-      Body{Http.hear.body(step.frame(Http.head.go(ls, "transfer-encoding"),
+      Body{Http.hear.body(step.frame(Http.head.coding(ls),
         Http.head.values(ls, "content-length")), after)}
 
 # where a request stands, read from all the text received so far

@@ -10,5 +10,5 @@ law ask_options_asterisk:
   for body: String
   {Http.ask.line("OPTIONS", "*", ls, body)
     == Http.ask.frame("OPTIONS", "*", Http.head.list(ls),
-      Http.head.go(ls, "transfer-encoding"),
+      Http.head.coding(ls),
       Http.head.values(ls, "content-length"), body) : Http.Request}

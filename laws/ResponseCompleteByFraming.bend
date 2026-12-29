@@ -5,16 +5,17 @@
 # is, read the same way (so never while nothing follows it), at most as many
 # heads deep as the text has characters; otherwise its framing (RFC 9112
 # §6.3) says the body has arrived: the request was `HEAD` or the status is
-# 204 or 304, so there is no body; otherwise Transfer-Encoding names
-# `chunked` and the body has reached the end of its last chunk, read chunk
-# by chunk (each a hexadecimal size, CRLF, that many octets, CRLF), meaning
+# 204 or 304, so there is no body; otherwise the last transfer coding
+# is `chunked` (laws/ChunkedOnlyWhenLastCoding.bend) and the body has reached
+# the end of its last chunk, read chunk by chunk (each a hexadecimal size, CRLF, that many octets, CRLF), meaning
 # a zero size followed by an ended trailer section, or a size that is
 # refused (laws/ChunkSizeHasAtMostElevenDigits.bend; the parse then rejects
 # it); otherwise every Content-Length value is the same decimal `n` and the
 # body holds at least `n` octets, or the values disagree or are not a number
-# (the parse then rejects the response, so it waits for nothing more). A
-# response with none of these framings (no Transfer-Encoding chunked and no
-# Content-Length) is never complete before the server closes the connection.
+# (the parse then rejects the response, so it waits for nothing more), as it
+# does one with another last transfer coding beside a Content-Length. A
+# response with none of these framings is never complete before the server
+# closes the connection.
 #
 # also rests on: laws/InterimStatusIs1xx.bend
 import Base
@@ -51,7 +52,7 @@ law whole_interim:
   for +asked: Bool
   for +before: String
   for +after: String
-  for e: {True{} == Http.status.interim(Http.status.of(String.lines(before)))
+  for e: {True{} == Http.status.interim(Http.status.of(Http.head.lines(before)))
     : Bool}
   {Http.whole.go(1n+f, asked, Http.Cut{before, after})
     == Http.whole.go(f, asked, Http.divide(after, "\r\n\r\n")) : Bool}
@@ -64,13 +65,13 @@ law whole_head:
   for +asked: Bool
   for +before: String
   for +after: String
-  for e: {False{} == Http.status.interim(Http.status.of(String.lines(before)))
+  for e: {False{} == Http.status.interim(Http.status.of(Http.head.lines(before)))
     : Bool}
   {Http.whole.go(1n+f, asked, Http.Cut{before, after})
     == Http.whole.of(Http.frame(Bool.or(asked,
-      Http.status.bare(Http.status.of(String.lines(before)))),
-      Http.head.go(String.lines(before), "transfer-encoding"),
-      Http.head.values(String.lines(before), "content-length")), after)
+      Http.status.bare(Http.status.of(Http.head.lines(before)))),
+      Http.head.coding(Http.head.lines(before)),
+      Http.head.values(Http.head.lines(before), "content-length")), after)
     : Bool}
 
 # LAW (RFC 9112 §4): a status line's code is its second word, as a number
@@ -94,52 +95,59 @@ law status_bare_none:
 # LAW (RFC 9110 §9.3.2, RFC 9112 §6.3 item 1): a reply to HEAD, a 204 and a
 # 304 have no body, whatever their fields say
 law frame_bare:
-  for te: String
+  for te: Http.Coding
   for lens: List<&2, String>
   {Http.frame(True{}, te, lens) == Http.Bare{} : Http.Frame}
 
 # LAW (RFC 9112 §6.3 items 3, 4): Transfer-Encoding chunked frames the body,
 # Content-Length or not
 law frame_chunked:
-  for te: String
+  for lens: List<&2, String>
+  {Http.frame(False{}, Http.ByChunks{}, lens) == Http.Chunked{} : Http.Frame}
+
+# LAW (RFC 9112 §6.3 item 4): any other last coding leaves the body to the
+# close
+law frame_other:
   for +lens: List<&2, String>
-  for e: {True{} == String.contains(String.to_lower(te), "chunked") : Bool}
-  {Http.frame(False{}, te, lens) == Http.Chunked{} : Http.Frame}
+  for e: {False{} == Http.clen.any(lens) : Bool}
+  {Http.frame(False{}, Http.OtherCoding{}, lens) == Http.Closed{} : Http.Frame}
+
+# LAW (RFC 9112 §6.3 item 3): beside a Content-Length it needs no body, as
+# the parse rejects the two
+law frame_other_conflict:
+  for +lens: List<&2, String>
+  for e: {True{} == Http.clen.any(lens) : Bool}
+  {Http.frame(False{}, Http.OtherCoding{}, lens) == Http.Bare{} : Http.Frame}
 
 # LAW (RFC 9112 §6.3 item 6): otherwise Content-Length values that agree on
 # a number frame the body at that many octets
 law frame_sized:
-  for te: String
   for +lens: List<&2, String>
-  for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {True{} == Http.clen.agree(lens) : Bool}
   for n: Nat
   for e3: {Http.Length{n} == Http.clen.read(lens) : Http.Length}
-  {Http.frame(False{}, te, lens) == Http.Sized{n} : Http.Frame}
+  {Http.frame(False{}, Http.NoCoding{}, lens) == Http.Sized{n} : Http.Frame}
 
 # LAW (RFC 9112 §6.3 item 5): Content-Length values that disagree need no
 # body, as the parse rejects them
 law frame_disagree:
-  for te: String
   for +lens: List<&2, String>
-  for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {False{} == Http.clen.agree(lens) : Bool}
-  {Http.frame(False{}, te, lens) == Http.Bare{} : Http.Frame}
+  {Http.frame(False{}, Http.NoCoding{}, lens) == Http.Bare{} : Http.Frame}
 
 # LAW (RFC 9112 §6.3 item 5): nor does a Content-Length that is not a number
 law frame_unread:
-  for te: String
   for +lens: List<&2, String>
-  for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
   for e2: {True{} == Http.clen.agree(lens) : Bool}
   for e3: {Http.BadLength{} == Http.clen.read(lens) : Http.Length}
-  {Http.frame(False{}, te, lens) == Http.Bare{} : Http.Frame}
+  {Http.frame(False{}, Http.NoCoding{}, lens) == Http.Bare{} : Http.Frame}
 
 # LAW (RFC 9112 §6.3 item 8): no Content-Length leaves the body to the close
 law frame_unsized:
-  for te: String
-  for e1: {False{} == String.contains(String.to_lower(te), "chunked") : Bool}
-  {Http.frame(False{}, te, []) == Http.Closed{} : Http.Frame}
+  for +lens: List<&2, String>
+  for e1: {True{} == Http.clen.agree(lens) : Bool}
+  for e2: {Http.NoLength{} == Http.clen.read(lens) : Http.Length}
+  {Http.frame(False{}, Http.NoCoding{}, lens) == Http.Closed{} : Http.Frame}
 
 # LAW: a response with no body is whole as soon as its head is
 law whole_bare:

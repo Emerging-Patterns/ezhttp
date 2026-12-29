@@ -14,5 +14,5 @@ law ask_origin_form_keeps_query:
   for e: {True{} == String.starts_with(target, "/") : Bool}
   {Http.ask.line(method, target, ls, body)
     == Http.ask.frame(method, target, Http.head.list(ls),
-      Http.head.go(ls, "transfer-encoding"),
+      Http.head.coding(ls),
       Http.head.values(ls, "content-length"), body) : Http.Request}

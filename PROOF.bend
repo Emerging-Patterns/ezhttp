@@ -19,6 +19,7 @@ import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostEleven
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks
+import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
 import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal
@@ -164,6 +165,7 @@ import ./proofs/RequestReadUntilWhole.bend as PRequestReadUntilWhole
 import ./proofs/RequestWithBothFramingsRejected.bend as PRequestWithBothFramingsRejected
 import ./proofs/RespondOpensWithVersion.bend as PRespondOpensWithVersion
 import ./proofs/ResponseCompleteByFraming.bend as PResponseCompleteByFraming
+import ./proofs/ResponseNamesReadWithoutBlanks.bend as PResponseNamesReadWithoutBlanks
 import ./proofs/ResponseNeedsBlankLine.bend as PResponseNeedsBlankLine
 import ./proofs/ResponseNeedsStatus.bend as PResponseNeedsStatus
 import ./proofs/SchemeBeforeFirstColon.bend as PSchemeBeforeFirstColon

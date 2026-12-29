@@ -10,18 +10,14 @@ def Laws.ask_unframed(_method, _target, _hs, _body):
   {==}
 
 def Laws.ask_unread(method, target, hs, lens, body, ea, er):
-  %ea : {Http.ask.agree(method, target, hs, "", lens, body, _)
+  %ea : {Http.ask.agree(method, target, hs, Http.NoCoding{}, lens, body, _)
     == Http.Bad{Http.clen.bad()} : Http.Request}
   %er : {Http.ask.len(method, target, hs, _, body)
     == Http.Bad{Http.clen.bad()} : Http.Request}
   {==}
 
-def Laws.ask_coded(method, target, hs, te, lens, body, ea, ec, en):
-  %ea : {Http.ask.agree(method, target, hs, te, lens, body, _)
-    == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
-  %ec : {Http.ask.te(method, target, hs, te, lens, body, _)
-    == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
-  %en : {Http.ask.plain(method, target, hs, Http.clen.read(lens), body, _)
+def Laws.ask_coded(method, target, hs, lens, body, ea):
+  %ea : {Http.ask.agree(method, target, hs, Http.OtherCoding{}, lens, body, _)
     == Http.Bad{"Transfer-Encoding is not chunked"} : Http.Request}
   {==}
 

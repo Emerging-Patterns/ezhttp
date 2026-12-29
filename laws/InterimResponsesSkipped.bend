@@ -23,7 +23,7 @@ law parse_splits_at_blank_line:
   for before: String
   for after: String
   for e: {Http.Cut{before, after} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
-  {Http.parse(raw) == Http.parse.head(String.lines(before), after)
+  {Http.parse(raw) == Http.parse.head(Http.head.lines(before), after)
     : Http.Reply}
 
 # --- the response, read by the request's method ---
@@ -60,7 +60,7 @@ law reply_interim:
   for +head: Bool
   for +before: String
   for +after: String
-  for e: {True{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e: {True{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
     == Http.parse.to.go(f, head, Http.divide(after, "\r\n\r\n")) : Http.Reply}
@@ -73,14 +73,14 @@ law reply_bare:
   for +head: Bool
   for +before: String
   for +after: String
-  for e1: {False{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e1: {False{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   for e2: {True{} == Bool.or(head,
-    Http.status.empty(Http.status.of(String.lines(before)))) : Bool}
+    Http.status.empty(Http.status.of(Http.head.lines(before)))) : Bool}
   for n: U32
-  for e3: {Some{n} == Http.status.of(String.lines(before)) : Maybe<&2, U32>}
+  for e3: {Some{n} == Http.status.of(Http.head.lines(before)) : Maybe<&2, U32>}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
-    == Http.Reply{n, Http.head.list(String.lines(before)), ""} : Http.Reply}
+    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
 
 # LAW (RFC 9112 §4): a final head with no status code is torn
 law reply_bare_none:
@@ -88,11 +88,11 @@ law reply_bare_none:
   for +head: Bool
   for +before: String
   for +after: String
-  for e1: {False{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e1: {False{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   for e2: {True{} == Bool.or(head,
-    Http.status.empty(Http.status.of(String.lines(before)))) : Bool}
-  for e3: {None{} == Http.status.of(String.lines(before)) : Maybe<&2, U32>}
+    Http.status.empty(Http.status.of(Http.head.lines(before)))) : Bool}
+  for e3: {None{} == Http.status.of(Http.head.lines(before)) : Maybe<&2, U32>}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
     == Http.Torn{"the response has no status line"} : Http.Reply}
 
@@ -103,12 +103,12 @@ law reply_framed:
   for +head: Bool
   for +before: String
   for +after: String
-  for e1: {False{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e1: {False{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   for e2: {False{} == Bool.or(head,
-    Http.status.empty(Http.status.of(String.lines(before)))) : Bool}
+    Http.status.empty(Http.status.of(Http.head.lines(before)))) : Bool}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
-    == Http.parse.head(String.lines(before), after) : Http.Reply}
+    == Http.parse.head(Http.head.lines(before), after) : Http.Reply}
 
 # LAW (RFC 9110 §15.2): a head is skipped exactly when it is interim and text
 # follows it

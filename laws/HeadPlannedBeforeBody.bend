@@ -4,10 +4,11 @@
 # torn with `the response has no status line` when there is no status code;
 # torn with `Content-Length values disagree` when its Content-Length values
 # are not all the same digits (RFC 9112 §6.3 item 5); torn with
-# `Content-Length and Transfer-Encoding conflict` when Transfer-Encoding
-# names `chunked` and a Content-Length is present (RFC 9112 §6.3 item 3);
-# chunked when Transfer-Encoding names `chunked` (item 4); sized by the
-# Content-Length when it reads as a number (what does:
+# `Content-Length and Transfer-Encoding conflict` when there is a
+# Transfer-Encoding and a Content-Length too (RFC 9112 §6.3 item 3); chunked
+# when `chunked` is the last transfer coding
+# (laws/ChunkedOnlyWhenLastCoding.bend) and framed by the close when another
+# is (item 4); otherwise sized by the Content-Length when it reads as a number (what does:
 # laws/DecimalsReadUpTo13Digits.bend); torn with `Content-Length is not a
 # number of at most 13 digits` when it does not (item 5); and framed by the
 # close when there is none (item 8); and for every body, `parse_response`'s reading of that
@@ -44,34 +45,55 @@ law plan_disagree:
   {Http.head.plan(Some{n}, ls)
     == Http.Unplanned{"Content-Length values disagree"} : Http.Plan}
 
-# LAW (RFC 9112 §6.3 item 3): chunked Transfer-Encoding with a
+# LAW (RFC 9112 §6.3 item 3): chunked as the last transfer coding with a
 # Content-Length is torn
 law plan_conflict:
   for n: U32
   for +ls: List<&2, String>
   for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
     : Bool}
-  for e2: {True{} == String.contains(String.to_lower(Http.head.go(ls,
-    "transfer-encoding")), "chunked") : Bool}
+  for e2: {Http.ByChunks{} == Http.head.coding(ls) : Http.Coding}
   for e3: {True{} == Http.clen.any(Http.head.values(ls, "content-length"))
     : Bool}
   {Http.head.plan(Some{n}, ls)
     == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"}
     : Http.Plan}
 
-# LAW (RFC 9112 §6.3 item 4): chunked Transfer-Encoding alone frames the
-# body by its chunks
+# LAW (RFC 9112 §6.3 item 4): chunked as the last transfer coding alone
+# frames the body by its chunks
 law plan_chunked:
   for n: U32
   for +ls: List<&2, String>
   for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
     : Bool}
-  for e2: {True{} == String.contains(String.to_lower(Http.head.go(ls,
-    "transfer-encoding")), "chunked") : Bool}
+  for e2: {Http.ByChunks{} == Http.head.coding(ls) : Http.Coding}
   for e3: {False{} == Http.clen.any(Http.head.values(ls, "content-length"))
     : Bool}
   {Http.head.plan(Some{n}, ls)
     == Http.Planned{n, Http.head.list(ls), Http.Chunked{}} : Http.Plan}
+
+# LAW (RFC 9112 §6.3 item 3): so is any other last coding with a
+# Content-Length
+law plan_other_conflict:
+  for n: U32
+  for +ls: List<&2, String>
+  for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
+    : Bool}
+  for e2: {Http.OtherCoding{} == Http.head.coding(ls) : Http.Coding}
+  for e3: {True{} == Http.clen.any(Http.head.values(ls, "content-length"))
+    : Bool}
+  {Http.head.plan(Some{n}, ls)
+    == Http.Unplanned{"Content-Length and Transfer-Encoding conflict"}
+    : Http.Plan}
+
+# LAW (RFC 9112 §6.3 item 4): alone, it lets the body run to the close
+law plan_other:
+  for n: U32
+  for +ls: List<&2, String>
+  for e1: {[] == Http.head.values(ls, "content-length") : List<&2, String>}
+  for e2: {Http.OtherCoding{} == Http.head.coding(ls) : Http.Coding}
+  {Http.head.plan(Some{n}, ls)
+    == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
 
 # LAW (RFC 9112 §6.3 item 6): otherwise a Content-Length that reads as a
 # number sizes the body
@@ -80,8 +102,7 @@ law plan_sized:
   for +ls: List<&2, String>
   for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
     : Bool}
-  for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
-    "transfer-encoding")), "chunked") : Bool}
+  for e2: {Http.NoCoding{} == Http.head.coding(ls) : Http.Coding}
   for k: Nat
   for e3: {Http.Length{k} == Http.clen.read(Http.head.values(ls,
     "content-length")) : Http.Length}
@@ -95,8 +116,7 @@ law plan_unread:
   for +ls: List<&2, String>
   for e1: {True{} == Http.clen.agree(Http.head.values(ls, "content-length"))
     : Bool}
-  for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
-    "transfer-encoding")), "chunked") : Bool}
+  for e2: {Http.NoCoding{} == Http.head.coding(ls) : Http.Coding}
   for e3: {Http.BadLength{} == Http.clen.read(Http.head.values(ls,
     "content-length")) : Http.Length}
   {Http.head.plan(Some{n}, ls)
@@ -109,8 +129,7 @@ law plan_closed:
   for n: U32
   for +ls: List<&2, String>
   for e1: {[] == Http.head.values(ls, "content-length") : List<&2, String>}
-  for e2: {False{} == String.contains(String.to_lower(Http.head.go(ls,
-    "transfer-encoding")), "chunked") : Bool}
+  for e2: {Http.NoCoding{} == Http.head.coding(ls) : Http.Coding}
   {Http.head.plan(Some{n}, ls)
     == Http.Planned{n, Http.head.list(ls), Http.Closed{}} : Http.Plan}
 
@@ -129,10 +148,10 @@ law plan_final:
   for +head: Bool
   for +before: String
   for +after: String
-  for e: {False{} == Http.interim.skip(Http.status.of(String.lines(before)),
+  for e: {False{} == Http.interim.skip(Http.status.of(Http.head.lines(before)),
     after) : Bool}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
-    == Http.plan.text(Http.head.final(head, String.lines(before)), after)
+    == Http.plan.text(Http.head.final(head, Http.head.lines(before)), after)
     : Http.Reply}
 
 # LAW (RFC 9112 §7.1): the chunked decoder's step is decided by the chunk-size

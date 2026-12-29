@@ -50,6 +50,7 @@ import ./laws/ChunkSizeHasAtMostElevenDigits.bend as ChunkSizeHasAtMostElevenDig
 import ./laws/ChunkSizeHexIgnoresCase.bend as ChunkSizeHexIgnoresCase
 import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
+import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
@@ -195,6 +196,7 @@ import ./laws/RequestReadUntilWhole.bend as RequestReadUntilWhole
 import ./laws/RequestWithBothFramingsRejected.bend as RequestWithBothFramingsRejected
 import ./laws/RespondOpensWithVersion.bend as RespondOpensWithVersion
 import ./laws/ResponseCompleteByFraming.bend as ResponseCompleteByFraming
+import ./laws/ResponseNamesReadWithoutBlanks.bend as ResponseNamesReadWithoutBlanks
 import ./laws/ResponseNeedsBlankLine.bend as ResponseNeedsBlankLine
 import ./laws/ResponseNeedsStatus.bend as ResponseNeedsStatus
 import ./laws/SchemeBeforeFirstColon.bend as SchemeBeforeFirstColon

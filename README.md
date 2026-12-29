@@ -494,9 +494,12 @@ laws are stated on the pure definitions under `src/`, and each re-export in
   `HTTP/1.1` (§4), `Content-Length` values that disagree, one that is not a
   number of at most 13 digits, and `Content-Length` together with
   `Transfer-Encoding` are rejected, while identical `Content-Length` values
-  are that one length, a request with neither has no body, and one with a
-  `Transfer-Encoding` other than chunked is rejected (§6.3), as is one with
-  whitespace between a header name and its colon (§5.1), chunked
+  are that one length, a request with neither has no body, and a message is
+  chunked only when `chunked`, the whole word, is the last item of all its
+  `Transfer-Encoding` fields, so that a request whose last coding is another
+  is rejected and such a response runs to the close (§6.3); a request with
+  whitespace between a header name and its colon is rejected, and in a
+  response that whitespace is dropped (§5.1), chunked
   bodies including a second non-empty chunk, a chunk-ext, a non-hex chunk
   size or one of more than 11 digits, which is refused, and a size of 0 that
   ends the body before any trailer (§7.1),

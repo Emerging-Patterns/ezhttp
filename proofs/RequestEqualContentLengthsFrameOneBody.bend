@@ -12,7 +12,7 @@ def Laws.clen_read_first(_v, _rest):
   {==}
 
 def Laws.ask_equal_content_lengths(method, target, hs, lens, body, ea):
-  %ea : {Http.ask.agree(method, target, hs, "", lens, body, _)
+  %ea : {Http.ask.agree(method, target, hs, Http.NoCoding{}, lens, body, _)
     == Http.ask.len(method, target, hs, Http.clen.read(lens), body)
     : Http.Request}
   {==}
