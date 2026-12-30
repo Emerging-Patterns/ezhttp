@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.48.0...v0.49.0) (2026-12-30)
+
+
+### Performance Improvements
+
+* a request's head is read with half the instructions ([#141](https://github.com/Emerging-Patterns/ezhttp/issues/141)) ([4290d39](https://github.com/Emerging-Patterns/ezhttp/commit/4290d390d138bed349beea1c9706264635ae108c))
+
 ## [0.48.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.47.0...v0.48.0) (2026-12-30)
 
 
