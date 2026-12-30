@@ -1,5 +1,6 @@
-# For every status and header fields, a streamed reply's head
-# (`respond.stream`) is the status line, `Connection: close` CRLF and the
+# For every status and header fields, the head of a streamed reply after which
+# the connection ends (`respond.stream`; one after which it goes on differs in
+# its Connection line, laws/ReplyEndsWhereItSays.bend) is the status line, `Connection: close` CRLF and the
 # header lines, then `Transfer-Encoding: chunked` CRLF unless the status is
 # 204 or 304 (RFC 9112 §6.1), then CRLF; each chunk of `n` octets is written
 # (`chunk.frame`) as its size in 8 lowercase hexadecimal digits

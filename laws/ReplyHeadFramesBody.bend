@@ -1,10 +1,12 @@
 # For every status, header fields and count `n`, the head of a reply whose
-# body is `n` octets (`respond.head`) is `HTTP/1.1 <status> <reason>` CRLF
+# body is `n` octets, and after which the connection ends (`respond.head`), is `HTTP/1.1 <status> <reason>` CRLF
 # (laws/ReasonPhrasesFollowRfc.bend), `Connection: close` CRLF, the header
 # lines, `Content-Length: <n>` CRLF when `n` is not 0, and CRLF; a packed
 # octets reply is that head and then its octets unchanged (trusted in
 # src/server.bend), and a text reply is exactly the octets reply of its
-# body's UTF-8 octets (`respond` is `respond.head` onto the body).
+# body's UTF-8 octets (`respond` is `respond.head` onto the body). The head
+# of a reply after which the connection goes on is
+# laws/ReplyEndsWhereItSays.bend's.
 #
 # also rests on: laws/ReplyFieldsKeepTheirLine.bend (how a header line is
 # written)

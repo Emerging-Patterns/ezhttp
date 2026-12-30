@@ -18,8 +18,9 @@ import ../src/redirect.bend as Redirect
 
 # --- RFC 9112 request and response writers ---
 
-# LAW (RFC 9112 §4, §9.6): a response status-line is HTTP/1.1 plus the
-# reason-phrase, and the connection closes
+# LAW (RFC 9112 §4, §9.6): the status-line of a response after which the
+# connection closes is HTTP/1.1 plus the reason-phrase, and it says that it
+# closes
 law respond_writes_reason_and_close:
   for +status: U32
   for hs: List<&2, Http.Header>

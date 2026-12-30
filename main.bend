@@ -381,7 +381,9 @@ def http.options_with(
 ) -> IO(Client.Response):
   Fetch.client.options(url, headers)
 
-# listen on host:port and serve up to `limit` connections
+# listen on host:port and serve up to `limit` connections, each for as many
+# requests as its client sends
+# (laws/ConnectionGoesOnWhenAsked.bend); the last one ends after one request
 def http.serve(
   ~handle: Http.Request -> Http.Reply,
   host: String,
@@ -410,9 +412,9 @@ def http.serve_io(
 
 # listen on host:port and serve up to `limit` connections, each on its own
 # fork and at most `max` at once (0: no limit), calling a pure handler with
-# `ctx` and the request (Server.Req: text, and its body's octets); returns
-# once every connection is closed (laws/BadRequestAnswers400.bend, trusted
-# in src/server.bend)
+# `ctx` and each request (Server.Req: text, and its body's octets); returns
+# once every connection is closed (laws/BadRequestAnswers400.bend,
+# laws/ConnectionsMakeRoom.bend, trusted in src/server.bend)
 def http.serve_with(
   ~C: Data,
   ~handle: C -> Server.Req -> Server.Answer,
@@ -448,7 +450,7 @@ def http.serve_io_with(
   Server.server.serve_forever_with(~C, handle, ctx, host, port, max)
 
 # http.serve_io_with that also says how long a client gets, in ms: `wait_ms`
-# and 2 ms more for each octet, to send its request and again to take its
+# and 2 ms more for each octet, to send a request and again to take its
 # reply (0: no limit). The other serves give 60000
 # (laws/ClientsGetBoundedTime.bend)
 def http.serve_opts(
@@ -501,7 +503,7 @@ def stream_reply(  # noqa: L001 constructor of Server.Answer, which holds a chan
 ) -> Server.Answer:
   Server.StreamReply{status, headers, chunks}
 
-# listen on host:port, serve one connection, then stop
+# listen on host:port, serve one connection for one request, then stop
 def http.serve_once(
   ~handle: Http.Request -> Http.Reply,
   host: String,

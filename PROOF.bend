@@ -215,3 +215,9 @@ import ./proofs/Base64EncodesByQuantum.bend as PBase64EncodesByQuantum
 import ./proofs/BearerTokenHasNoWhitespace.bend as PBearerTokenHasNoWhitespace
 import ./proofs/JsonParseIsEzjsonParse.bend as PJsonParseIsEzjsonParse
 import ./proofs/MethodsSafeAndIdempotent.bend as PMethodsSafeAndIdempotent
+import ./proofs/ConnectionGoesOnWhenAsked.bend as PConnectionGoesOnWhenAsked
+import ./proofs/ConnectionsMakeRoom.bend as PConnectionsMakeRoom
+import ./proofs/IdleConnectionIsClosed.bend as PIdleConnectionIsClosed
+import ./proofs/ReplyEndsWhereItSays.bend as PReplyEndsWhereItSays
+import ./proofs/RequestsTakenInTurn.bend as PRequestsTakenInTurn
+import ./proofs/UnclearRequestEndsConnection.bend as PUnclearRequestEndsConnection

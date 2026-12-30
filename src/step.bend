@@ -3,6 +3,7 @@
 # each outcome means; it decides nothing itself.
 import Base
 import ./http.bend as Http
+import ./next.bend as Next
 import ./qs.bend as Qs
 
 # what a request asks of the server: answer it now, or call the handler
@@ -89,11 +90,12 @@ type Accept<-A: Type> is Type:
 
 # what the accept loops hand each fork: the slots a concurrency limit
 # allows and whether there is one (`limited`), and the channel a fork says
-# it is done on and whether a loop waits for it (`tracked`), and how long a
-# client gets, in ms (`wait`, 0: no limit)
+# it is done on and whether a loop waits for it (`tracked`), how long a
+# client gets, in ms (`wait`, 0: no limit), and a channel that is open for as
+# long as the loop accepts connections
 type Pool is Data:
   Pool{slots: Chan(Unit), limited: Bool, done: Chan(Unit), tracked: Bool,
-    wait: Nat}
+    wait: Nat, open: Chan(Unit)}
 
 # the pool of a serve of at most `max` connections at once: limited unless
 # `max` is 0, its forks joined on `done` (laws/MaxZeroIsNoLimit.bend)
@@ -102,24 +104,42 @@ def step.pool(
   +max: U32,
   done: Chan(Unit),
   tracked: Bool,
-  wait: U32
+  wait: U32,
+  open: Chan(Unit)
 ) -> Pool:
-  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait)}
+  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait), open}
+
+# the pool of a connection that no loop of ours accepted: it takes no slot,
+# nobody waits for it, and `open`, which its caller leaves open, stays so
+# (laws/ConnectionsMakeRoom.bend)
+def step.pool.alone(+open: Chan(Unit), wait: Nat) -> Pool:
+  Pool{open, False{}, open, False{}, wait, open}
 
 # whether a pool's forks take a slot
 def step.pool.limited(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked, wait} = pool
+  Pool{slots, limited, done, tracked, wait, open} = pool
   limited
 
 # the channel a pool's forks say they are done on
 def step.pool.done(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked, wait} = pool
+  Pool{slots, limited, done, tracked, wait, open} = pool
   done
 
 # how long a pool's forks give a client, in ms (0: no limit)
 def step.pool.wait(pool: Pool) -> Nat:
-  Pool{slots, limited, done, tracked, wait} = pool
+  Pool{slots, limited, done, tracked, wait, open} = pool
   wait
+
+# the channel that is open for as long as a pool's loop accepts connections
+def step.pool.open(pool: Pool) -> Chan(Unit):
+  Pool{slots, limited, done, tracked, wait, open} = pool
+  open
+
+# whether an idle connection may be asked to end before its time is over: a
+# slot may be wanted, or the loop may be waiting for it
+def step.pool.asks(pool: Pool) -> Bool:
+  Pool{slots, limited, done, tracked, wait, open} = pool
+  Bool.or(limited, tracked)
 
 # a failed accept once it is known whether its deadline passed
 def step.missed(-A: Type, +why: String, late: Bool) -> Accept<A>:
@@ -341,8 +361,8 @@ def step.piece(+most: Nat, +left: Nat) -> Nat:
 def step.piece.rest(+most: Nat, +left: Nat) -> Nat:
   Nat.sub(left, step.piece(most, left))
 
-# how a request stands for time: how long it is given, when its connection's
-# fork began, on the clock of Base's `IO.now`, and the octets received
+# how a request stands for time: how long it is given, when the server began
+# to read it, on the clock of Base's `IO.now`, and the octets received
 type Time is Data:
   Time{wait: Nat, since: Nat, octets: Nat}
 
@@ -361,12 +381,47 @@ def step.time.any(t: Time) -> Bool:
   Time{wait, since, octets} = t
   Nat.is_lt(0n, octets)
 
-# what the server heard of a request: all it needs, parsed; a failure, whose
-# line is logged; or part of one when its time ran out, which is answered
+# what the server heard of a request: all it needs, parsed, with what comes
+# after it on its connection; a failure, whose line is logged; part of one
+# when its time ran out, which is answered; or that there is none, as an idle
+# connection is over
 type Heard is Data:
-  Asked{req: Http.Request}
+  Asked{req: Http.Request, next: Next.Next}
   Failed{line: String}
   Late{reply: Http.Reply}
+  Over{}
+
+# whether a request did not parse
+def step.bad(req: Http.Request) -> Bool:
+  match req:
+    case Http.Bad{why}:
+      True{}
+    case Http.Request{method, target, headers, body}:
+      False{}
+
+# a request that was parsed, and what comes after it
+def step.asked.of(
+  +req: Http.Request,
+  before: String,
+  +ls: List<&2, String>,
+  after: String
+) -> Heard:
+  Asked{req, Next.next.of(step.bad(req), before, ls, after)}
+
+# a request divided into its head and everything after the blank line, once
+# nothing more of it is to come
+def step.asked.cut(c: Http.Cut) -> Heard:
+  match c:
+    case Http.NoCut{}:
+      Asked{Http.ask.cut(Http.NoCut{}), Next.Ends{}}
+    case Http.Cut{+before, +after}:
+      +ls = String.lines(before)
+      step.asked.of(Http.ask.lined(before, ls, after), before, ls, after)
+
+# a request once nothing more of it is to come, and what comes after it
+# (laws/RequestsTakenInTurn.bend)
+def step.asked(raw: String) -> Heard:
+  step.asked.cut(Http.divide(raw, "\r\n\r\n"))
 
 # a failed receive once it is known whether part of a request ran out of time
 def step.heard.of(why: String, late: Bool) -> Heard:
@@ -381,3 +436,66 @@ def step.heard.of(why: String, late: Bool) -> Heard:
 # sent nothing asked for nothing, so its connection is closed
 def step.heard(code: U32, why: String, t: Time) -> Heard:
   step.heard.of(why, Bool.and(U32.is_eq(code, 110), step.time.any(t)))
+
+# --- between two requests (laws/IdleConnectionIsClosed.bend) ---
+
+# how long, in ms, a connection may be idle: from a reply until the next
+# request begins
+def step.idle.most() -> Nat:
+  5000n
+
+# how often, in ms, an idle connection that may be asked to end looks whether
+# it is
+def step.idle.look() -> Nat:
+  100n
+
+# the deadline of an idle connection's next receive, in ms, once it has been
+# idle for `spent` ms, and whether it may be asked to end; 0 when its time is
+# over
+def step.idle.ms(most: Nat, look: Nat, asks: Bool, spent: Nat) -> Nat:
+  match asks:
+    case False{}:
+      Nat.sub(most, spent)
+    case True{}:
+      Nat.min(look, Nat.sub(most, spent))
+
+# what an idle connection's receive brought: the first of a request; nothing
+# before its deadline; or the client's end of it
+type Woke is Data:
+  Begun{text: String}
+  Still{}
+  Gone{}
+
+# octets that arrived, or none once the peer has closed
+def step.woke.text(+text: String, closed: Bool) -> Woke:
+  match closed:
+    case True{}:
+      Gone{}
+    case False{}:
+      Begun{text}
+
+# a failed receive, once it is known whether its deadline passed
+def step.woke.late(late: Bool) -> Woke:
+  match late:
+    case True{}:
+      Still{}
+    case False{}:
+      Gone{}
+
+# what an idle connection's receive brought. A client that closes between two
+# requests, or whose connection fails there, asked for nothing, so nothing is
+# logged.
+def step.woke(res: Result<&1, &1, U32 & String, String>) -> Woke:
+  match res:
+    case Fail{(code, _why)}:
+      step.woke.late(U32.is_eq(code, 110))
+    case Done{+text}:
+      step.woke.text(text, String.is_empty(text))
+
+# --- making room (laws/ConnectionsMakeRoom.bend) ---
+
+# whether a connection that could go on ends instead: the serve takes no more
+# connections, so it waits for those it has, or every slot is taken, so the
+# next connection would wait for one
+def step.leaves(closing: Bool, full: Bool) -> Bool:
+  Bool.or(closing, full)

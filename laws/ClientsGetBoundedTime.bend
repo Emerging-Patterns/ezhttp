@@ -1,11 +1,14 @@
 # For every `wait` other than 0, a client gets `wait` ms and 2 ms more for
 # each octet: that is the deadline of each receive of a request, less the
-# time gone by since its connection's fork began, and of each send of a
+# time gone by since the server began to read it, and of each send of a
 # reply, which takes at most `most` (65536) octets, a longer reply going out
-# in several. So a client that sends nothing, or a few octets now and then,
-# or stops reading its reply, holds a connection for a bounded time, and one
-# that keeps up 500 octets a second is not cut off, however large the body.
-# With `wait` 0 there is no such limit.
+# in several. The server begins to read a connection's first request when the
+# connection's fork begins, and each one after it once some of its octets are
+# there (how long it waits for those: laws/IdleConnectionIsClosed.bend). So a
+# client that sends nothing, or a few octets now and then, or stops reading
+# its reply, holds a connection for a bounded time, and one that keeps up 500
+# octets a second is not cut off, however large the body. With `wait` 0 there
+# is no such limit.
 #
 # The deadline a receive is given is never 0, which would be none: once the
 # time is over it is 1 ms, so octets that have arrived already are still
@@ -13,10 +16,11 @@
 # takes.
 #
 # A receive whose deadline passes with part of a request there is answered
-# 408 (RFC 9110 §15.5.9). With nothing there the client asked for nothing: the
-# connection is closed and logged as `ezhttp: read: <why>`, as every other
-# failed receive is, with or without part of a request. That the effects keep
-# their deadlines is trusted in src/server.bend.
+# 408 (RFC 9110 §15.5.9). With nothing there, on a connection that has carried
+# no request yet, the client asked for nothing: the connection is closed and
+# logged as `ezhttp: read: <why>`, as every other failed receive of a request
+# is, with or without part of it. That the effects keep their deadlines is
+# trusted in src/server.bend.
 import Base
 import ../src/http.bend as Http
 import ../src/step.bend as Step
@@ -80,7 +84,7 @@ law recv_unlimited:
 
 # --- the time of one request ---
 
-# LAW: a request's time is counted from when its connection's fork began, and
+# LAW: a request's time is counted from when the server began to read it, and
 # by the octets received
 law time_ms:
   for +longest: Nat
