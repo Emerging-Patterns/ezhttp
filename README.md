@@ -6,7 +6,7 @@ See [docs/reference.md](docs/reference.md) for the full API.
 
 ## Install
 
-Requires Bend 2.0.38+ (and OpenSSL 3 at runtime for HTTPS).
+HTTPS requires OpenSSL 3 at runtime.
 
 ### Bend (without ez)
 
