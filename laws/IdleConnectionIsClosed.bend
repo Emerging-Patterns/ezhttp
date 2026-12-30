@@ -1,5 +1,5 @@
 # A connection that is idle, from the end of a reply until the first octet of
-# the next request, is waited on for `most` ms (5000) and no longer, whatever
+# the next request, is waited on for `most` ms (75000) and no longer, whatever
 # `wait` is (laws/ClientsGetBoundedTime.bend): then it is closed without an
 # answer. RFC 9112 §9.5 leaves the time to the server. A 408 there would be
 # read as the answer to a request the client sends just then. Nor is anything

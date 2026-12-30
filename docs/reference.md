@@ -55,7 +55,7 @@ A connection serves one request after another (RFC 9112 §9.3). Requests sent wi
 
 - An HTTP/1.1 connection goes on until a request or a reply says `Connection: close`; an HTTP/1.0 one only when the request says `Connection: keep-alive`. Each reply says which it is.
 - A connection ends after a `400` or `408`, after a request whose end could be read in more than one way (two `Content-Length` fields, a chunk extension, a trailer), and after a reply that sets its own `Content-Length` or `Transfer-Encoding`.
-- An idle connection is closed after 5 seconds, whatever `wait_ms` is.
+- An idle connection is closed after 75 seconds, whatever `wait_ms` is.
 - `limit` counts connections, not requests. The last one is closed after its first reply, the others after their next reply or once they are idle.
 - With `max`, a connection goes on only while a slot is free, so that idle connections do not keep new clients out. With `max` 1 each connection carries one request.
 

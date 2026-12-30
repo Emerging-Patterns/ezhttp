@@ -442,7 +442,7 @@ def step.heard(code: U32, why: String, t: Time) -> Heard:
 # how long, in ms, a connection may be idle: from a reply until the next
 # request begins
 def step.idle.most() -> Nat:
-  5000n
+  75000n
 
 # how often, in ms, an idle connection that may be asked to end looks whether
 # it is
