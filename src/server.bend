@@ -69,7 +69,8 @@
 # UTF-8 of `respond.for`, a packed octets reply as `respond.head.for` and its
 # octets, a streamed one as `respond.stream.with`, then each chunk the channel
 # gives as `chunk.frame` writes it until the channel is closed, then
-# `chunk.end`) with bend-kit-wire's `send.words.deadline`, each text or octets
+# `chunk.end`; a send of it that fails closes the channel) with
+# bend-kit-wire's `send.words.deadline`, each text or octets
 # in pieces of `step.piece` octets, one after another, each with the deadline
 # `step.send.ms` gives it.
 #
@@ -124,7 +125,9 @@ type Req is Type:  # noqa: L001 it holds Bytes; step.text and step.octets fill i
 # what a `_with` handler answers: a text body (written as UTF-8), packed
 # octets written unchanged, or a stream of octet chunks from a channel,
 # written chunked until the channel is closed
-# (laws/ReplyHeadFramesBody.bend, laws/StreamedRepliesAreChunked.bend)
+# (laws/ReplyHeadFramesBody.bend, laws/StreamedRepliesAreChunked.bend). The
+# server closes the channel itself when the reply is bare or its client is
+# lost: a send then answers `Fail`
 type Answer is Type:  # noqa: L001 it holds Bytes and a channel; the reply laws cover its writing
   TextReply{status: U32, headers: List<&2, Http.Header>, body: String}
   OctetsReply{status: U32, headers: List<&2, Http.Header>, bytes: Bytes.Bytes}
@@ -779,6 +782,22 @@ def server.stream.body(
     case False{}:
       server.stream.go(server.chunks(), sock, wait, ch)
 
+# after a streamed reply's last send: a lost connection closes the channel, so
+# the handler's next chunk is refused (`Chan.send` answers `Fail`) and it can
+# stop. Left open, a full channel would hold the handler's fork and its chunks
+# for good.
+def server.stream.over(
+  +ch: Chan(Bytes.Bytes),
+  r: Socket & Step.Got<Unit>
+) -> IO(Socket & Step.Got<Unit>):
+  (sock, got) = r
+  match got:
+    case Step.Kept{u}:
+      IO.pure(Socket & Step.Got<Unit>, (sock, Step.Kept{u}))
+    case Step.Dropped{line}:
+      IO.bind(Unit, Socket & Step.Got<Unit>, Chan.close(Bytes.Bytes, ch),
+        _u => IO.pure(Socket & Step.Got<Unit>, (sock, Step.Dropped{line})))
+
 # --- whether the connection goes on ---
 
 # what a channel answered at once
@@ -896,10 +915,12 @@ def server.reply(
         Next.next.reply(after, bare, True{}, status, headers)),
         m => server.reply.with(sock, m, s => on =>
           IO.bind(Socket & Step.Got<Unit>, Socket & Step.Got<Unit>,
-            server.send.text(s, wait,
-              Http.respond.stream.with(on, status, headers)),
-            r => server.send.next(r,
-              k => server.stream.body(k, wait, chunks, bare))), more))
+            IO.bind(Socket & Step.Got<Unit>, Socket & Step.Got<Unit>,
+              server.send.text(s, wait,
+                Http.respond.stream.with(on, status, headers)),
+              r => server.send.next(r,
+                k => server.stream.body(k, wait, chunks, bare))),
+            r => server.stream.over(chunks, r)), more))
 
 # --- one connection ---
 

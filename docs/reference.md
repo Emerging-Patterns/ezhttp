@@ -44,7 +44,7 @@ def main() -> IO(Client.Response):
 - `http.serve_with(~C, handle, ctx, host, port, limit, max)` (plus `serve_io_with`, `serve_forever_with`) — pass a context `ctx: C` and concurrency cap `max` (`0` = unlimited). Handlers take `(ctx, Server.Req)` (including raw `bytes`) and return `Server.Answer`:
   - `Http.text_reply(status, headers, body)`
   - `Http.octets_reply(status, headers, bytes)`
-  - `Http.stream_reply(status, headers, chan)` (chunked streaming in flat memory)
+  - `Http.stream_reply(status, headers, chan)` (chunked streaming in flat memory; when the client is lost, or the reply has no body, the server closes `chan`, and `Chan.send` answers `Fail`)
 - `http.serve_octets` / `http.serve_forever_octets` — as `serve_opts`, for handlers that take `(ctx, Server.Raw)`: method, target, headers and the body's octets, whose text is made only when the handler asks for it (`Http.body_text(bytes)`). `json.parse_octets(bytes)` of `src/json.bend` reads JSON from them with no text in between.
 - `http.serve_opts` / `http.serve_forever_opts` — customize how long a client gets to send a request, and again to take its reply (`wait_ms`, default 60000 ms, plus 2 ms per octet; 0 = unlimited).
 
