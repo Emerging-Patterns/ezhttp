@@ -83,13 +83,24 @@ law past_read:
       text)
     == Step.Reading{Step.Body{h}, g, most} : Step.Reading}
 
-# LAW: and no such request is passed by without being read
+# whether a request past its head waits inside a line of its chunked body with
+# its limit not reached: of such a one, too, only the line's end is kept
+# (laws/ChunkLineInPiecesSearchedOnce.bend)
+def in_line(h: Http.Hear, g: Step.Gate) -> Bool:
+  match h g:
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Open{cap}:
+      True{}
+    case _ _:
+      False{}
+
+# LAW: and no other such request is passed by without being read
 law past_heard:
   for +h: Http.Hear
   for +g: Step.Gate
   for +most: Nat
   for +b: String
   for +octets: Nat
+  for none: {False{} == in_line(h, g) : Bool}
   {Step.step.stand.quiet(Step.step.stand(Step.Reading{Step.Body{h}, g, most}),
       b, octets) == False{} : Bool}
 

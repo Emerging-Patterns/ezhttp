@@ -19,6 +19,7 @@ import ./proofs/ChunkedBodyNeedsLastChunk.bend as PChunkedBodyNeedsLastChunk
 import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostElevenDigits
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
+import ./proofs/ChunkLineInPiecesSearchedOnce.bend as PChunkLineInPiecesSearchedOnce
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks
 import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
