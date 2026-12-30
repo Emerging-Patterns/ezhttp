@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.42.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.41.0...v0.42.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** requests with such a header line, which were served, get a 400.
+
+### Bug Fixes
+
+* **server:** a header line without a proper name is refused ([#121](https://github.com/Emerging-Patterns/ezhttp/issues/121)) ([ad961c0](https://github.com/Emerging-Patterns/ezhttp/commit/ad961c0145e39a192733196291d588f04c67d76d))
+
+
+### Performance Improvements
+
+* **server:** a request's header names are checked once ([#123](https://github.com/Emerging-Patterns/ezhttp/issues/123)) ([e36e7cc](https://github.com/Emerging-Patterns/ezhttp/commit/e36e7ccd7ae19b240095bb76ce312d18691b2e18))
+
 ## [0.41.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.40.0...v0.41.0) (2026-12-30)
 
 
