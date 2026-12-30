@@ -99,6 +99,12 @@ let
         .spec/v2/{routing,serialization,deserialization}.feature
     '';
   };
+
+  into = pkgs.writeShellApplication {
+    name = "into";
+    runtimeInputs = [ pkgs.gawk ];
+    text = builtins.readFile ./into.sh;
+  };
 in
 {
   # The command that measures a server and those beside it, and writes the
@@ -111,13 +117,21 @@ in
     let all = [ { inherit label; start = "exec ${program}"; } ] ++ map (name: servers.${name}) beside;
     in pkgs.writeShellApplication {
       name = "bench";
-      runtimeInputs = [ (meets without) pkgs.wrk pkgs.curl pkgs.jq pkgs.util-linux pkgs.getconf pkgs.gawk ];
+      runtimeInputs = [ into (meets without) pkgs.wrk pkgs.curl pkgs.jq pkgs.util-linux pkgs.getconf pkgs.gawk ];
       text = ''
         labels=(${lib.escapeShellArgs (map (server: server.label) all)})
         starts=(${toString (map (server: pkgs.writeShellScript "start" server.start) all)})
         contract=${web-frameworks} lua=${./load.lua} table=${./table.jq}
       '' + builtins.readFile ./bench.sh;
     };
+
+  # The command that takes the table a repository of GitHub's measured last,
+  # `owner/name`, instead of measuring.
+  latest = repository: pkgs.writeShellApplication {
+    name = "bench-latest";
+    runtimeInputs = [ into pkgs.curl ];
+    text = "repository=${lib.escapeShellArg repository}\n" + builtins.readFile ./latest.sh;
+  };
 
   # A flake check: that a server meets the specifications.
   check = { program, without ? [ ] }: pkgs.runCommand "web-routes" {

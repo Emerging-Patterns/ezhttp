@@ -174,6 +174,10 @@ in
       program = "${webBench}/bin/bench";
     };
   } // {
+    bench-latest = {
+      type = "app";
+      program = lib.getExe (web.latest "Emerging-Patterns/ezhttp");
+    };
     http-check = {
       type = "app";
       program = "${checkBin}/bin/ezhttp-http-check";

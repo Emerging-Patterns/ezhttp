@@ -87,9 +87,4 @@ machine=" ($(lscpu | sed -nE 's/^Model name: *//p' | sed -nE '1s/ [0-9]+-Core Pr
 [ -z "${GITHUB_ACTIONS:-}" ] || machine=" of GitHub's runner$machine"
 jq -rs --arg ours "${labels[0]}" --arg machine "$machine" --argjson routes "$(jq -cn '$ARGS.positional' --args "${routes[@]}")" \
   -f "$table" "$work/runs" >"$work/table"
-awk -v table="$work/table" '
-  /^<!-- \/benchmark -->$/ { inside = 0 }
-  !inside { print }
-  /^<!-- benchmark -->$/ { inside = 1; while ((getline line < table) > 0) print line }
-' "$readme" >"$work/readme"
-cat "$work/readme" >"$readme"
+into "$work/table" "$readme"

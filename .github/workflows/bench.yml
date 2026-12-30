@@ -1,0 +1,64 @@
+name: bench
+
+# Measures the benchmark once a day and keeps its table, as table.md, on the
+# branch `benchmark`, which has nothing else. A release takes it from there into
+# its README (release-please.yml, `nix run .#bench-latest`). Another repository
+# whose flake has the app `bench` can call this.
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  # the servers run here, without a token that writes
+  measure:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - run: nix run .#bench
+      - name: the table
+        run: |
+          mkdir "$RUNNER_TEMP/bench"
+          sed -n '/^<!-- benchmark -->$/,/^<!-- \/benchmark -->$/{//!p}' README.md | tee "$RUNNER_TEMP/bench/table.md"
+          grep -q '^|' "$RUNNER_TEMP/bench/table.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: ${{ runner.temp }}/bench
+
+  keep:
+    needs: measure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench
+          path: bench
+      - name: the branch, of one commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd bench
+          git init -q -b benchmark
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add table.md
+          git commit -qm "bench: ${GITHUB_SHA::7}"
+          gh auth setup-git
+          git push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" benchmark

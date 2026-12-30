@@ -101,4 +101,6 @@ law answers_ok:
 - A server has to meet the specifications before it is measured, and one bad answer stops the run.
 - The table has the middle of 5 rounds of 3 seconds, in which the servers take turns. A `≥` means that the server had more than a tenth of its core left.
 
+GitHub [runs it once a day](../.github/workflows/bench.yml) and keeps the table on the branch `benchmark`. A release puts the latest one into the README, `nix run .#bench-latest`, and measures nothing itself.
+
 Another flake can measure its own program so, with `lib.<system>.web` ([bench/web](../bench/web/default.nix)).
