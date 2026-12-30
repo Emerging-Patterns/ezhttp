@@ -1590,6 +1590,66 @@ def respond.for(
       respond.head.with(on, status, headers, n, respond.unsaid(on, False{}, n),
         body)
 
+# s when it holds no CR, LF or NUL, which is what Safe.flat would copy
+def reply.flat.or(s: String, clean: Bool) -> String:
+  match clean:
+    case True{}:
+      s
+    case False{}:
+      Safe.flat(s)
+
+# Safe.flat, with nothing built for a text that is clean
+def reply.flat(+s: String) -> String:
+  reply.flat.or(s, Safe.value(s))
+
+# headers.lines of headers.flat, onto what follows them
+def reply.lines.onto(hs: List<&2, Header>, rest: String) -> String:
+  match hs:
+    case []:
+      rest
+    case H{name, value} <> t:
+      reply.flat(name) ++ ": " ++ reply.flat(value) ++ "\r\n"
+        ++ reply.lines.onto(t, rest)
+
+# clen.line onto what follows it
+def reply.clen.onto(+n: Nat, none: Bool, rest: String) -> String:
+  match none:
+    case True{}:
+      rest
+    case False{}:
+      "Content-Length: " ++ Nat.show(n) ++ "\r\n" ++ rest
+
+# respond.head.with, each character of the fields copied once
+# (laws/ReplyHeadWrittenOnce.bend)
+def respond.head.with.quick(
+  on: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +n: Nat,
+  none: Bool,
+  rest: String
+) -> String:
+  "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
+    ++ conn.line(on)
+    ++ reply.lines.onto(headers, reply.clen.onto(n, none, "\r\n" ++ rest))
+
+# respond.for by respond.head.with.quick, which a server uses
+def respond.for.quick(
+  +on: Bool,
+  bare: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +body: String
+) -> String:
+  match bare:
+    case True{}:
+      respond.head.with.quick(on, status, headers, 0n,
+        respond.unsaid(on, True{}, 0n), "")
+    case False{}:
+      +n = utf8.len(body)
+      respond.head.with.quick(on, status, headers, n,
+        respond.unsaid(on, False{}, n), body)
+
 # HEAD carries no message body; any other method keeps the body (RFC 9110 §9.3.2)
 def reply.for.pick(reply: Reply, head: Bool) -> Reply:
   match reply head:

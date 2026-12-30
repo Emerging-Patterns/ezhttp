@@ -203,6 +203,7 @@ import ./laws/RedirectsFollowLocation.bend as RedirectsFollowLocation
 import ./laws/RelativeLocationsMerge.bend as RelativeLocationsMerge
 import ./laws/ReplyFieldsKeepTheirLine.bend as ReplyFieldsKeepTheirLine
 import ./laws/ReplyHeadFramesBody.bend as ReplyHeadFramesBody
+import ./laws/ReplyHeadWrittenOnce.bend as ReplyHeadWrittenOnce
 import ./laws/RequestBodyNeverGuessed.bend as RequestBodyNeverGuessed
 import ./laws/RequestBodyOfContentLengthKept.bend as RequestBodyOfContentLengthKept
 import ./laws/RequestDisagreeingContentLengthsRejected.bend as RequestDisagreeingContentLengthsRejected
