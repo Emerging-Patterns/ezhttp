@@ -145,6 +145,7 @@ import ./laws/HeldRequestIsTheRequest.bend as HeldRequestIsTheRequest
 import ./laws/HeadAndNoContentHaveNoBody.bend as HeadAndNoContentHaveNoBody
 import ./laws/HeadPlannedBeforeBody.bend as HeadPlannedBeforeBody
 import ./laws/HeadRequestLine.bend as HeadRequestLine
+import ./laws/HeaderLinesHaveNames.bend as HeaderLinesHaveNames
 import ./laws/HtmlEscapeCharByChar.bend as HtmlEscapeCharByChar
 import ./laws/HtmlEscapeIsSafe.bend as HtmlEscapeIsSafe
 import ./laws/HtmlEscapesFiveChars.bend as HtmlEscapesFiveChars

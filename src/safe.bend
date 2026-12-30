@@ -80,6 +80,22 @@ def mark(+cp: U32) -> Bool:
 def tchar(+cp: U32) -> Bool:
   Bool.or(alnum(cp), mark(cp))
 
+# the rest of a check unless this character has passed
+def any.step(ok: Bool, rest: Unit -> Bool) -> Bool:
+  match ok:
+    case True{}:
+      True{}
+    case False{}:
+      rest(Unit{})
+
+# a small letter
+def small(+cp: U32) -> Bool:
+  Bool.and(U32.is_le(97, cp), U32.is_le(cp, 122))
+
+# the same as tchar, sooner for the letters that names are mostly made of
+def tchar.quick(+cp: U32) -> Bool:
+  any.step(small(cp), _u => any.step(alnum(cp), _v => mark(cp)))
+
 # whether every character of a string is one a token may hold
 def tchars(s: String) -> Bool:
   match s:

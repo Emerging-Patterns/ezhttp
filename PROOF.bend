@@ -109,6 +109,7 @@ import ./proofs/HeldRequestIsTheRequest.bend as PHeldRequestIsTheRequest
 import ./proofs/HeadAndNoContentHaveNoBody.bend as PHeadAndNoContentHaveNoBody
 import ./proofs/HeadPlannedBeforeBody.bend as PHeadPlannedBeforeBody
 import ./proofs/HeadRequestLine.bend as PHeadRequestLine
+import ./proofs/HeaderLinesHaveNames.bend as PHeaderLinesHaveNames
 import ./proofs/HtmlEscapeCharByChar.bend as PHtmlEscapeCharByChar
 import ./proofs/HtmlEscapeIsSafe.bend as PHtmlEscapeIsSafe
 import ./proofs/HtmlEscapesFiveChars.bend as PHtmlEscapesFiveChars

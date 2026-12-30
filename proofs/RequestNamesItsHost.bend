@@ -104,8 +104,8 @@ law host_refuses:
 def host_refuses(start, ls, e):
   +v = Http.version.of(start)
   +te = Http.head.fault.more(String.split(start, ' '), v, ls)
-  Ref.refused_or(Http.fault.when(Http.head.spaced(ls),
-    "a header name has whitespace before its colon"),
+  Ref.refused_or(Http.fault.when(Http.head.unnamed(ls),
+    "a header line is not a name, a colon and a value"),
     Http.fault.or(Http.host.fault(v, Http.head.values(ls, "host")), _v => te),
     Ref.refused_here(Http.host.fault(v, Http.head.values(ls, "host")), te, e))
 
@@ -209,7 +209,7 @@ def Laws.lines_sound(start, ls, es, eh, et, el, ec):
   +v = Http.version.of(start)
   +te = Http.head.fault.more(String.split(start, ' '), v, ls)
   %es : {Http.fault.or(Http.fault.when(_,
-    "a header name has whitespace before its colon"),
+    "a header line is not a name, a colon and a value"),
     _u => Http.fault.or(Http.host.fault(v, Http.head.values(ls, "host")),
       _v => te)) == None{} : Maybe<&2, String>}
   %eh : {Http.fault.or(_, _v => te) == None{} : Maybe<&2, String>}

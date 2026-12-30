@@ -1758,30 +1758,43 @@ def ask.parts(
         case t <> _ver:
           ask.line(m, t, ls, body)
 
-# one character of a header line: its first colon ends the name
-def name.spaced.step(colon: Bool, sp: Bool, rest: Unit -> Bool) -> Bool:
-  match colon:
-    case True{}:
-      sp
-    case False{}:
-      rest(Unit{})
+# --- whether a header line has a name (laws/HeaderLinesHaveNames.bend) ---
 
-# whether a header line has a space or tab before its first colon; `sp` says
-# whether the character before this text is one
-def name.spaced(line: String, sp: Bool) -> Bool:
+# one character of a header line: one that a name may hold goes on, and any
+# other has to be the colon after a name; `some` says whether there is one
+def name.walk.step(
+  ok: Bool,
+  colon: Bool,
+  some: Bool,
+  rest: Unit -> Bool
+) -> Bool:
+  match ok:
+    case True{}:
+      rest(Unit{})
+    case False{}:
+      Bool.and(colon, some)
+
+# whether the rest of a header line is that of a name, a colon and a value
+def name.walk(line: String, some: Bool) -> Bool:
   match line:
     case SNil{}:
       False{}
-    case SCon{+h, t}:
-      name.spaced.step(Char.is_eq(h, ':'), sp, _u => name.spaced(t, blank(h)))
+    case SCon{Chr{+cp}, t}:
+      name.walk.step(Safe.tchar.quick(cp), U32.is_eq(cp, 58), some,
+        _u => name.walk(t, True{}))
 
-# whether any header line does
-def head.spaced(ls: List<&2, String>) -> Bool:
+# whether a header line is a token, which a name is, and a colon right after it
+# (RFC 9110 §5.1, RFC 9112 §5)
+def line.named(line: String) -> Bool:
+  name.walk(line, False{})
+
+# whether any header line is not
+def head.unnamed(ls: List<&2, String>) -> Bool:
   match ls:
     case []:
       False{}
     case h <> t:
-      Bool.or(name.spaced(h, False{}), head.spaced(t))
+      Bool.or(Bool.not(line.named(h)), head.unnamed(t))
 
 # --- what a request's head is refused for (laws/RequestLinesNotMisread.bend,
 # laws/RequestNamesItsHost.bend, laws/RequestBodyNeverGuessed.bend) ---
@@ -2057,10 +2070,10 @@ def head.fault.more(
         coding.count(head.values(ls, "transfer-encoding"))),
         "Transfer-Encoding has a coding beside chunked")))
 
-# what is wrong with a head, given its lines. A header name with whitespace
-# after it names no field here, so a Content-Length or Transfer-Encoding in it
-# would go unread, and whatever passed the request on may have read it (RFC
-# 9112 §5.1: a server must answer 400).
+# what is wrong with a head, given its lines. A line that is no name and colon,
+# such as one with whitespace between them (RFC 9112 §5.1: a server must answer
+# 400), names no field here, so a Content-Length or Transfer-Encoding in it would
+# go unread, and whatever passed the request on may have read it.
 def head.fault.lines(ls: List<&2, String>) -> Maybe<&2, String>:
   match ls:
     case []:
@@ -2068,8 +2081,8 @@ def head.fault.lines(ls: List<&2, String>) -> Maybe<&2, String>:
     case start <> +t:
       +words = String.split(start, ' ')
       +version = first(String.split(third(words), '\r'))
-      fault.or(fault.when(head.spaced(t),
-        "a header name has whitespace before its colon"),
+      fault.or(fault.when(head.unnamed(t),
+        "a header line is not a name, a colon and a value"),
         _u => fault.or(host.fault(version, head.values(t, "host")),
           _v => head.fault.more(words, version, t)))
 

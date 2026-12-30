@@ -19,8 +19,8 @@ def Laws.line_refused(start, ls, e):
   +last = Http.fault.when(Nat.is_lt(1n, Http.coding.count(
     Http.head.values(ls, "transfer-encoding"))),
     "Transfer-Encoding has a coding beside chunked")
-  Ref.refused_or(Http.fault.when(Http.head.spaced(ls),
-    "a header name has whitespace before its colon"),
+  Ref.refused_or(Http.fault.when(Http.head.unnamed(ls),
+    "a header line is not a name, a colon and a value"),
     Http.fault.or(hosts, _v => Http.head.fault.more(String.split(start, ' '), v, ls)),
     Ref.refused_or(hosts, Http.head.fault.more(String.split(start, ' '), v, ls),
       Ref.refused_or(Http.coding.fault(String.eq(v, "HTTP/1.0"), ls),

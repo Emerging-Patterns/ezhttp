@@ -7,6 +7,7 @@ import ../laws/defs/LastCoding.bend as D
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/EqualMeansOne.bend as One
 import ./lemmas/TrimmedBlanks.bend as Trim
+import ../laws/defs/SpacedNames.bend as Spaced
 
 # a blank is no colon
 law blank_colon:
@@ -139,10 +140,10 @@ law kept_step:
   for +held: String
   for colon: Bool
   for blank: Bool
-  for e: {False{} == Http.name.spaced.step(colon,
-    Bool.not(String.is_empty(held)), _u => Http.name.spaced(t, blank)) : Bool}
+  for e: {False{} == Spaced.name.spaced.step(colon,
+    Bool.not(String.is_empty(held)), _u => Spaced.name.spaced(t, blank)) : Bool}
   for ih: @r: String ->
-    @e2: {False{} == Http.name.spaced(t, Bool.not(String.is_empty(r))) : Bool}
+    @e2: {False{} == Spaced.name.spaced(t, Bool.not(String.is_empty(r))) : Bool}
       -> {Http.name.tight(t, r) == r ++ t : String}
   {Http.name.tight.step(colon, blank, h, t, held, r => Http.name.tight(t, r))
     == held ++ SCon{h, t} : String}
@@ -159,10 +160,10 @@ def kept_step(h, t, held, colon, blank, e, ih):
           Equal.trans(String, Http.name.tight(t, held ++ SCon{h, ""}),
             (held ++ SCon{h, ""}) ++ t, held ++ SCon{h, t},
             ih(held ++ SCon{h, ""})(Equal.trans(Bool, False{},
-              Http.name.spaced(t, True{}),
-              Http.name.spaced(t,
+              Spaced.name.spaced(t, True{}),
+              Spaced.name.spaced(t,
                 Bool.not(String.is_empty(held ++ SCon{h, ""}))), e,
-              Equal.cong(Bool, Bool, b => Http.name.spaced(t, Bool.not(b)),
+              Equal.cong(Bool, Bool, b => Spaced.name.spaced(t, Bool.not(b)),
                 False{}, String.is_empty(held ++ SCon{h, ""}),
                 Equal.sym(Bool, String.is_empty(held ++ SCon{h, ""}), False{},
                   snoc_some(held, h))))),
@@ -174,7 +175,7 @@ def kept_step(h, t, held, colon, blank, e, ih):
 law kept_go:
   for line: String
   for +held: String
-  for e: {False{} == Http.name.spaced(line, Bool.not(String.is_empty(held)))
+  for e: {False{} == Spaced.name.spaced(line, Bool.not(String.is_empty(held)))
     : Bool}
   {Http.name.tight(line, held) == held ++ line : String}
 

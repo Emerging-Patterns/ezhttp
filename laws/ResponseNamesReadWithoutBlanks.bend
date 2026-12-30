@@ -10,6 +10,7 @@ import Base
 import ../src/http.bend as Http
 import ./defs/CharacterAbsent.bend as D1
 import ./defs/LastCoding.bend as D
+import ./defs/SpacedNames.bend as Spaced
 
 # LAW (RFC 9112 §5.1): blanks before a line's first colon are dropped, after
 # any name that has none of them in it
@@ -27,7 +28,7 @@ law name_tight:
 # as it is
 law name_kept:
   for line: String
-  for +e: {False{} == Http.name.spaced(line, False{}) : Bool}
+  for +e: {False{} == Spaced.name.spaced(line, False{}) : Bool}
   {Http.name.tight(line, "") == line : String}
 
 # LAW (RFC 9112 §4): the status line is left as it is, blanks and colons in
