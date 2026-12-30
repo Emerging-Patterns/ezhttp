@@ -1,0 +1,57 @@
+# ezhttp reference
+
+Shared types cover both client and server: `Header`, structured `Request` / `Reply` (status or method, headers, body). Bodies are empty, UTF-8 text, or packed octets (`bend-kit-bytes` `Bytes`). The hub package is HTTP alone; `src/json.bend` is an optional helper in the repo that pairs with [ezjson](https://github.com/Emerging-Patterns/ezjson).
+
+## Client
+
+`http.get`, `http.head`, `http.post`, `http.put`, `http.delete`, and `http.options` return a structured `Client.Response` or `Client.Err{why}`.
+
+- `Response` holds `status`, `headers`, `reason`, and `bytes` (packed raw octets; linear value — match once). Decode UTF-8 text with `Http.body_text(bytes)`.
+- Auth helpers: `Http.bearer("token")` and `Http.basic("user", "pass")`.
+- Sockets, TLS, and DNS use `bend-kit-wire` and `bend-kit-dns`. HTTPS verifies certificates and hostnames via OpenSSL 3 (`BEND_LIBSSL` overrides `libssl.so.3` location). Requests under `IO.fork` run concurrently.
+- Requests with invalid URLs, schemes other than `http`/`https`, invalid ports, CR/LF/NUL in headers, or non-token header names/methods are refused (`Err{"not sent: ..."}`) without touching the network.
+
+### Timeouts and redirects
+
+`http.get_opts(url, headers, timeout_ms, follow)` bounds connect, TLS handshake, and each send/recv individually (default is 60s for non-`_opts` functions). Check timeouts with `http.timed_out(r)`. With `follow = True{}`, GET follows 301/302/303/307/308 up to 10 hops, resolving relative `Location` headers per RFC 3986 §5.2 and stripping `Authorization`, `Cookie`, `Proxy-Authorization`, and `Host` on cross-origin hops (except `http:80` → `https:443` on the same host).
+
+`http.request_opts`, `http.post_opts`, `http.put_opts`, and `http.delete_opts` expose the same options for other methods (only GET follows redirects).
+
+### Connection pooling
+
+Reuse connections across GETs to the same origin with `src/pool.bend`:
+
+```bend
+def main() -> IO(Client.Response):
+  do IO<Client.Response>:
+    +pool : Pool.Pool <- Http.http.pool(8)
+    _one : Client.Response <- Http.http.pool_get(pool, "https://example.com/one", [], 5000)
+    Http.http.pool_get(pool, "https://example.com/two", [], 5000)
+```
+
+`http.pool(room)` keeps up to `room` idle connections and is safe to share across forks. Idle connections are retried once if closed before any response bytes arrive. Close waiting connections early with `http.pool_close(pool)`.
+
+### Bodies and multipart forms
+
+- Text body: `Body.Plain{text}` / `text_body`
+- Octet body: `octets_body(bytes)` / `octets_list_body(list)`
+- Multipart form (RFC 7578): `form_body(boundary, parts)` with `form_field(name, value)` and `form_file(name, filename, content_type, bytes)`. Refuses invalid boundaries or boundaries appearing inside part content.
+
+## Server
+
+- `http.serve(handle, host, port, limit)` — forks one handler per connection, stops after `limit` connections (`http.serve_once` serves 1).
+- `http.serve_io(handle, host, port, limit)` / `http.serve_forever(handle, host, port)` — IO handlers (`Msg.Request -> IO(Msg.Reply)`).
+- `http.serve_with(~C, handle, ctx, host, port, limit, max)` (plus `serve_io_with`, `serve_forever_with`) — pass a context `ctx: C` and concurrency cap `max` (`0` = unlimited). Handlers take `(ctx, Server.Req)` (including raw `bytes`) and return `Server.Answer`:
+  - `Http.text_reply(status, headers, body)`
+  - `Http.octets_reply(status, headers, bytes)`
+  - `Http.stream_reply(status, headers, chan)` (chunked streaming in flat memory)
+- `http.serve_opts` / `http.serve_forever_opts` — customize the per-client idle/read timeout (`wait_ms`, default 60000 ms; 0 = unlimited).
+
+Malformed requests are answered `400` before reaching the handler. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.
+
+## Helpers
+
+- **URL encoding & queries:** `quote_path`, `quote_component`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode(pairs)`, `parse_query(text)`, `query_get(pairs, name)`, `target_path(target)`, `target_query(target)`.
+- **HTML escaping:** `html_escape` (`&`, `<`, `>`, `"`, `'`) and `html_unescape` (numeric + all 2231 HTML named references).
+- **Cookies:** `parse_cookie`, `set_cookie`, `cookie_header`, `cookie_from_set_cookies`, `cookie_from_headers`.
+- **Caching & CORS:** `cache_control`, `fresh`, `cors_reply` (credentials never emit `Access-Control-Allow-Origin: *`).
