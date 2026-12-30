@@ -11,7 +11,8 @@
 # What is sent is the request text as its UTF-8 octets (`wire.payload`, RFC
 # 3629 §3, each character as `Pct.utf8` writes it,
 # laws/QuoteEscapesUtf8Bytes.bend), then the body's octets unchanged
-# (trusted in src/wire.bend).
+# (trusted in src/wire.bend). A text packed for sending (`wire.octets`, the
+# server's replies) is the same octets as `Bytes.from_string` packs them.
 import Base
 import ../src/http.bend as Http
 import ../src/url.bend as Url
@@ -124,6 +125,13 @@ law fields_clen_n:
 law payload_is:
   for req: String
   {Spec.wire.payload(req) == Spec.wire.payload.text(req, "") : String}
+
+# LAW: a text packed for sending holds its payload's octets, whether or not
+# they were counted on the way
+law payload_packed:
+  for req: String
+  {Spec.wire.octets(req) == Bytes.from_string(Spec.wire.payload(req))
+    : Bytes.Bytes}
 
 # LAW (RFC 9110 §8.6): the length a text body is sent with (`utf8.len`) is the
 # number of octets sent for it

@@ -647,7 +647,7 @@ def server.send.text(
   wait: Nat,
   text: String
 ) -> IO(Socket & Step.Got<Unit>):
-  server.send(sock, wait, Bytes.from_string(Spec.wire.payload(text)))
+  server.send(sock, wait, Spec.wire.octets(text))
 
 # after a reply: go on, or log the line of a lost connection and close it
 def server.then(

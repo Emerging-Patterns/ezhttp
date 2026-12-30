@@ -1,5 +1,6 @@
 # proofs of laws/OctetBodiesSentUnchanged.bend
 import Base
+import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ../src/http.bend as Http
 import ../src/wirespec.bend as Spec
 import ../laws/OctetBodiesSentUnchanged.bend as Laws
@@ -64,6 +65,16 @@ def Laws.payload_cons(_cp, _t, _rest):
 def Laws.payload_is(req):
   +text = req
   Sent.sent_of(text, Spec.wire.plain(text, True{}), {==})
+
+def Laws.payload_packed(req):
+  +text = req
+  %Equal.sym(Maybe<&2, U32>, Spec.wire.sized(text, 0, True{}),
+    Bool.pick(Maybe<&2, U32>, Spec.wire.plain(text, True{}),
+      Some{Bytes.count(text, 0)}, None{}),
+    Sent.sized_plain(text, 0, True{}))
+    : {Spec.wire.octets.of(text, _)
+      == Bytes.from_string(Spec.wire.payload(text)) : Bytes.Bytes}
+  Sent.packed_of(text, Spec.wire.plain(text, True{}))
 
 def Laws.payload_len(text):
   Equal.trans(Nat, Http.utf8.len(text),
