@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.39.0...v0.40.0) (2026-12-30)
+
+
+### Features
+
+* **server:** a client that expects 100 Continue is sent it ([#117](https://github.com/Emerging-Patterns/ezhttp/issues/117)) ([796566d](https://github.com/Emerging-Patterns/ezhttp/commit/796566dc58bb46a7bf8d099d8547701017065a4c))
+
 ## [0.39.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.38.0...v0.39.0) (2026-12-30)
 
 
