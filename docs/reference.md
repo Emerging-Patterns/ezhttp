@@ -51,7 +51,7 @@ Malformed requests are answered `400` before reaching the handler. Slow clients 
 
 ## In a proof
 
-A proof that loads foreign code fails (`N defs rely on unsafe or foreign code`), even when it does not use it. `main.bend` has the sockets behind it, so a law or a proof of your own cannot import it, nor a module that does. Import the file a type or a function lives in instead; none of these reaches a socket, and ezhttp's own proof gate fails the day one does:
+Bend refuses a proof that loads foreign code. `main.bend` has sockets behind it, so a law or a proof imports the file a type or a function lives in:
 
 | File | What it has |
 | :-- | :-- |
@@ -62,19 +62,18 @@ A proof that loads foreign code fails (`N defs rely on unsafe or foreign code`),
 | `src/auth.bend`, `src/cookie.bend`, `src/echo.bend`, `src/cache.bend`, `src/cors.bend` | credentials, cookies, caching, CORS |
 | `src/html.bend`, `src/unescape.bend` | HTML escaping and character references |
 
-Keep the program's `main`, and the calls to `http.get` or `http.serve`, in a module no proof imports. A handler and what is read off a response can then be proven:
+`src/server.bend`, with `Server.Req` and `Server.Answer`, has sockets behind it too: a law can speak of a handler from `Msg.Request` to `Msg.Reply`, not of a `_with` handler.
 
 ```bend
-import ezhttp@X.Y.Z.0/src/http.bend as Http
+import ezhttp@X.Y.Z.0/src/http.bend as Msg
 
-law health_answers:
-  for headers: List<&2, Http.Header>
+law answers_ok:
+  for method: String
+  for target: String
+  for headers: List<&2, Msg.Header>
   for body: String
-  {handle(Http.Request{"GET", "/health", headers, body})
-    == Http.Reply{200, [], "ok"} : Http.Reply}
+  {handle(Msg.Request{method, target, headers, body}) == Msg.Reply{200, [], "ok"} : Msg.Reply}
 ```
-
-The exceptions are `Server.Req` and `Server.Answer`, what a `_with` handler takes and answers: they are in `src/server.bend`, beside the sockets. Let such a handler call one of `Http.Request` and `Http.Reply`, and prove that one.
 
 ## Helpers
 

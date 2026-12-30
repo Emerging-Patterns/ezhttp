@@ -1,16 +1,12 @@
-# What a client function answers is decided without the network, in
-# src/client.bend: a response read off its octets (`packed.reply`) is
-# `Response` with its status, its header fields and reason phrase as text
+# A response read off its octets (`packed.reply`) is answered as `Response`
+# with its status, its header fields and reason phrase as text
 # (laws/OctetsDecodeAsUtf8.bend) and its body's octets untouched, and one that
-# was torn is `Err` with why. `http.timed_out` is true of every exchange that
+# was torn as `Err` with why. `http.timed_out` is true of every exchange that
 # ran out of time (laws/TimeoutsReadAsTimedOut.bend) and false of every
-# response, whatever is in it. A redirect's next hop is
-# src/redirect.bend's to plan, from the response's status and header fields,
-# and the response itself is kept as it was; a failed exchange has no next hop.
-#
-# So src/client.bend reaches no socket (those are in src/fetch.bend), and a
-# program's own proofs can import it: what is done with a `Response` can be
-# proven.
+# response. The next hop after a response is what src/redirect.bend plans from
+# its status and header fields, and the response is kept as it was; a failed
+# exchange has no next hop. `from.got` and `client.hop` are internal, not
+# interface.
 import Base
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ../src/client.bend as Client

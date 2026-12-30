@@ -26,14 +26,14 @@
 # is `Err` with the reason `wire.failed` reads from its answer. Otherwise
 # the answer is the octets received, and the response is what `packed.reply`
 # reads from them by the exchange's method, answered as client.bend's
-# `from.got` has it (laws/ClientAnswersWhatItHeard.bend). Every client function builds its exchange
-# with `wire.plan` from the shape of the body it is given.
+# `from.got` has it (laws/ClientAnswersWhatItHeard.bend). Every client
+# function builds its exchange with `wire.plan` from the shape of the body it
+# is given.
 # `http.request_opts` sends the method, headers and body it is given, and
 # `http.post_opts`, `http.put_opts` and `http.delete_opts` are it with
 # `POST`, `PUT` and `DELETE` and `follow` unset. It is IO
-# sequencing over bend-kit-wire's effects, which no law can state, and a
-# proof that imports it fails: what needs no effect belongs in client.bend.
-# Every decision it acts on is src/wirespec.bend's, proved under laws/ (the
+# sequencing over bend-kit-wire's effects, which no law can state. Every
+# decision it acts on is src/wirespec.bend's, proved under laws/ (the
 # client's guarantees, such as laws/RequestLineAndHost.bend).
 import Base
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes

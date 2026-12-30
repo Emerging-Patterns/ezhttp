@@ -1,6 +1,6 @@
-# ezhttp/src/client: what a client function answers, and what is read off it.
-# No effects: those are fetch.bend's, so that a law, and a program's own
-# proofs, can import this module (laws/ClientAnswersWhatItHeard.bend).
+# ezhttp/src/client: what a client function answers, and what is read off it,
+# pure. fetch.bend runs the exchanges. What is guaranteed is under laws/, such
+# as laws/ClientAnswersWhatItHeard.bend.
 import Base
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ./http.bend as Http

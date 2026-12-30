@@ -30,11 +30,10 @@
 # with no prose yet (laws/UrlPathIsAbsolute.bend,
 # laws/CacheReadsKnownDirectives.bend).
 #
-# What a proof can import: a proof that loads foreign code, used or not, fails.
-# ezhttp's is behind src/wire.bend, src/nodelay.bend, src/fetch.bend,
-# src/pool.bend and src/server.bend, and so behind main.bend; every other file
-# in src/ has none. These laws load all of those, so the gate fails the day one
-# of them does.
+# ezhttp's foreign code is behind src/wire.bend, src/nodelay.bend,
+# src/fetch.bend, src/pool.bend and src/server.bend, and so behind main.bend.
+# A proof that loads any of them fails. No other file in src/ has foreign code,
+# and these laws load every one of those.
 #
 # Commits before these files name guarantees by the requirement IDs of
 # docs/SPEC.md, the table these files replaced.
