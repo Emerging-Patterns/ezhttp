@@ -91,11 +91,12 @@ type Accept<-A: Type> is Type:
 # what the accept loops hand each fork: the slots a concurrency limit
 # allows and whether there is one (`limited`), and the channel a fork says
 # it is done on and whether a loop waits for it (`tracked`), how long a
-# client gets, in ms (`wait`, 0: no limit), and a channel that is open for as
-# long as the loop accepts connections
+# client gets, in ms (`wait`, 0: no limit), a channel that is open for as
+# long as the loop accepts connections, and the most octets a request's body
+# may have (`most`, 0: no limit)
 type Pool is Data:
   Pool{slots: Chan(Unit), limited: Bool, done: Chan(Unit), tracked: Bool,
-    wait: Nat, open: Chan(Unit)}
+    wait: Nat, open: Chan(Unit), most: Nat}
 
 # the pool of a serve of at most `max` connections at once: limited unless
 # `max` is 0, its forks joined on `done` (laws/MaxZeroIsNoLimit.bend)
@@ -107,38 +108,48 @@ def step.pool(
   wait: U32,
   open: Chan(Unit)
 ) -> Pool:
-  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait), open}
+  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait), open, 0n}
+
+# the same pool with a limit on bodies (laws/OversizedBodiesAreRefused.bend)
+def step.pool.within(pool: Pool, most: U32) -> Pool:
+  Pool{slots, limited, done, tracked, wait, open, _none} = pool
+  Pool{slots, limited, done, tracked, wait, open, U32.to_nat(most)}
+
+# the most octets a pool's forks take of a body (0: no limit)
+def step.pool.most(pool: Pool) -> Nat:
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  most
 
 # the pool of a connection that no loop of ours accepted: it takes no slot,
 # nobody waits for it, and `open`, which its caller leaves open, stays so
 # (laws/ConnectionsMakeRoom.bend)
 def step.pool.alone(+open: Chan(Unit), wait: Nat) -> Pool:
-  Pool{open, False{}, open, False{}, wait, open}
+  Pool{open, False{}, open, False{}, wait, open, 0n}
 
 # whether a pool's forks take a slot
 def step.pool.limited(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked, wait, open} = pool
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
   limited
 
 # the channel a pool's forks say they are done on
 def step.pool.done(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked, wait, open} = pool
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
   done
 
 # how long a pool's forks give a client, in ms (0: no limit)
 def step.pool.wait(pool: Pool) -> Nat:
-  Pool{slots, limited, done, tracked, wait, open} = pool
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
   wait
 
 # the channel that is open for as long as a pool's loop accepts connections
 def step.pool.open(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked, wait, open} = pool
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
   open
 
 # whether an idle connection may be asked to end before its time is over: a
 # slot may be wanted, or the loop may be waiting for it
 def step.pool.asks(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked, wait, open} = pool
+  Pool{slots, limited, done, tracked, wait, open, most} = pool
   Bool.or(limited, tracked)
 
 # a failed accept once it is known whether its deadline passed
@@ -458,7 +469,7 @@ def step.heard(code: U32, why: String, t: Time) -> Heard:
 def step.head.most() -> Nat:
   65536n
 
-# the status of a request that is refused for its size, when it is
+# the status of a request with a line that is too long, when it has one
 def step.refuse.when(long: Bool) -> Maybe<&2, U32>:
   match long:
     case False{}:
@@ -566,20 +577,82 @@ def step.lines.long(fuel: Nat, +rest: String) -> Bool:
     case 1n+f:
       step.lines.at(rest, Http.divide(rest, "\r\n"), s => step.lines.long(f, s))
 
+# --- how large a body may be (laws/OversizedBodiesAreRefused.bend) ---
+
+# whether n octets are more than a body may have; 0 is no limit
+def step.large(most: Nat, +n: Nat) -> Bool:
+  match most:
+    case 0n:
+      False{}
+    case 1n+m:
+      Nat.is_lt(1n+m, n)
+
+# the status of a body that is too large, when it is
+def step.refuse.large(large: Bool) -> Maybe<&2, U32>:
+  match large:
+    case False{}:
+      None{}
+    case True{}:
+      Some{413}
+
+# the octets of what follows a head that are looked at: those the limit allows
+def step.within.body(most: Nat, after: String) -> String:
+  match most:
+    case 0n:
+      after
+    case 1n+m:
+      Http.octs.take(after, 1n+m)
+
+# whether the chunked body in `text` has ended
+def step.ended(+text: String) -> Bool:
+  Http.chunks.ended(String.length(text), Http.divide(text, "\r\n"))
+
+# the same, once it is known whether more than the limit has arrived
+def step.unended.more(more: Bool, +within: String) -> Bool:
+  match more:
+    case False{}:
+      False{}
+    case True{}:
+      Bool.not(step.ended(within))
+
+# whether more octets than the limit have arrived of a chunked body and it has
+# not ended within it
+def step.unended(most: Nat, after: String, within: String) -> Bool:
+  match most:
+    case 0n:
+      False{}
+    case 1n+m:
+      step.unended.more(Http.octs.has(after, 2n+m), within)
+
+# why a chunked body is refused: a line of its framing, else its size
+def step.over.framing(long: Bool, unended: Bool) -> Maybe<&2, U32>:
+  match long:
+    case True{}:
+      Some{431}
+    case False{}:
+      step.refuse.large(unended)
+
+# the same, of what arrived after the head
+def step.over.chunks(+most: Nat, +after: String) -> Maybe<&2, U32>:
+  +within = step.within.body(most, after)
+  step.over.framing(step.lines.long(String.length(within), within),
+    step.unended(most, after, within))
+
 # why what follows a head that is not too long is refused, if it is
-def step.over.body(f: Http.Frame, +after: String) -> Maybe<&2, U32>:
+def step.over.body(most: Nat, f: Http.Frame, after: String) -> Maybe<&2, U32>:
   match f:
     case Http.Bare{}:
       None{}
     case Http.Sized{n}:
-      None{}
+      step.refuse.large(step.large(most, n))
     case Http.Chunked{}:
-      step.refuse.when(step.lines.long(String.length(after), after))
+      step.over.chunks(most, after)
     case Http.Closed{}:
       None{}
 
 # the same, once it is known whether the head is too long
 def step.over.ended(
+  most: Nat,
   long: Bool,
   +before: String,
   after: String
@@ -589,24 +662,33 @@ def step.over.ended(
       Some{431}
     case False{}:
       +b = Http.head.open(before)
-      step.over.body(step.frame.lined(b, String.lines(b)), after)
+      step.over.body(most, step.frame.lined(b, String.lines(b)), after)
 
 # the same, of a text divided at its first blank line: the head is what comes
 # before it and the 4 octets of it
-def step.over.cut(raw: String, c: Http.Cut) -> Maybe<&2, U32>:
+def step.over.cut(most: Nat, raw: String, c: Http.Cut) -> Maybe<&2, U32>:
   match c:
     case Http.NoCut{}:
       step.refuse.when(Http.octs.has(raw, step.head.most()))
     case Http.Cut{+before, after}:
-      step.over.ended(Nat.is_lt(65532n, String.length(before)), before, after)
+      step.over.ended(most, Nat.is_lt(65532n, String.length(before)), before,
+        after)
 
 # the status of a request refused for its size, from all the text of it
-def step.refusal(+raw: String) -> Maybe<&2, U32>:
-  step.over.cut(raw, Http.divide(raw, "\r\n\r\n"))
+def step.refusal(most: Nat, +raw: String) -> Maybe<&2, U32>:
+  step.over.cut(most, raw, Http.divide(raw, "\r\n\r\n"))
+
+# what the reply to a refused request says
+def step.refuse.why(body: Bool) -> String:
+  match body:
+    case True{}:
+      "the request body is over the server's limit"
+    case False{}:
+      "the request head is over 65536 octets"
 
 # the reply to a refused request
-def step.refuse.reply(status: U32) -> Http.Reply:
-  Http.Reply{status, [], "the request head is over 65536 octets"}
+def step.refuse.reply(+status: U32) -> Http.Reply:
+  Http.Reply{status, [], step.refuse.why(U32.is_eq(status, 413))}
 
 # what was heard of a request, once it is known whether it is refused
 def step.asked.judged(over: Maybe<&2, U32>, raw: String) -> Heard:
@@ -617,25 +699,35 @@ def step.asked.judged(over: Maybe<&2, U32>, raw: String) -> Heard:
       step.asked(raw)
 
 # the same, once it is known whether the text is too short to be refused
-def step.asked.sized(+raw: String, small: Bool) -> Heard:
-  match small:
+def step.asked.sized(most: Nat, +raw: String, quiet: Bool) -> Heard:
+  match quiet:
     case True{}:
       step.asked(raw)
     case False{}:
-      step.asked.judged(step.refusal(raw), raw)
+      step.asked.judged(step.refusal(most, raw), raw)
+
+# whether a request of `octets` octets cannot be refused: there is no limit on
+# bodies, and it is too short for a head or a line to be
+def step.quiet(most: Nat, +octets: Nat) -> Bool:
+  match most:
+    case 0n:
+      Nat.is_lt(octets, step.head.most())
+    case 1n+m:
+      False{}
 
 # a request of `octets` octets once nothing more of it is to come, or its
 # refusal
-def step.asked.within(+raw: String, octets: Nat) -> Heard:
-  step.asked.sized(raw, Nat.is_lt(octets, step.head.most()))
+def step.asked.within(+most: Nat, +raw: String, octets: Nat) -> Heard:
+  step.asked.sized(most, raw, step.quiet(most, octets))
 
 # --- stopping a request that is too large ---
 
-# how a request stands against the limit while it arrives: its head has not
-# ended; it has, and may go on; or it is refused
+# how a request stands against the limits while it arrives: its head has not
+# ended; it has, and may go on while it takes `cap` octets at most (0: any
+# number); or it is refused
 type Gate is Data:
   Heading{}
-  Open{}
+  Open{cap: Nat}
   Shut{status: U32}
 
 # whether it is refused
@@ -643,18 +735,29 @@ def step.gate.shut(g: Gate) -> Bool:
   match g:
     case Heading{}:
       False{}
-    case Open{}:
+    case Open{cap}:
       False{}
     case Shut{status}:
       True{}
 
 # the gate of a request judged by all of it there is
-def step.gate.judged(over: Maybe<&2, U32>) -> Gate:
+def step.gate.judged(over: Maybe<&2, U32>, cap: Nat) -> Gate:
   match over:
     case Some{status}:
       Shut{status}
     case None{}:
-      Open{}
+      Open{cap}
+
+# the most octets a request may take, its head divided off: the head's and the
+# body's limit, or 0, any number, without one
+def step.cap(most: Nat, c: Http.Cut) -> Nat:
+  match most c:
+    case 0n _:
+      0n
+    case 1n+m Http.NoCut{}:
+      0n
+    case 1n+m Http.Cut{before, after}:
+      Nat.add(1n+m, Nat.add(String.length(before), 4n))
 
 # a head that has not ended, once it is known whether it has had its limit
 def step.gate.head(small: Bool) -> Gate:
@@ -664,22 +767,23 @@ def step.gate.head(small: Bool) -> Gate:
     case False{}:
       Shut{431}
 
-# the gate of a request whose head has ended: a text of under step.head.most()
-# octets is not judged, as it cannot be refused
-def step.gate.ended(+raw: String, small: Bool) -> Gate:
-  match small:
+# the gate of a request whose head has ended: one that cannot be refused
+# (step.quiet) is not judged
+def step.gate.ended(+most: Nat, +raw: String, quiet: Bool) -> Gate:
+  match quiet:
     case True{}:
-      Open{}
+      Open{0n}
     case False{}:
-      step.gate.judged(step.refusal(raw))
+      step.gate.judged(step.refusal(most, raw),
+        step.cap(most, Http.divide(raw, "\r\n\r\n")))
 
 # the gate of a request of `octets` octets, `raw`, that stands at `w`
-def step.gate.of(raw: String, +octets: Nat, w: Wait) -> Gate:
+def step.gate.of(+most: Nat, raw: String, +octets: Nat, w: Wait) -> Gate:
   match w:
     case Head{head}:
       step.gate.head(Nat.is_lt(octets, step.head.most()))
     case Body{body}:
-      step.gate.ended(raw, Nat.is_lt(octets, step.head.most()))
+      step.gate.ended(most, raw, step.quiet(most, octets))
 
 # whether a walk waits at a line of the framing that has had the limit
 def step.walk.long(w: Http.Walk) -> Bool:
@@ -701,17 +805,30 @@ def step.wait.long(w: Wait) -> Bool:
         case _:
           False{}
 
-# a request past its head, once it is known whether a line of it is too long
-def step.gate.line(long: Bool) -> Gate:
-  match long:
-    case True{}:
+# a request past its head that is not all there, once it is known whether it is
+# over its limit and whether a line of it is too long
+def step.gate.body(over: Bool, long: Bool, cap: Nat) -> Gate:
+  match over long:
+    case True{} _:
+      Shut{413}
+    case False{} True{}:
       Shut{431}
+    case False{} False{}:
+      Open{cap}
+
+# a request past its head: one that is all there is judged as a whole
+# (step.asked.within)
+def step.gate.open(+cap: Nat, +w: Wait, octets: Nat, done: Bool) -> Gate:
+  match done:
+    case True{}:
+      Open{cap}
     case False{}:
-      Open{}
+      step.gate.body(step.large(cap, octets), step.wait.long(w), cap)
 
 # the gate once the head is first seen to have ended, or not yet, after the
 # text `text` arrived on a request that stood at `before`
 def step.gate.first(
+  +most: Nat,
   w: Wait,
   before: Wait,
   text: String,
@@ -723,54 +840,61 @@ def step.gate.first(
     case Body{body}:
       match before:
         case Head{raw}:
-          step.gate.ended(raw ++ text, Nat.is_lt(octets, step.head.most()))
+          step.gate.ended(most, raw ++ text, step.quiet(most, octets))
         case Body{was}:
-          Open{}
+          Open{0n}
 
 # the gate once more text has arrived and the request stands at `w`
 def step.gate.more(
+  most: Nat,
   g: Gate,
   before: Wait,
   text: String,
-  w: Wait,
+  +w: Wait,
   octets: Nat
 ) -> Gate:
   match g:
     case Heading{}:
-      step.gate.first(w, before, text, octets)
-    case Open{}:
-      step.gate.line(step.wait.long(w))
+      step.gate.first(most, w, before, text, octets)
+    case Open{cap}:
+      step.gate.open(cap, w, octets, step.wait.done(w))
     case Shut{status}:
       Shut{status}
 
-# where a request stands as it arrives, and against its limit
+# where a request stands as it arrives, and against its limits, of which
+# `most` is the body's
 type Reading is Data:
-  Reading{wait: Wait, gate: Gate}
+  Reading{wait: Wait, gate: Gate, most: Nat}
 
 # that of the first text of a request, of `octets` octets
-def step.read.of(+raw: String, octets: Nat) -> Reading:
+def step.read.of(+most: Nat, +raw: String, octets: Nat) -> Reading:
   +w = step.wait.of(raw)
-  Reading{w, step.gate.of(raw, octets, w)}
+  Reading{w, step.gate.of(most, raw, octets, w), most}
 
 # the same once `text` more has arrived, `octets` in all
 def step.read.more(r: Reading, +text: String, octets: Nat) -> Reading:
-  Reading{+w, g} = r
+  Reading{+w, g, +most} = r
   +n = step.wait.more(w, text)
-  Reading{n, step.gate.more(g, w, text, n, octets)}
+  Reading{n, step.gate.more(most, g, w, text, n, octets), most}
 
 # where it stands
 def step.read.wait(r: Reading) -> Wait:
-  Reading{wait, gate} = r
+  Reading{wait, gate, most} = r
   wait
+
+# the limit on its body
+def step.read.most(r: Reading) -> Nat:
+  Reading{wait, gate, most} = r
+  most
 
 # whether the server receives no more of it
 def step.read.done(r: Reading) -> Bool:
-  Reading{wait, gate} = r
+  Reading{wait, gate, most} = r
   Bool.or(step.wait.done(wait), step.gate.shut(gate))
 
 # whether a `100 Continue` that is asked for is sent: not when refused
 def step.continues(r: Reading, asks: Bool) -> Bool:
-  Reading{wait, gate} = r
+  Reading{wait, gate, most} = r
   Bool.and(Bool.not(step.gate.shut(gate)), asks)
 
 # how long, in ms, the next receive of a refused request waits once the server

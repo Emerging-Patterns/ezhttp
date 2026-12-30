@@ -176,6 +176,7 @@ import ./laws/OptionsRequestLine.bend as OptionsRequestLine
 import ./laws/OriginFormKeepsQuery.bend as OriginFormKeepsQuery
 import ./laws/OtherSchemesDefaultTo80.bend as OtherSchemesDefaultTo80
 import ./laws/OtherStatusesStopChain.bend as OtherStatusesStopChain
+import ./laws/OversizedBodiesAreRefused.bend as OversizedBodiesAreRefused
 import ./laws/OversizedHeadsAreRefused.bend as OversizedHeadsAreRefused
 import ./laws/ParseQuerySplitsPairs.bend as ParseQuerySplitsPairs
 import ./laws/PathFormKeepsSlash.bend as PathFormKeepsSlash
