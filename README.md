@@ -14,12 +14,12 @@ Import directly from the Bend hub (`bend` fetches it on first run):
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.37.0.0/main.bend as Http
+import ezhttp@0.38.0.0/main.bend as Http
 ```
 <!-- x-release-please-end -->
 
 <!-- x-release-please-start-version -->
-Or pin by content hash using <https://hub.bend-lang.com/name/ezhttp@0.37.0.0>.
+Or pin by content hash using <https://hub.bend-lang.com/name/ezhttp@0.38.0.0>.
 <!-- x-release-please-end -->
 
 ### With ez
@@ -36,8 +36,8 @@ ez add Emerging-Patterns/ezhttp
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.37.0.0/main.bend as Http
-import ezhttp@0.37.0.0/src/client.bend as Client
+import ezhttp@0.38.0.0/main.bend as Http
+import ezhttp@0.38.0.0/src/client.bend as Client
 
 def show_response(r: Client.Response) -> String:
   match r:
@@ -57,8 +57,8 @@ def main() -> IO(Unit):
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.37.0.0/main.bend as Http
-import ezhttp@0.37.0.0/src/http.bend as Msg
+import ezhttp@0.38.0.0/main.bend as Http
+import ezhttp@0.38.0.0/src/http.bend as Msg
 # x-release-please-end
 
 def handle(req: Msg.Request) -> Msg.Reply:
@@ -76,14 +76,14 @@ def main() -> IO(Unit):
 
 <!-- benchmark -->
 
-Requests per second on one core of GitHub's runner (AMD EPYC 7763), for the JSON routes of [web-frameworks](https://github.com/the-benchmarker/web-frameworks/blob/master/SCENARIO.md):
+Requests per second on one core of GitHub's runner (Intel(R) Xeon(R) 6975P-C), for the JSON routes of [web-frameworks](https://github.com/the-benchmarker/web-frameworks/blob/master/SCENARIO.md):
 
 | | Dynamic routing | JSON serialization | JSON deserialization |
 | :-- | --: | --: | --: |
-| hyper (Rust) | 105,563 | 33,073 | 7,732 |
-| net/http (Go) | 43,769 | 14,619 | 2,166 |
-| uvicorn (Python) | 29,900 | 12,499 | 4,696 |
-| node:http (Node.js) | 24,969 | 16,472 | 6,722 |
-| **ezhttp (Bend)** | **10,261** | **2,983** | **211** |
+| hyper (Rust) | 194,476 | 49,029 | 11,365 |
+| net/http (Go) | 100,773 | 23,426 | 3,575 |
+| node:http (Node.js) | 80,589 | 44,584 | 14,955 |
+| uvicorn (Python) | 53,290 | 20,501 | 7,532 |
+| **ezhttp (Bend)** | **13,861** | **3,579** | **182** |
 
 <!-- /benchmark -->
