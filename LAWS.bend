@@ -200,6 +200,7 @@ import ./laws/RequestHeaderFieldsOrdered.bend as RequestHeaderFieldsOrdered
 import ./laws/RequestKeepsFieldNameSpelling.bend as RequestKeepsFieldNameSpelling
 import ./laws/RequestLineAndHost.bend as RequestLineAndHost
 import ./laws/RequestLineOpensWithMethod.bend as RequestLineOpensWithMethod
+import ./laws/RequestLineIsThreeWords.bend as RequestLineIsThreeWords
 import ./laws/RequestLinesNotMisread.bend as RequestLinesNotMisread
 import ./laws/RequestNamesItsHost.bend as RequestNamesItsHost
 import ./laws/RequestNeedsBlankLine.bend as RequestNeedsBlankLine

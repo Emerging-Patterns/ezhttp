@@ -456,7 +456,9 @@ def chunks(fuel: Nat, c: Cut) -> String:
 def dechunk(+s: String) -> String:
   chunks(String.length(s), divide(s, "\r\n"))
 
-# whether a line starts with a prefix, once in lower case
+# whether a line starts with a prefix, once in lower case: a head line names a
+# header when it starts with the name and a colon (field names are
+# case-insensitive: RFC 9110 §5.1)
 def head.opens(prefix: String, line: String) -> Bool:
   match prefix line:
     case SNil{} _:
@@ -465,11 +467,6 @@ def head.opens(prefix: String, line: String) -> Bool:
       False{}
     case SCon{p, pt} SCon{c, ct}:
       Safe.all.step(Char.is_eq(Char.to_lower(c), p), _u => head.opens(pt, ct))
-
-# whether a head line names this header (field names are case-insensitive:
-# RFC 9110 §5.1)
-def head.hit(h: String, +name: String) -> Bool:
-  head.opens(name ++ ":", h)
 
 # a space or a tab, HTTP's only whitespace within a line (RFC 9110 §5.6.3)
 def blank(+c: Char) -> Bool:
@@ -538,14 +535,22 @@ def head.values.cons(
     case True{}:
       value(Unit{}) <> rest(Unit{})
 
-# every value a head gave a header, in order (RFC 9112 §6.3 lists Content-Length)
-def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
+# the same, given how a line of that header starts
+def head.values.by(
+  ls: List<&2, String>,
+  +name: String,
+  +opens: String
+) -> List<&2, String>:
   match ls:
     case []:
       []
     case +h <> t:
-      head.values.cons(head.hit(h, name), _u => head.value(h, name),
-        _v => head.values(t, name))
+      head.values.cons(head.opens(opens, h), _u => head.value(h, name),
+        _v => head.values.by(t, name, opens))
+
+# every value a head gave a header, in order (RFC 9112 §6.3 lists Content-Length)
+def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
+  head.values.by(ls, name, name ++ ":")
 
 # --- a response's header names (laws/ResponseNamesReadWithoutBlanks.bend) ---
 
@@ -1971,6 +1976,50 @@ def host.fault(+version: String, hosts: List<&2, String>) -> Maybe<&2, String>:
         case _w <> _r:
           Some{"the request has more than one Host"}
 
+# whether what comes after `HTTP/1.` is one digit
+def version.minor(rest: String) -> Bool:
+  match rest:
+    case SCon{+c, SNil{}}:
+      Char.is_digit(c)
+    case _:
+      False{}
+
+# whether this is a version whose requests are read here: HTTP/1 and any minor
+# version (RFC 9112 §2.3)
+def version.ok(+v: String) -> Bool:
+  Safe.all.step(String.starts_with(v, "HTTP/1."),
+    _u => version.minor(String.drop(v, 7n)))
+
+# whether these are the words of a request line, the CR of its end on the last
+def line.words(ws: List<&2, String>) -> Bool:
+  match ws:
+    case Con{_method, Con{_target, Con{version, Nil{}}}}:
+      version.ok(first(String.split(version, '\r')))
+    case _:
+      False{}
+
+# whether a line is a method, a target and a version, one space between them
+# (laws/RequestLineIsThreeWords.bend)
+def line.ok(start: String) -> Bool:
+  line.words(String.split(start, ' '))
+
+# how many codings a comma list has; empty items are none (RFC 9110 §5.6.1.2)
+def coding.items(items: List<&2, String>) -> Nat:
+  match items:
+    case []:
+      0n
+    case h <> t:
+      Nat.add(Bool.pick(Nat, String.is_empty(blanks.trim(h)), 0n, 1n),
+        coding.items(t))
+
+# how many the values of the Transfer-Encoding fields have, which are one list
+def coding.count(vs: List<&2, String>) -> Nat:
+  match vs:
+    case []:
+      0n
+    case v <> t:
+      Nat.add(coding.items(String.split(v, ',')), coding.count(t))
+
 # whether there is a Transfer-Encoding
 def coding.any(te: Coding) -> Bool:
   match te:
@@ -1992,6 +2041,22 @@ def coding.fault(old: Bool, ls: List<&2, String>) -> Maybe<&2, String>:
       fault.when(coding.any(head.coding(ls)),
         "an HTTP/1.0 request has a Transfer-Encoding")
 
+# what else is wrong with a head, given the words of its first line: that they
+# are no request line, or a body that would reach
+# the handler with a coding still on it, as only chunks are taken off here
+# (RFC 9112 §6.1)
+def head.fault.more(
+  words: List<&2, String>,
+  +version: String,
+  +ls: List<&2, String>
+) -> Maybe<&2, String>:
+  fault.or(coding.fault(String.eq(version, "HTTP/1.0"), ls),
+    _u => fault.or(fault.when(Bool.not(line.words(words)),
+      "the request line is not a method, a target and an HTTP/1 version"),
+      _v => fault.when(Nat.is_lt(1n,
+        coding.count(head.values(ls, "transfer-encoding"))),
+        "Transfer-Encoding has a coding beside chunked")))
+
 # what is wrong with a head, given its lines. A header name with whitespace
 # after it names no field here, so a Content-Length or Transfer-Encoding in it
 # would go unread, and whatever passed the request on may have read it (RFC
@@ -2001,11 +2066,12 @@ def head.fault.lines(ls: List<&2, String>) -> Maybe<&2, String>:
     case []:
       None{}
     case start <> +t:
-      +version = version.of(start)
+      +words = String.split(start, ' ')
+      +version = first(String.split(third(words), '\r'))
       fault.or(fault.when(head.spaced(t),
         "a header name has whitespace before its colon"),
         _u => fault.or(host.fault(version, head.values(t, "host")),
-          _v => coding.fault(String.eq(version, "HTTP/1.0"), t)))
+          _v => head.fault.more(words, version, t)))
 
 # why a request is refused for its head alone, if it is, given the head's
 # lines too. A CR alone or a NUL

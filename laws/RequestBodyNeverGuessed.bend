@@ -12,7 +12,10 @@
 # or a tab before its first colon is bad (§5.1), and no other line is taken
 # for one. An HTTP/1.0 request that sends a Transfer-Encoding is bad, whatever
 # its value, Content-Length or not (§6.1): HTTP/1.0 has no such field, so
-# whatever passed the request on may have framed it by the rest.
+# whatever passed the request on may have framed it by the rest. A request
+# whose Transfer-Encoding fields have more than one coding, `gzip, chunked` or
+# `chunked, chunked`, is bad too: the server takes off chunks and nothing else,
+# so the handler would be given a body that is still coded (§6.1).
 #
 # also rests on: laws/RequestLinesNotMisread.bend (what is said here of a
 # head's lines holds of the request)
@@ -77,6 +80,36 @@ law fault_coded_old:
   for et: {v <> more == Http.head.values(ls, "transfer-encoding")
     : List<&2, String>}
   {R.refused(Http.head.fault.lines(start <> ls)) == True{} : Bool}
+
+# LAW (RFC 9112 §6.1): a request with a coding beside chunked is bad
+law fault_coded_twice:
+  for +start: String
+  for +ls: List<&2, String>
+  for e: {Nat.is_lt(1n, Http.coding.count(Http.head.values(ls,
+    "transfer-encoding"))) == True{} : Bool}
+  {R.refused(Http.head.fault.lines(start <> ls)) == True{} : Bool}
+
+# LAW (RFC 9110 §5.6.1): the codings of a list are those on each side of a
+# comma
+law count_comma:
+  for +a: String
+  for +b: String
+  {Http.coding.count([a ++ SCon{',', b}])
+    == Nat.add(Http.coding.count([a]), Http.coding.count([b])) : Nat}
+
+# LAW (RFC 9110 §5.3): and those of each field
+law count_fields:
+  for +vs: List<&2, String>
+  for +ws: List<&2, String>
+  {Http.coding.count(List.append(&2, String, vs, ws))
+    == Nat.add(Http.coding.count(vs), Http.coding.count(ws)) : Nat}
+
+# LAW (RFC 9110 §5.6.1.2): a text with no comma is one, unless it is blank
+law count_one:
+  for +a: String
+  for +e: {True{} == D1.avoids(a, ',') : Bool}
+  {Http.coding.count([a])
+    == Bool.pick(Nat, String.is_empty(Http.blanks.trim(a)), 0n, 1n) : Nat}
 
 # LAW (RFC 9112 §5.1): a space or tab before a line's first colon is found,
 # whichever line it is on

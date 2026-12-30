@@ -95,8 +95,9 @@ law host_none_older:
   {Http.host.fault(Http.version.of(start), Http.head.values(ls, "host"))
     == None{} : Maybe<&2, String>}
 
-# LAW: a head is refused for its names' whitespace, its Host, or its
-# Transfer-Encoding (laws/RequestBodyNeverGuessed.bend), and nothing else
+# LAW: a head is refused for its names' whitespace, its Host, its
+# Transfer-Encoding (laws/RequestBodyNeverGuessed.bend), or its request line
+# (laws/RequestLineIsThreeWords.bend), and nothing else
 law lines_sound:
   for +start: String
   for +ls: List<&2, String>
@@ -105,6 +106,9 @@ law lines_sound:
     Http.head.values(ls, "host")) : Maybe<&2, String>}
   for et: {False{} == Bool.and(String.eq(Http.version.of(start), "HTTP/1.0"),
     Http.coding.any(Http.head.coding(ls))) : Bool}
+  for el: {True{} == Http.line.ok(start) : Bool}
+  for ec: {False{} == Nat.is_lt(1n, Http.coding.count(Http.head.values(ls,
+    "transfer-encoding"))) : Bool}
   {Http.head.fault.lines(start <> ls) == None{} : Maybe<&2, String>}
 
 # --- what is a host and a port ---
