@@ -1,3 +1,5 @@
+![ezhttp](https://raw.githubusercontent.com/Emerging-Patterns/.github/main/assets/banners/ezhttp.png)
+
 # ezhttp
 
 HTTP/1.1 client and server for [Bend 2](https://github.com/bendlang/bend), with TLS, connection pooling, multipart forms, cookies, caching, and CORS.
