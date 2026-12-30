@@ -3,7 +3,9 @@ import Base
 import ../src/expect.bend as Expect
 import ../src/http.bend as Http
 import ../src/step.bend as Step
+import ../src/wirespec.bend as Spec
 import ../laws/HeadInPiecesSearchedOnce.bend as Laws
+import ./JoinedPiecesAreText.bend as PJoined
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/NatOrder.bend as M3
 import ./lemmas/WalksOverAppendedText.bend as W
@@ -82,17 +84,6 @@ def passed(h, t, b, c, ec, long, open, ih):
       Equal.cong(Http.Cut, Http.Cut, x => Http.divide.push(h, x), Http.NoCut{},
         Http.divide(t ++ b, "\r\n\r\n"), rest)
 
-law sub_zero:
-  for n: Nat
-  {Nat.sub(n, 0n) == n : Nat}
-
-def sub_zero(n):
-  match n:
-    case 0n:
-      {==}
-    case 1n+m:
-      {==}
-
 # the end of a text of four characters or more is the end of what follows its
 # first
 law tail_step:
@@ -106,7 +97,7 @@ law tail_step:
 
 def tail_step(h, i, j, k, x):
   %Equal.sym(Nat, Nat.sub(String.length(x), 0n), String.length(x),
-    sub_zero(String.length(x)))
+    M3.sub_zero(String.length(x)))
     : {String.drop(SCon{i, SCon{j, SCon{k, x}}}, String.length(x))
       == String.drop(SCon{i, SCon{j, SCon{k, x}}}, _) : String}
   {==}
@@ -257,11 +248,94 @@ def Laws.quiet_unasked(raw, b, most, octets, open, quiet):
 def Laws.unended_read(raw, most):
   {==}
 
-def Laws.past_read(h, g, most, text):
-  {==}
+# a line's one piece is its text
+law one_piece:
+  for +s: String
+  {Spec.wire.join([s]) == s : String}
 
-def Laws.past_heard(h, g, most, b, octets):
-  {==}
+def one_piece(s):
+  PJoined.app_nil(s)
+
+# what is kept of a waiting walk, read again, is where it stood
+law line_again:
+  for +rest: String
+  for c: Http.Cut
+  for +f: Nat
+  for +cap: Nat
+  for +most: Nat
+  for text: Unit -> String
+  {Step.step.stand.reading(Step.step.stand.line(rest, c, f, cap, most), text)
+    == Step.Reading{Step.Body{Http.Walking{Http.Hold{1n+f, rest}}},
+      Step.Open{cap}, most} : Step.Reading}
+
+def line_again(rest, c, f, cap, most, text):
+  match c:
+    case Http.NoCut{}:
+      %Equal.sym(String, Spec.wire.join([rest]), rest, one_piece(rest))
+        : {Step.Reading{Step.Body{Http.Walking{Http.Hold{1n+f, _}}},
+            Step.Open{cap}, most}
+          == Step.Reading{Step.Body{Http.Walking{Http.Hold{1n+f, rest}}},
+            Step.Open{cap}, most} : Step.Reading}
+      {==}
+    case Http.Cut{before, after}:
+      %Equal.sym(String, Spec.wire.join([rest]), rest, one_piece(rest))
+        : {Step.Reading{Step.Body{Http.Walking{Http.Hold{1n+f, _}}},
+            Step.Open{cap}, most}
+          == Step.Reading{Step.Body{Http.Walking{Http.Hold{1n+f, rest}}},
+            Step.Open{cap}, most} : Step.Reading}
+      {==}
+
+def Laws.past_read(h, g, most, text):
+  match h g:
+    case Http.Walking{Http.Hold{1n+f, +rest}} Step.Open{cap}:
+      line_again(rest, Http.divide(rest, "\r\n"), f, cap, most, text)
+    case Http.Walking{Http.Hold{0n, rest}} g2:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Heading{}:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Shut{status}:
+      {==}
+    case Http.Walking{Http.Ended{}} g2:
+      {==}
+    case Http.Walking{Http.Owed{f, owed}} g2:
+      {==}
+    case Http.Walking{Http.Tail{f, left, rest}} g2:
+      {==}
+    case Http.Heads{fuel, asked, raw} g2:
+      {==}
+    case Http.Whole{} g2:
+      {==}
+    case Http.Never{} g2:
+      {==}
+    case Http.Count{n, have} g2:
+      {==}
+
+def Laws.past_heard(h, g, most, b, octets, none):
+  match h g:
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Open{cap}:
+      M1.eq.bit.absurd(&2, {Step.step.stand.quiet(Step.step.stand(Step.Reading{
+          Step.Body{Http.Walking{Http.Hold{1n+f, rest}}}, Step.Open{cap}, most}),
+        b, octets) == False{} : Bool}, none)
+    case Http.Walking{Http.Hold{0n, rest}} g2:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Heading{}:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Shut{status}:
+      {==}
+    case Http.Walking{Http.Ended{}} g2:
+      {==}
+    case Http.Walking{Http.Owed{f, owed}} g2:
+      {==}
+    case Http.Walking{Http.Tail{f, left, rest}} g2:
+      {==}
+    case Http.Heads{fuel, asked, raw} g2:
+      {==}
+    case Http.Whole{} g2:
+      {==}
+    case Http.Never{} g2:
+      {==}
+    case Http.Count{n, have} g2:
+      {==}
 
 def Laws.long_heard(raw, most, b, octets, big):
   %Equal.sym(Bool, Nat.is_lt(octets, 65536n), False{}, big)
@@ -269,15 +343,65 @@ def Laws.long_heard(raw, most, b, octets, big):
       "\r\n\r\n"))) == False{} : Bool}
   {==}
 
+law line_most:
+  for c: Http.Cut
+  for +rest: String
+  for +f: Nat
+  for +cap: Nat
+  for +most: Nat
+  {Step.step.stand.most(Step.step.stand.line(rest, c, f, cap, most)) == most
+    : Nat}
+
+def line_most(c, rest, f, cap, most):
+  match c:
+    case Http.NoCut{}:
+      {==}
+    case Http.Cut{before, after}:
+      {==}
+
+# whatever the walk and the gate, the limit is kept
+law body_most:
+  for h: Http.Hear
+  for g: Step.Gate
+  for +most: Nat
+  {Step.step.stand.most(Step.step.stand.body(h, g, most)) == most : Nat}
+
+def body_most(h, g, most):
+  match h g:
+    case Http.Walking{Http.Hold{1n+f, +rest}} Step.Open{cap}:
+      line_most(Http.divide(rest, "\r\n"), rest, f, cap, most)
+    case Http.Walking{Http.Hold{0n, rest}} g2:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Heading{}:
+      {==}
+    case Http.Walking{Http.Hold{1n+f, rest}} Step.Shut{status}:
+      {==}
+    case Http.Walking{Http.Ended{}} g2:
+      {==}
+    case Http.Walking{Http.Owed{f, owed}} g2:
+      {==}
+    case Http.Walking{Http.Tail{f, left, rest}} g2:
+      {==}
+    case Http.Heads{fuel, asked, raw} g2:
+      {==}
+    case Http.Whole{} g2:
+      {==}
+    case Http.Never{} g2:
+      {==}
+    case Http.Count{n, have} g2:
+      {==}
+
 def Laws.most_kept(r):
   match r:
     case Step.Reading{wait, gate, most}:
-      match wait gate:
-        case Step.Head{raw} Step.Heading{}:
-          {==}
-        case Step.Head{raw} Step.Open{cap}:
-          {==}
-        case Step.Head{raw} Step.Shut{status}:
-          {==}
-        case Step.Body{h} g:
-          {==}
+      match wait:
+        case Step.Head{raw}:
+          match gate:
+            case Step.Heading{}:
+              {==}
+            case Step.Open{cap}:
+              {==}
+            case Step.Shut{status}:
+              {==}
+        case Step.Body{h}:
+          body_most(h, gate, most)

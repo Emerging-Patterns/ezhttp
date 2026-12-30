@@ -54,7 +54,9 @@
 # it stands (`step.read.more` of each receive's octets, or how many octets
 # there are of a body whose length is known; of a request whose head has not
 # ended only the end of its text, `step.stand`, the pieces put together once
-# it has, laws/HeadInPiecesSearchedOnce.bend), until `step.wait.done` or
+# it has, laws/HeadInPiecesSearchedOnce.bend, and so of an unended size line
+# or trailer section of a chunked body,
+# laws/ChunkLineInPiecesSearchedOnce.bend), until `step.wait.done` or
 # `held.there` says nothing more is needed
 # (laws/RequestReadUntilWhole.bend), the peer closes, or 65536 receives have
 # been made, each receive with the deadline `step.time.ms` gives it by what
@@ -325,8 +327,9 @@ def server.read.seen(
     Expect.expect.text(Step.step.read.wait(r), text),
     s => p => w => u => rest(s)(p)(Step.step.stand(w))(u))
 
-# a head that goes on is kept without being read
-# (laws/HeadInPiecesSearchedOnce.bend); anything else is seen to
+# a head or a line that goes on is kept without being read
+# (laws/HeadInPiecesSearchedOnce.bend,
+# laws/ChunkLineInPiecesSearchedOnce.bend); anything else is seen to
 def server.read.piece(
   sock: Socket,
   +ps: List<&2, String>,

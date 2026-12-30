@@ -5,6 +5,7 @@ import Base
 import ./http.bend as Http
 import ./next.bend as Next
 import ./qs.bend as Qs
+import ./wirespec.bend as Spec
 
 # what a request asks of the server: answer it now, or call the handler
 type Step is Data:
@@ -989,7 +990,8 @@ def step.continues(r: Reading, asks: Bool) -> Bool:
   Reading{wait, gate, most} = r
   Bool.and(Bool.not(step.gate.shut(gate)), asks)
 
-# --- a head that arrives in pieces (laws/HeadInPiecesSearchedOnce.bend) ---
+# --- a head or a line of a chunked body that arrives in pieces ---
+# laws/HeadInPiecesSearchedOnce.bend, laws/ChunkLineInPiecesSearchedOnce.bend
 
 # the end of an unended head that the next piece is searched with: its last 3
 # characters, as the blank line has 4
@@ -998,10 +1000,49 @@ def step.tail(+s: String) -> String:
 
 # what the server keeps of a request between two receives: of one whose head
 # has not ended, only the end of what there is of it (the pieces have all of
-# it) and the limit on its body; of any other, where it stands
+# it) and the limit on its body; of one inside a size line or the trailer
+# section of a chunked body, what ends it (`pat`), the end of what there is of
+# it and its octets, the walk's fuel less 1, its pieces (the last first), and
+# the limits; of any other, where it stands
 type Stand is Data:
   Unended{tail: String, most: Nat}
+  Unline{pat: String, tail: String, size: Nat, fuel: Nat,
+    line: List<&2, String>, cap: Nat, most: Nat}
   Stands{reading: Reading}
+
+# what is kept of an unended line, `rest`, whose end is looked for in `from`
+def step.unline(
+  pat: String,
+  from: String,
+  +rest: String,
+  fuel: Nat,
+  cap: Nat,
+  most: Nat
+) -> Stand:
+  Unline{pat, step.tail(from), String.length(rest), fuel, [rest], cap, most}
+
+# the walk waits at a size line, or, that line having ended, at the trailer
+# section, which ends at a blank line counted from the size line's CRLF
+def step.stand.line(
+  +rest: String,
+  c: Http.Cut,
+  fuel: Nat,
+  cap: Nat,
+  most: Nat
+) -> Stand:
+  match c:
+    case Http.NoCut{}:
+      step.unline("\r\n", rest, rest, fuel, cap, most)
+    case Http.Cut{before, after}:
+      step.unline("\r\n\r\n", "\r\n" ++ after, rest, fuel, cap, most)
+
+# what is kept of a request past its head
+def step.stand.body(h: Http.Hear, g: Gate, most: Nat) -> Stand:
+  match h g:
+    case Http.Walking{Http.Hold{1n+fuel, +rest}} Open{cap}:
+      step.stand.line(rest, Http.divide(rest, "\r\n"), fuel, cap, most)
+    case x y:
+      Stands{Reading{Body{x}, y, most}}
 
 # what is kept of a request that stands at `r`
 def step.stand(r: Reading) -> Stand:
@@ -1009,8 +1050,10 @@ def step.stand(r: Reading) -> Stand:
   match wait gate:
     case Head{raw} Heading{}:
       Unended{step.tail(raw), most}
-    case w g:
-      Stands{Reading{w, g, most}}
+    case Head{raw} g:
+      Stands{Reading{Head{raw}, g, most}}
+    case Body{h} g:
+      step.stand.body(h, g, most)
 
 # whether a text is one with no blank line in it
 def step.unbroken(c: Http.Cut) -> Bool:
@@ -1020,30 +1063,42 @@ def step.unbroken(c: Http.Cut) -> Bool:
     case Http.Cut{before, after}:
       False{}
 
-# whether `text` more leaves a head unended and within its limit, `octets` in
-# all: then there is nothing to do but keep it
-def step.stand.quiet(s: Stand, text: String, +octets: Nat) -> Bool:
+# whether `text` more leaves a head or a line unended and within its limits,
+# `octets` in all: then there is nothing to do but keep it
+def step.stand.quiet(s: Stand, +text: String, +octets: Nat) -> Bool:
   match s:
     case Unended{tail, most}:
       Bool.and(Nat.is_lt(octets, step.head.most()),
         step.unbroken(Http.divide(tail ++ text, "\r\n\r\n")))
+    case Unline{pat, tail, size, fuel, line, cap, most}:
+      Bool.and(
+        Nat.is_lt(Nat.add(String.length(text), size), step.head.most()),
+        Bool.and(Bool.not(step.large(cap, octets)),
+          Bool.not(String.contains(tail ++ text, pat))))
     case Stands{r}:
       False{}
 
 # what is kept once such a text has arrived
-def step.stand.more(s: Stand, text: String) -> Stand:
+def step.stand.more(s: Stand, +text: String) -> Stand:
   match s:
     case Unended{tail, most}:
       Unended{step.tail(tail ++ text), most}
+    case Unline{pat, tail, size, fuel, line, cap, most}:
+      +n = String.length(text)
+      Unline{pat, step.tail(tail ++ text), Nat.add(n, size), Nat.add(n, fuel),
+        text <> line, cap, most}
     case Stands{r}:
       Stands{r}
 
 # where the request stands, given all the text of it, which only an unended
-# head needs
+# head needs; a line's pieces are put together here, once
 def step.stand.reading(s: Stand, raw: Unit -> String) -> Reading:
   match s:
     case Unended{tail, most}:
       Reading{Head{raw(Unit{})}, Heading{}, most}
+    case Unline{pat, tail, size, fuel, line, cap, most}:
+      Reading{Body{Http.Walking{Http.Hold{1n+fuel, Spec.wire.join(line)}}},
+        Open{cap}, most}
     case Stands{r}:
       r
 
@@ -1051,6 +1106,8 @@ def step.stand.reading(s: Stand, raw: Unit -> String) -> Reading:
 def step.stand.most(s: Stand) -> Nat:
   match s:
     case Unended{tail, most}:
+      most
+    case Unline{pat, tail, size, fuel, line, cap, most}:
       most
     case Stands{r}:
       step.read.most(r)

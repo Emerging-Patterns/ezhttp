@@ -55,6 +55,7 @@ import ./laws/ChunkedBodyNeedsLastChunk.bend as ChunkedBodyNeedsLastChunk
 import ./laws/ChunkSizeHasAtMostElevenDigits.bend as ChunkSizeHasAtMostElevenDigits
 import ./laws/ChunkSizeHexIgnoresCase.bend as ChunkSizeHexIgnoresCase
 import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
+import ./laws/ChunkLineInPiecesSearchedOnce.bend as ChunkLineInPiecesSearchedOnce
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
 import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
