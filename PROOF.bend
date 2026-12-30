@@ -21,6 +21,7 @@ import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension
 import ./proofs/ChunkedBodyJoinsChunks.bend as PChunkedBodyJoinsChunks
 import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
+import ./proofs/ClientAnswersWhatItHeard.bend as PClientAnswersWhatItHeard
 import ./proofs/ClientsGetBoundedTime.bend as PClientsGetBoundedTime
 import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal

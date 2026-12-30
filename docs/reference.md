@@ -49,6 +49,33 @@ def main() -> IO(Client.Response):
 
 Malformed requests are answered `400` before reaching the handler. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.
 
+## In a proof
+
+A proof that loads foreign code fails (`N defs rely on unsafe or foreign code`), even when it does not use it. `main.bend` has the sockets behind it, so a law or a proof of your own cannot import it, nor a module that does. Import the file a type or a function lives in instead; none of these reaches a socket, and ezhttp's own proof gate fails the day one does:
+
+| File | What it has |
+| :-- | :-- |
+| `src/http.bend` | `Request`, `Reply`, `Header` and the parsing of both messages |
+| `src/client.bend` | `Response`, `client.timed_out`, `client.text` |
+| `src/url.bend`, `src/pct.bend`, `src/qs.bend` | URLs, percent-encoding, query strings |
+| `src/body.bend`, `src/form.bend` | request bodies, multipart forms |
+| `src/auth.bend`, `src/cookie.bend`, `src/echo.bend`, `src/cache.bend`, `src/cors.bend` | credentials, cookies, caching, CORS |
+| `src/html.bend`, `src/unescape.bend` | HTML escaping and character references |
+
+Keep the program's `main`, and the calls to `http.get` or `http.serve`, in a module no proof imports. A handler and what is read off a response can then be proven:
+
+```bend
+import ezhttp@X.Y.Z.0/src/http.bend as Http
+
+law health_answers:
+  for headers: List<&2, Http.Header>
+  for body: String
+  {handle(Http.Request{"GET", "/health", headers, body})
+    == Http.Reply{200, [], "ok"} : Http.Reply}
+```
+
+The exceptions are `Server.Req` and `Server.Answer`, what a `_with` handler takes and answers: they are in `src/server.bend`, beside the sockets. Let such a handler call one of `Http.Request` and `Http.Reply`, and prove that one.
+
 ## Helpers
 
 - **URL encoding & queries:** `quote_path`, `quote_component`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode(pairs)`, `parse_query(text)`, `query_get(pairs, name)`, `target_path(target)`, `target_query(target)`.

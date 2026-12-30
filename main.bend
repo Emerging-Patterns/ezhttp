@@ -10,6 +10,7 @@ import ./src/http.bend as Http
 import ./src/body.bend as Body
 import ./src/form.bend as Form
 import ./src/client.bend as Client
+import ./src/fetch.bend as Fetch
 import ./src/pool.bend as Pool
 import ./src/server.bend as Server
 import ./src/cookie.bend as Cookie
@@ -222,14 +223,14 @@ def cookie_from_headers(headers: List<&2, Http.Header>) -> String:  # noqa: L001
 
 # GET with no extra headers
 def http.get(url: String) -> IO(Client.Response):
-  Client.client.get(url, [])
+  Fetch.client.get(url, [])
 
 # GET with headers
 def http.get_with(
   url: String,
   headers: List<&2, Http.Header>
 ) -> IO(Client.Response):
-  Client.client.get(url, headers)
+  Fetch.client.get(url, headers)
 
 # GET with headers and a timeout in milliseconds that bounds connecting,
 # sending and receiving; with `follow`, redirects are followed (GET only, at
@@ -240,7 +241,7 @@ def http.get_opts(
   timeout_ms: U32,
   follow: Bool
 ) -> IO(Client.Response):
-  Client.client.get.opts(url, headers, timeout_ms, follow)
+  Fetch.client.get.opts(url, headers, timeout_ms, follow)
 
 # a pool that keeps up to `room` connections open between GETs, so that a
 # server asked for many things is not connected to anew for each
@@ -281,7 +282,7 @@ def http.request_opts(
   timeout_ms: U32,
   follow: Bool
 ) -> IO(Client.Response):
-  Client.client.request.opts(method, url, headers, body, timeout_ms, follow)
+  Fetch.client.request.opts(method, url, headers, body, timeout_ms, follow)
 
 # POST with headers, a body and a timeout in milliseconds; redirects are not
 # followed
@@ -324,18 +325,18 @@ def body_text(bytes: Bytes.Bytes) -> String:  # noqa: L001 re-export of Client.c
 
 # HEAD with no extra headers
 def http.head(url: String) -> IO(Client.Response):
-  Client.client.head(url, [])
+  Fetch.client.head(url, [])
 
 # HEAD with headers
 def http.head_with(
   url: String,
   headers: List<&2, Http.Header>
 ) -> IO(Client.Response):
-  Client.client.head(url, headers)
+  Fetch.client.head(url, headers)
 
 # POST with a body and no extra headers
 def http.post(url: String, body: Body.Body) -> IO(Client.Response):
-  Client.client.post(url, [], body)
+  Fetch.client.post(url, [], body)
 
 # POST with headers and a body
 def http.post_with(
@@ -343,11 +344,11 @@ def http.post_with(
   headers: List<&2, Http.Header>,
   body: Body.Body
 ) -> IO(Client.Response):
-  Client.client.post(url, headers, body)
+  Fetch.client.post(url, headers, body)
 
 # PUT with a body and no extra headers
 def http.put(url: String, body: Body.Body) -> IO(Client.Response):
-  Client.client.put(url, [], body)
+  Fetch.client.put(url, [], body)
 
 # PUT with headers and a body
 def http.put_with(
@@ -355,11 +356,11 @@ def http.put_with(
   headers: List<&2, Http.Header>,
   body: Body.Body
 ) -> IO(Client.Response):
-  Client.client.put(url, headers, body)
+  Fetch.client.put(url, headers, body)
 
 # DELETE with a body and no extra headers
 def http.delete(url: String, body: Body.Body) -> IO(Client.Response):
-  Client.client.delete(url, [], body)
+  Fetch.client.delete(url, [], body)
 
 # DELETE with headers and a body
 def http.delete_with(
@@ -367,18 +368,18 @@ def http.delete_with(
   headers: List<&2, Http.Header>,
   body: Body.Body
 ) -> IO(Client.Response):
-  Client.client.delete(url, headers, body)
+  Fetch.client.delete(url, headers, body)
 
 # OPTIONS with no extra headers
 def http.options(url: String) -> IO(Client.Response):
-  Client.client.options(url, [])
+  Fetch.client.options(url, [])
 
 # OPTIONS with headers
 def http.options_with(
   url: String,
   headers: List<&2, Http.Header>
 ) -> IO(Client.Response):
-  Client.client.options(url, headers)
+  Fetch.client.options(url, headers)
 
 # listen on host:port and serve up to `limit` connections
 def http.serve(

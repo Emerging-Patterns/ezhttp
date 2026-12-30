@@ -2,7 +2,7 @@
 # client builds carries exactly that method, and the request it carries
 # opens with exactly `<method> <path> HTTP/1.1` and CRLF; the client reads
 # the answer by the exchange's method (laws/ResponseCompleteByFraming.bend),
-# timed or not (trusted in src/client.bend).
+# timed or not (trusted in src/fetch.bend).
 #
 # also rests on: laws/RequestLineAndHost.bend
 import Base

@@ -11,7 +11,7 @@
 # (laws/RequestLineAndHost.bend, laws/OctetBodiesSentUnchanged.bend). A GET
 # over a pool is judged the same way (laws/KeptGetIsAGet.bend). The client
 # and the pool send what `wire.plan` and `wire.plan.kept` decide (trusted in
-# src/client.bend, trusted in src/pool.bend). A redirect is judged like any
+# src/fetch.bend, trusted in src/pool.bend). A redirect is judged like any
 # other URL, so a server cannot have such a request sent either.
 #
 # also rests on: laws/ReplyFieldsKeepTheirLine.bend (what a value may hold)

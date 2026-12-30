@@ -30,6 +30,12 @@
 # with no prose yet (laws/UrlPathIsAbsolute.bend,
 # laws/CacheReadsKnownDirectives.bend).
 #
+# What a proof can import: a proof that loads foreign code, used or not, fails.
+# ezhttp's is behind src/wire.bend, src/nodelay.bend, src/fetch.bend,
+# src/pool.bend and src/server.bend, and so behind main.bend; every other file
+# in src/ has none. These laws load all of those, so the gate fails the day one
+# of them does.
+#
 # Commits before these files name guarantees by the requirement IDs of
 # docs/SPEC.md, the table these files replaced.
 import Base
@@ -52,6 +58,7 @@ import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
 import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
+import ./laws/ClientAnswersWhatItHeard.bend as ClientAnswersWhatItHeard
 import ./laws/ClientsGetBoundedTime.bend as ClientsGetBoundedTime
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
