@@ -46,6 +46,7 @@ import ./laws/BareRepliesWriteHeadOnly.bend as BareRepliesWriteHeadOnly
 import ./laws/Base64PadsFinalQuantum.bend as Base64PadsFinalQuantum
 import ./laws/BasicIsBase64OfUserPassword.bend as BasicIsBase64OfUserPassword
 import ./laws/BearerIsAuthorization.bend as BearerIsAuthorization
+import ./laws/BlankLineBeforeRequest.bend as BlankLineBeforeRequest
 import ./laws/CacheReadsKnownDirectives.bend as CacheReadsKnownDirectives
 import ./laws/CacheRecordsExpires.bend as CacheRecordsExpires
 import ./laws/CacheRecordsMaxAge.bend as CacheRecordsMaxAge

@@ -49,7 +49,7 @@ def expect.cut(c: Http.Cut) -> Bool:
 def expect.text(w: Step.Wait, b: String) -> Bool:
   match w:
     case Step.Head{raw}:
-      expect.cut(Http.divide(raw ++ b, "\r\n\r\n"))
+      expect.cut(Http.ask.open(Http.divide(raw ++ b, "\r\n\r\n")))
     case Step.Body{_h}:
       False{}
 

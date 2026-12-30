@@ -19,7 +19,7 @@ law more_at:
   for +b: String
   for c: Http.Cut
   for ec: {c == Http.divide(a, "\r\n\r\n") : Http.Cut}
-  {Step.step.wait.more(Step.step.wait.at(a, c), b)
+  {Step.step.wait.more(Step.step.wait.at(a, Http.ask.open(c)), b)
     == Step.step.wait.of(a ++ b) : Step.Wait}
 
 def more_at(a, b, c, ec):
@@ -27,7 +27,8 @@ def more_at(a, b, c, ec):
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      +f = Step.step.frame.head(Http.head.fault(before), String.lines(before))
+      +f = Step.step.frame.head(Http.head.fault(Http.head.open(before)),
+        String.lines(Http.head.open(before)))
       Equal.trans(Step.Wait,
         Step.Body{Http.hear.more(Http.hear.body(f, after), b)},
         Step.Body{Http.hear.body(f, after ++ b)}, Step.step.wait.of(a ++ b),
@@ -39,7 +40,8 @@ def more_at(a, b, c, ec):
             W.hm.body(f, after, b))),
         Equal.sym(Step.Wait, Step.step.wait.of(a ++ b),
           Step.Body{Http.hear.body(f, after ++ b)},
-          Equal.cong(Http.Cut, Step.Wait, x => Step.step.wait.at(a ++ b, x),
+          Equal.cong(Http.Cut, Step.Wait, x => Step.step.wait.at(a ++ b,
+            Http.ask.open(x)),
             Http.divide(a ++ b, "\r\n\r\n"), Http.Cut{before, after ++ b},
             Settled.cut_more(a, "\r\n\r\n", b, before, after, ec))))
 
@@ -358,8 +360,8 @@ law final_at:
   for +b: String
   for c: Http.Cut
   for +ec: {c == Http.divide(a, "\r\n\r\n") : Http.Cut}
-  for e: {True{} == Step.step.wait.done(Step.step.wait.at(a, c)) : Bool}
-  {Http.ask(a ++ b) == Http.ask.cut(c) : Http.Request}
+  for e: {True{} == Step.step.wait.done(Step.step.wait.at(a, Http.ask.open(c))) : Bool}
+  {Http.ask(a ++ b) == Http.ask.cut(Http.ask.open(c)) : Http.Request}
 
 def final_at(a, b, c, ec, e):
   match c:
@@ -368,13 +370,16 @@ def final_at(a, b, c, ec, e):
         : Http.Request}, Equal.sym(Bool, True{}, False{}, e))
     case Http.Cut{+before, +after}:
       Equal.trans(Http.Request, Http.ask(a ++ b),
-        Http.ask.sound(Http.head.fault(before), String.lines(before),
+        Http.ask.sound(Http.head.fault(Http.head.open(before)),
+          String.lines(Http.head.open(before)),
           after ++ b),
-        Http.ask.sound(Http.head.fault(before), String.lines(before), after),
-        Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(x),
+        Http.ask.sound(Http.head.fault(Http.head.open(before)),
+          String.lines(Http.head.open(before)), after),
+        Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(Http.ask.open(x)),
           Http.divide(a ++ b, "\r\n\r\n"), Http.Cut{before, after ++ b},
           Settled.cut_more(a, "\r\n\r\n", b, before, after, ec)),
-        sound_final(Http.head.fault(before), String.lines(before), after, b,
+        sound_final(Http.head.fault(Http.head.open(before)),
+          String.lines(Http.head.open(before)), after, b,
           e))
 
 def Laws.wait_final(a, b, e):
@@ -665,15 +670,17 @@ def sound_open(fault, ls, body, e):
 law open_at:
   for +a: String
   for c: Http.Cut
-  for e: {False{} == Step.step.wait.done(Step.step.wait.at(a, c)) : Bool}
-  {Bool.or(Arr.bad(Http.ask.cut(c)), Arr.trailing.of(c)) == True{} : Bool}
+  for e: {False{} == Step.step.wait.done(Step.step.wait.at(a,
+    Http.ask.open(c))) : Bool}
+  {Bool.or(Arr.bad(Http.ask.cut(Http.ask.open(c))), Arr.trailing.of(c)) == True{} : Bool}
 
 def open_at(a, c, e):
   match c:
     case Http.NoCut{}:
       {==}
     case Http.Cut{+before, +after}:
-      sound_open(Http.head.fault(before), String.lines(before), after, e)
+      sound_open(Http.head.fault(Http.head.open(before)),
+        String.lines(Http.head.open(before)), after, e)
 
 def Laws.wait_open(a, e):
   open_at(a, Http.divide(a, "\r\n\r\n"), e)

@@ -434,7 +434,7 @@ law whole_taken:
   for +old: Bool
   for +left: String
   for +ec: {Http.Cut{before, after} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
-  for t: After(before, after, r, old, left)
+  for t: After(Http.head.open(before), after, r, old, left)
   (&t: String -> ({t ++ left == raw : String} & (@z: String ->
     {Step.step.asked(t ++ z) == Step.Asked{req, Next.Goes{old, z}}
       : Step.Heard})))
@@ -457,9 +457,9 @@ def whole_taken(raw, before, after, req, r, er, old, left, ec, t):
       %Equal.sym(Http.Cut, Http.divide(before ++ (crlf ++ (a ++ z)), crlf),
         Http.Cut{before, a ++ z},
         Cut.again(raw, '\r', "\n\r\n", before, after, a ++ z, ec))
-        : {Step.step.asked.cut(_) == Step.Asked{req, Next.Goes{old, z}}
+        : {Step.step.asked.cut(Http.ask.open(_)) == Step.Asked{req, Next.Goes{old, z}}
           : Step.Heard}
-      %er : {Step.step.asked.cut(Http.Cut{before, a ++ z})
+      %er : {Step.step.asked.cut(Http.Cut{Http.head.open(before), a ++ z})
         == Step.Asked{_, Next.Goes{old, z}} : Step.Heard}
       k(z)))
 
@@ -470,8 +470,8 @@ law taken_at:
   for +req: Http.Request
   for +old: Bool
   for +left: String
-  for +e: {Step.Asked{req, Next.Goes{old, left}} == Step.step.asked.cut(c)
-    : Step.Heard}
+  for +e: {Step.Asked{req, Next.Goes{old, left}}
+    == Step.step.asked.cut(Http.ask.open(c)) : Step.Heard}
   (&t: String -> ({t ++ left == raw : String} & (@z: String ->
     {Step.step.asked(t ++ z) == Step.Asked{req, Next.Goes{old, z}}
       : Step.Heard})))
@@ -486,11 +486,12 @@ def taken_at(raw, c, ec, req, old, left, e):
           heard_next(req, old, left, Http.ask.cut(Http.NoCut{}), Next.Ends{},
             e)))
     case Http.Cut{+before, +after}:
-      +ls = String.lines(before)
-      +r = Http.ask.lined(before, ls, after)
-      +n = Next.next.of(Step.step.bad(r), before, ls, after)
+      +head = Http.head.open(before)
+      +ls = String.lines(head)
+      +r = Http.ask.lined(head, ls, after)
+      +n = Next.next.of(Step.step.bad(r), head, ls, after)
       whole_taken(raw, before, after, req, r, heard_request(req, old, left, r,
-        n, e), old, left, ec, after_taken(before, ls, after, old, left, {==},
+        n, e), old, left, ec, after_taken(head, ls, after, old, left, {==},
         heard_next(req, old, left, r, n, e)))
 
 def Laws.taken(raw, req, old, left, e):
@@ -510,7 +511,7 @@ def asked_at(c):
       {==}
 
 def Laws.asked_request(raw):
-  asked_at(Http.divide(raw, "\r\n\r\n"))
+  asked_at(Http.ask.open(Http.divide(raw, "\r\n\r\n")))
 
 law whole_at:
   for +raw: String
@@ -541,7 +542,7 @@ def whole_at(raw, c, req, old, left, e):
             el))))
 
 def Laws.goes_whole(raw, req, old, left, e):
-  whole_at(raw, Http.divide(raw, "\r\n\r\n"), req, old, left, e)
+  whole_at(raw, Http.ask.open(Http.divide(raw, "\r\n\r\n")), req, old, left, e)
 
 law bad_at:
   for c: Http.Cut
@@ -560,7 +561,7 @@ def bad_at(c, why, e):
       {==}
 
 def Laws.bad_ends(raw, why, e):
-  bad_at(Http.divide(raw, "\r\n\r\n"), why, e)
+  bad_at(Http.ask.open(Http.divide(raw, "\r\n\r\n")), why, e)
 
 # --- where a body ends ---
 

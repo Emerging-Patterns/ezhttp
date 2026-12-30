@@ -2126,6 +2126,28 @@ def ask.sound(
 def ask.lined(before: String, +ls: List<&2, String>, body: String) -> Request:
   ask.sound(head.fault.of(before, ls), ls, body)
 
+# a head without the CRLF it starts with, once it is known whether it does
+def head.open.step(blank: Bool, +before: String) -> String:
+  match blank:
+    case True{}:
+      String.drop(before, 2n)
+    case False{}:
+      before
+
+# a head without the CRLF it starts with: some clients send one after a body,
+# where the next request starts (RFC 9112 §2.2)
+def head.open(+before: String) -> String:
+  head.open.step(String.starts_with(before, "\r\n"), before)
+
+# a request's text divided into its head and what is after it, without a blank
+# line before it (laws/BlankLineBeforeRequest.bend)
+def ask.open(c: Cut) -> Cut:
+  match c:
+    case NoCut{}:
+      NoCut{}
+    case Cut{+before, after}:
+      Cut{head.open(before), after}
+
 # a request divided into its head and everything after the blank line
 def ask.cut(c: Cut) -> Request:
   match c:
@@ -2136,7 +2158,7 @@ def ask.cut(c: Cut) -> Request:
 
 # the method, target, headers, and body of a raw request
 def ask(raw: String) -> Request:
-  ask.cut(divide(raw, "\r\n\r\n"))
+  ask.cut(ask.open(divide(raw, "\r\n\r\n")))
 
 # a parsed request on one line, for a test to read
 def ask.show(r: Request) -> String:
