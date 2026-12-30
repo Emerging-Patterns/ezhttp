@@ -86,6 +86,25 @@ let
     ezhttp-http-check | tee $out
   '';
 
+  # A client that waits for `100 Continue` longer than it has in all gets its
+  # answer, whether its body has a length or is chunked. That it is sent when
+  # it should be is laws/ContinueIsSentWhenAsked.bend's; this is that it is sent.
+  expectContinue = pkgs.runCommand "ezhttp-expect-continue" {
+    nativeBuildInputs = [ pkgs.curl ];
+    __darwinAllowLocalNetworking = true;
+  } ''
+    ${webProgram} &
+    at=http://127.0.0.1:3000
+    for _ in {1..100}; do curl -s -m 1 -o /dev/null $at && break; sleep 0.1; done
+    for framing in "X-Framing: length" "Transfer-Encoding: chunked"; do
+      curl -sS -m 10 --expect100-timeout 30 -o reply -D head \
+        -H "Expect: 100-continue" -H "$framing" --data-binary '{"items":' $at/deserialization
+      grep -F "100 Continue" head
+    done
+    kill $!
+    touch $out
+  '';
+
   # A program may hold two versions of ezhttp, when one of its dependencies
   # imports another version than it does. Both copies of the foreign code are
   # then in one C file, and have to compile there.
@@ -168,5 +187,6 @@ in
     http = httpCheck;
     web = web.check { program = webProgram; };
     two-copies = twoCopies;
+    expect-continue = expectContinue;
   };
 }

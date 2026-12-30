@@ -6,7 +6,7 @@ Each guarantee is one file under [laws/](../laws/), proved by the file of the sa
 
 - **RFC 3986 (URI):** lowercased scheme (§3.1), `//` authority (§3), userinfo stripped (§3.2.1), IPv4 and bracketed IPv6 hosts (§3.2.2), explicit ports `0..65535` or scheme defaults 80/443 (§3.2.3), absolute path with trailing slash preserved (§3.3), query preserved and fragment dropped (§3.4–3.5), percent-encoding per §2.1/§2.3 and UTF-8 bytes (RFC 3629).
 - **RFC 2818 (HTTP over TLS):** `https` selects TLS and port 443 (handshake via `bend-kit-wire`).
-- **RFC 9110 (HTTP Semantics):** case-insensitive field names (§5.1), OWS trimmed (§5.5), `Host` on every HTTP/1.1 client request (§7.2), exact octet `Content-Length` (§8.6), safe/idempotent methods (§9.2–9.3), standard reason phrases (§15), empty bodies for HEAD/204/304, `408` for late requests (§15.5.9).
+- **RFC 9110 (HTTP Semantics):** case-insensitive field names (§5.1), OWS trimmed (§5.5), `Host` on every HTTP/1.1 client request (§7.2), exact octet `Content-Length` (§8.6), safe/idempotent methods (§9.2–9.3), standard reason phrases (§15), empty bodies for HEAD/204/304, `100 Continue` for a client that expects it (§10.1.1), `408` for late requests (§15.5.9).
 - **RFC 9112 (HTTP/1.1 Syntax & Routing):** CRLF framing (§2.1), origin-form and `OPTIONS *` (§3.2), strict `Content-Length` / `Transfer-Encoding` conflict & smuggling rejection (§6.3), rejection of whitespace before header colons, obs-fold, bare CR, NUL, and missing/duplicate `Host` on server requests, chunked transfer decoding (§7.1), torn-body detection (§8), interim `1xx` skipping on client, persistent connections and pipelined requests on server (§9.3).
 - **RFC 7578 (multipart/form-data):** boundary framing, `Content-Disposition` escaping (`"`, CR, LF), refusal of colliding boundaries.
 - **RFC 4648 / 7617 / 6750 (Auth):** Base64 Basic auth and Bearer token formatting.
@@ -16,4 +16,4 @@ Each guarantee is one file under [laws/](../laws/), proved by the file of the sa
 
 ## Not claimed
 
-HTTP/2 (RFC 9113), HTTP/3 (RFC 9114), server-side TLS, server-side multipart parsing, pipelining on client, trailers, `Expect` / `100-continue` on server, shared caching or IMF-fixdate arithmetic, full browser cookie jar eviction/PSL, `allow_origin_regex`, IPv6 zone IDs, absolute-form request targets, and obs-fold unfolding.
+HTTP/2 (RFC 9113), HTTP/3 (RFC 9114), server-side TLS, server-side multipart parsing, pipelining on client, trailers, an expectation other than `100-continue`, shared caching or IMF-fixdate arithmetic, full browser cookie jar eviction/PSL, `allow_origin_regex`, IPv6 zone IDs, absolute-form request targets, and obs-fold unfolding.
