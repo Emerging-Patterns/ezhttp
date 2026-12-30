@@ -354,7 +354,7 @@ def next_same(bad, before, ls, after, left, n, e, e_skip):
       +codings = Http.head.values(ls, "transfer-encoding")
       +lens = Http.head.values(ls, "content-length")
       when_same(Bool.and(Next.next.asked(version,
-        Http.head.values(ls, "connection")), Next.next.clear(before, ls)),
+        Http.head.values(ls, "connection")), Next.next.clear(before)),
         String.eq(version, "HTTP/1.0"),
         _u => Held.held.left(codings, lens, left),
         _u => Next.next.left(codings, lens, Next.next.most(), after),

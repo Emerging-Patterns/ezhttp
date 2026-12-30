@@ -157,7 +157,7 @@ def of_lined(old, left, bad, before, ls, after, e):
 def may(+before: String, +ls: List<&2, String>) -> Bool:
   +version = Http.version.of(Http.first(ls))
   Bool.and(Next.next.asked(version, Http.head.values(ls, "connection")),
-    Next.next.clear(before, ls))
+    Next.next.clear(before))
 
 def is_old(+ls: List<&2, String>) -> Bool:
   String.eq(Http.version.of(Http.first(ls)), "HTTP/1.0")

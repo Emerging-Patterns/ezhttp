@@ -33,7 +33,7 @@ def Laws.asked_other(version, options, e, f):
   Settled.and_false(Bool.not(Next.next.option(options, "close")))
 
 def Laws.unasked_ends(before, ls, after, e):
-  %e : {Next.next.when(Bool.and(_, Next.next.clear(before, ls)),
+  %e : {Next.next.when(Bool.and(_, Next.next.clear(before)),
     String.eq(Http.version.of(Http.first(ls)), "HTTP/1.0"),
     _u => Next.next.left(Http.head.values(ls, "transfer-encoding"),
       Http.head.values(ls, "content-length"), Next.next.most(), after))

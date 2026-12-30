@@ -3,8 +3,8 @@
 # otherwise, and then what it takes for the body, the server would take for
 # the next request (RFC 9112 §11.2). So a request is answered and its
 # connection ends when a line of its head ends in an LF without a CR (§2.2);
-# when one of its field lines has no colon, or a name that is not a token
-# (RFC 9110 §5.1, §5.6.2); when it has more than one Content-Length, one
+# when one of its header lines is not a name, a colon and a value
+# (laws/HeaderLinesHaveNames.bend says which are); when it has more than one Content-Length, one
 # beside a Transfer-Encoding, or more than one Transfer-Encoding (RFC 9112
 # §6.3); when its Transfer-Encoding is anything but the word `chunked`; when a
 # chunk's size line holds more than the size (§7.1.1); when a chunk is not
@@ -14,7 +14,8 @@
 import Base
 import ../src/http.bend as Http
 import ../src/next.bend as Next
-import ./defs/CharacterAbsent.bend as D
+import ../src/step.bend as Step
+import ./defs/WhatFollows.bend as F
 
 # LAW: when nothing is known of what is left, nothing comes after a request
 law none_ends:
@@ -31,7 +32,7 @@ law unclear_ends:
   for +before: String
   for +ls: List<&2, String>
   for +after: String
-  for e: {False{} == Next.next.clear(before, ls) : Bool}
+  for e: {False{} == Next.next.clear(before) : Bool}
   {Next.next.lined(before, ls, after) == Next.Ends{} : Next.Next}
 
 # --- the head's lines ---
@@ -42,45 +43,21 @@ law bare_lf:
   for +a: String
   for +c: Char
   for +b: String
-  for +ls: List<&2, String>
   for e: {False{} == Char.is_eq(c, '\r') : Bool}
-  {Next.next.clear(a ++ SCon{c, SCon{'\n', b}}, ls) == False{} : Bool}
+  {Next.next.clear(a ++ SCon{c, SCon{'\n', b}}) == False{} : Bool}
 
-# LAW (RFC 9112 §5): nor is one with a line that is not a field, whichever it
-# is
-law not_field:
+# LAW (RFC 9112 §5): nothing comes after a request with a header line that is
+# not a name, a colon and a value, as it is refused
+law unnamed_ends:
+  for +raw: String
   for +before: String
+  for +body: String
   for +start: String
   for +ls: List<&2, String>
-  for +line: String
-  for +more: List<&2, String>
-  for +e: {False{} == Next.next.field(line, False{}) : Bool}
-  {Next.next.clear(before, start <> List.append(&2, String, ls, line <> more))
-    == False{} : Bool}
-
-# LAW (RFC 9112 §5): a line without a colon is not a field
-law field_colon:
-  for line: String
-  for +named: Bool
-  for +e: {True{} == D.avoids(line, ':') : Bool}
-  {Next.next.field(line, named) == False{} : Bool}
-
-# LAW (RFC 9110 §5.1): nor is one whose name is empty
-law field_named:
-  for +rest: String
-  {Next.next.field(":" ++ rest, False{}) == False{} : Bool}
-
-# LAW (RFC 9110 §5.6.2): nor one whose name holds a character that a token
-# must not
-law field_token:
-  for name: String
-  for +c: Char
-  for +rest: String
-  for +named: Bool
-  for +e: {True{} == D.avoids(name, ':') : Bool}
-  for +f: {False{} == Char.is_eq(c, ':') : Bool}
-  for +g: {False{} == Next.next.tchar(c) : Bool}
-  {Next.next.field(name ++ SCon{c, rest}, named) == False{} : Bool}
+  for ec: {Http.Cut{before, body} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
+  for el: {start <> ls == String.lines(before) : List<&2, String>}
+  for e: {Http.head.unnamed(ls) == True{} : Bool}
+  {F.next(Step.step.asked(raw)) == Next.Ends{} : Next.Next}
 
 # --- the framing fields ---
 

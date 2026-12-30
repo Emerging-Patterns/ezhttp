@@ -4,7 +4,12 @@ import ../src/http.bend as Http
 import ../src/next.bend as Next
 import ../src/safe.bend as Safe
 import ../laws/UnclearRequestEndsConnection.bend as Laws
-import ../laws/defs/CharacterAbsent.bend as D
+import ../src/step.bend as Step
+import ../laws/HeaderLinesHaveNames.bend as Names
+import ../laws/RequestLinesNotMisread.bend as Read
+import ../laws/RequestsTakenInTurn.bend as TurnLaws
+import ../laws/defs/HeadRefused.bend as R
+import ../laws/defs/WhatFollows.bend as F
 import ./RequestsTakenInTurn.bend as Turn
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/ChunksSettled.bend as Settled
@@ -44,7 +49,7 @@ def old(+ls: List<&2, String>) -> Bool:
   String.eq(Http.version.of(Http.first(ls)), "HTTP/1.0")
 
 def Laws.none_ends(before, ls, after, e):
-  +ok = Bool.and(asked(ls), Next.next.clear(before, ls))
+  +ok = Bool.and(asked(ls), Next.next.clear(before))
   %e : {Next.next.when(ok, old(ls), _u => _) == Next.Ends{} : Next.Next}
   when_none(ok, old(ls))
 
@@ -81,108 +86,42 @@ def lines_bare(a, c, b, cr, e):
         : {Safe.all.step(ok, _u => _) == False{} : Bool}
       step_false(ok)
 
-def Laws.bare_lf(a, c, b, ls, e):
-  match ls:
-    case []:
-      {==}
-    case start <> +t:
-      %Equal.sym(Bool, Next.next.lines(a ++ SCon{c, SCon{'\n', b}}, False{}),
-        False{}, lines_bare(a, c, b, False{}, e))
-        : {Safe.all.step(_, _u => Next.next.fields(t)) == False{} : Bool}
-      {==}
+def Laws.bare_lf(a, c, b, e):
+  lines_bare(a, c, b, False{}, e)
 
-law fields_not:
-  for ls: List<&2, String>
-  for +line: String
-  for +more: List<&2, String>
-  for +e: {False{} == Next.next.field(line, False{}) : Bool}
-  {Next.next.fields(List.append(&2, String, ls, line <> more)) == False{}
-    : Bool}
+# a request that is refused for its head ends its connection
+law refused_ends:
+  for fault: Maybe<&2, String>
+  for +raw: String
+  for +before: String
+  for +body: String
+  for +ec: {Http.Cut{before, body} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
+  for +ef: {fault == Http.head.fault(before) : Maybe<&2, String>}
+  for er: {R.refused(fault) == True{} : Bool}
+  {F.next(Step.step.asked(raw)) == Next.Ends{} : Next.Next}
 
-def fields_not(ls, line, more, e):
-  match ls:
-    case []:
-      %e : {Safe.all.step(_, _u => Next.next.fields(more)) == False{} : Bool}
-      {==}
-    case +h <> +t:
-      +ok = Next.next.field(h, False{})
-      %Equal.sym(Bool,
-        Next.next.fields(List.append(&2, String, t, line <> more)), False{},
-        fields_not(t, line, more, e))
-        : {Safe.all.step(ok, _u => _) == False{} : Bool}
-      step_false(ok)
+def refused_ends(fault, raw, before, body, ec, ef, er):
+  match fault:
+    case None{}:
+      M1.eq.bit.absurd(&2, {F.next(Step.step.asked(raw)) == Next.Ends{}
+        : Next.Next}, er)
+    case Some{+why}:
+      TurnLaws.bad_ends(raw, why, Equal.sym(Http.Request, Http.ask(raw),
+        Http.Bad{why}, Equal.trans(Http.Request, Http.ask(raw),
+          Http.ask.cut(Http.Cut{before, body}), Http.Bad{why},
+          Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(x),
+            Http.divide(raw, "\r\n\r\n"), Http.Cut{before, body},
+            Equal.sym(Http.Cut, Http.Cut{before, body},
+              Http.divide(raw, "\r\n\r\n"), ec)),
+          Read.fault_bad(before, body, why, ef))))
 
-def Laws.not_field(before, start, ls, line, more, e):
-  +ok = Next.next.lines(before, False{})
-  %Equal.sym(Bool, Next.next.fields(List.append(&2, String, ls, line <> more)),
-    False{}, fields_not(ls, line, more, e))
-    : {Safe.all.step(ok, _u => _) == False{} : Bool}
-  step_false(ok)
-
-# --- one field line ---
-
-# past a character that is no colon, the rest of the line decides
-law field_past:
-  for +h: Char
-  for +t: String
-  for +named: Bool
-  for +colon: {Char.is_eq(h, ':') == False{} : Bool}
-  for +e: {Next.next.field(t, True{}) == False{} : Bool}
-  {Next.next.field(SCon{h, t}, named) == False{} : Bool}
-
-def field_past(h, t, named, colon, e):
-  %Equal.sym(Bool, Char.is_eq(h, ':'), False{}, colon)
-    : {Next.next.field.step(_, h, named, _u => Next.next.field(t, True{}))
-      == False{} : Bool}
-  %Equal.sym(Bool, Next.next.field(t, True{}), False{}, e)
-    : {Safe.all.step(Next.next.tchar(h), _u => _) == False{} : Bool}
-  step_false(Next.next.tchar(h))
-
-law first_not:
-  for +h: Char
-  for +t: String
-  for +e: {True{} == D.avoids(SCon{h, t}, ':') : Bool}
-  {Char.is_eq(h, ':') == False{} : Bool}
-
-def first_not(h, t, e):
-  +hit = Char.is_eq(h, ':')
-  M1.eq.not.true(hit, M1.eq.and.left(Bool.not(hit), D.avoids(t, ':'),
-    Equal.sym(Bool, True{}, Bool.and(Bool.not(hit), D.avoids(t, ':')), e)))
-
-law rest_not:
-  for +h: Char
-  for +t: String
-  for +e: {True{} == D.avoids(SCon{h, t}, ':') : Bool}
-  {True{} == D.avoids(t, ':') : Bool}
-
-def rest_not(h, t, e):
-  +hit = Char.is_eq(h, ':')
-  Equal.sym(Bool, D.avoids(t, ':'), True{},
-    M1.eq.and.right(Bool.not(hit), D.avoids(t, ':'),
-      Equal.sym(Bool, True{}, Bool.and(Bool.not(hit), D.avoids(t, ':')), e)))
-
-def Laws.field_colon(line, named, e):
-  match line:
-    case SNil{}:
-      {==}
-    case SCon{+h, +t}:
-      field_past(h, t, named, first_not(h, t, e),
-        Laws.field_colon(t, True{}, rest_not(h, t, e)))
-
-def Laws.field_named(rest):
-  {==}
-
-def Laws.field_token(name, c, rest, named, e, f, g):
-  match name:
-    case SNil{}:
-      %f : {Next.next.field.step(_, c, named, _u => Next.next.field(rest,
-        True{})) == False{} : Bool}
-      %g : {Safe.all.step(_, _u => Next.next.field(rest, True{})) == False{}
-        : Bool}
-      {==}
-    case SCon{+h, +t}:
-      field_past(h, t ++ SCon{c, rest}, named, first_not(h, t, e),
-        Laws.field_token(t, c, rest, True{}, rest_not(h, t, e), f, g))
+def Laws.unnamed_ends(raw, before, body, start, ls, ec, el, e):
+  refused_ends(Http.head.fault(before), raw, before, body, ec, {==},
+    Read.fault_lines(before, start <> ls, el,
+      Equal.cong(Maybe<&2, String>, Bool, m => R.refused(m),
+        Http.head.fault.lines(start <> ls),
+        Some{"a header line is not a name, a colon and a value"},
+        Names.unnamed_refused(start, ls, e))))
 
 # --- the framing fields ---
 

@@ -57,43 +57,6 @@ def next.lines(s: String, cr: Bool) -> Bool:
       Safe.all.step(Bool.or(cr, Bool.not(Char.is_eq(h, '\n'))),
         _u => next.lines(t, Char.is_eq(h, '\r')))
 
-# whether a field name may hold this character (RFC 9110 §5.6.2)
-def next.tchar(+c: Char) -> Bool:
-  Http.search.step(Char.is_alpha(c), _u =>
-    Http.search.step(Char.is_digit(c), _v =>
-      String.contains("-_!#$%&'*+.^`|~", SCon{c, ""})))
-
-# one character of a field line: its first colon ends the name, which is to
-# have a character at least
-def next.field.step(
-  colon: Bool,
-  +h: Char,
-  named: Bool,
-  rest: Unit -> Bool
-) -> Bool:
-  match colon:
-    case True{}:
-      named
-    case False{}:
-      Safe.all.step(next.tchar(h), rest)
-
-# whether a line is a field: a name, all of it characters a name may hold,
-# then a colon; `named` says whether a character of the name came before
-def next.field(line: String, named: Bool) -> Bool:
-  match line:
-    case SNil{}:
-      False{}
-    case SCon{+h, t}:
-      next.field.step(Char.is_eq(h, ':'), h, named, _u => next.field(t, True{}))
-
-# whether every line is one
-def next.fields(ls: List<&2, String>) -> Bool:
-  match ls:
-    case []:
-      True{}
-    case h <> t:
-      Safe.all.step(next.field(h, False{}), _u => next.fields(t))
-
 # --- what is left after a request's body (laws/RequestsTakenInTurn.bend) ---
 
 # a text without its first n octets, or none when it has fewer
@@ -270,13 +233,11 @@ def next.when(ok: Bool, old: Bool, m: Unit -> Maybe<&2, String>) -> Next:
     case True{}:
       next.goes(old, m(Unit{}))
 
-# whether a head reads one way only, given its lines
-def next.clear(before: String, +ls: List<&2, String>) -> Bool:
-  match ls:
-    case []:
-      False{}
-    case _start <> t:
-      Safe.all.step(next.lines(before, False{}), _u => next.fields(t))
+# whether a head reads one way only. That each of its lines is a field with a
+# name has been seen by then: a request with another is refused
+# (laws/HeaderLinesHaveNames.bend)
+def next.clear(before: String) -> Bool:
+  next.lines(before, False{})
 
 # what comes after a request, given its head, the head's lines and what is
 # left after its body
@@ -287,7 +248,7 @@ def next.lined.by(
 ) -> Next:
   +version = Http.version.of(Http.first(ls))
   next.when(Bool.and(next.asked(version, Http.head.values(ls, "connection")),
-    next.clear(before, ls)), String.eq(version, "HTTP/1.0"), left)
+    next.clear(before)), String.eq(version, "HTTP/1.0"), left)
 
 # the same, given what arrived after the head
 def next.lined(before: String, +ls: List<&2, String>, after: String) -> Next:
