@@ -125,6 +125,7 @@ import ./laws/ExactContentLengthBodyKept.bend as ExactContentLengthBodyKept
 import ./laws/ExchangeCarriesMethod.bend as ExchangeCarriesMethod
 import ./laws/FailedEffectsLoseConnection.bend as FailedEffectsLoseConnection
 import ./laws/HeadFaultReadOnce.bend as HeadFaultReadOnce
+import ./laws/HeadWalkedAsSpecified.bend as HeadWalkedAsSpecified
 import ./laws/KeptConnectionIsOneServers.bend as KeptConnectionIsOneServers
 import ./laws/KeptGetIsAGet.bend as KeptGetIsAGet
 import ./laws/KeptOnlyWhenReadExactly.bend as KeptOnlyWhenReadExactly

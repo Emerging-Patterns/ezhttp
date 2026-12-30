@@ -57,6 +57,22 @@ def next.lines(s: String, cr: Bool) -> Bool:
       Safe.all.step(Bool.or(cr, Bool.not(Char.is_eq(h, '\n'))),
         _u => next.lines(t, Char.is_eq(h, '\r')))
 
+# next.lines walking the codes, with no closure and no Char made for a
+# character; `ok` says whether every LF so far had its CR
+# (laws/HeadWalkedAsSpecified.bend)
+def next.lines.go(s: String, cr: Bool, ok: Bool) -> Bool:
+  match s ok:
+    case _ False{}:
+      False{}
+    case SNil{} True{}:
+      True{}
+    case SCon{Chr{+c}, t} True{}:
+      next.lines.go(t, U32.is_eq(c, 13), Bool.or(cr, U32.is_ne(c, 10)))
+
+# next.lines, sooner
+def next.lines.quick(s: String, cr: Bool) -> Bool:
+  next.lines.go(s, cr, True{})
+
 # --- what is left after a request's body (laws/RequestsTakenInTurn.bend) ---
 
 # a text without its first n octets, or none when it has fewer
@@ -237,7 +253,7 @@ def next.when(ok: Bool, old: Bool, m: Unit -> Maybe<&2, String>) -> Next:
 # name has been seen by then: a request with another is refused
 # (laws/HeaderLinesHaveNames.bend)
 def next.clear(before: String) -> Bool:
-  next.lines(before, False{})
+  next.lines.quick(before, False{})
 
 # what comes after a request, given its head, the head's lines and what is
 # left after its body

@@ -4,6 +4,7 @@ import ../src/http.bend as Http
 import ../src/next.bend as Next
 import ../src/safe.bend as Safe
 import ../laws/UnclearRequestEndsConnection.bend as Laws
+import ./lemmas/QuickLines.bend as Walk
 import ../src/step.bend as Step
 import ../laws/HeaderLinesHaveNames.bend as Names
 import ../laws/RequestLinesNotMisread.bend as Read
@@ -87,6 +88,10 @@ def lines_bare(a, c, b, cr, e):
       step_false(ok)
 
 def Laws.bare_lf(a, c, b, e):
+  +text = {a ++ SCon{c, SCon{'\n', b}} : String}
+  %Equal.sym(Bool, Next.next.lines.go(text, False{}, True{}),
+    Next.next.lines(text, False{}), Walk.lines(text, False{})) :
+    {_ == False{} : Bool}
   lines_bare(a, c, b, False{}, e)
 
 # a request that is refused for its head ends its connection

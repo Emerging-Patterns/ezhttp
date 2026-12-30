@@ -630,7 +630,7 @@ def server.head.text(
   (b, text) = r
   +before = Http.head.open(text)
   +ls = String.lines(before)
-  +h = {Held.Head{before, ls, Http.head.fault.of(before, ls)} : Held.Head}
+  +h = {Held.Head{before, ls, Http.head.fault.quick(before, ls)} : Held.Head}
   server.head.ahead(sock, h, i, b, t, Held.held.ahead.of(h), most)
 
 # where the head ends in the octets that arrived first, when it does

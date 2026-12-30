@@ -1830,6 +1830,38 @@ def head.folded(s: String, first: Bool) -> Bool:
       search.step(Bool.and(first, blank(h)),
         _u => head.folded(t, Char.is_eq(h, '\n')))
 
+# head.stray walking the codes, with no closure and no Char made for a
+# character; `found` says whether one has been seen
+# (laws/HeadWalkedAsSpecified.bend)
+def head.stray.go(s: String, cr: Bool, found: Bool) -> Bool:
+  match s found:
+    case _ True{}:
+      True{}
+    case SNil{} False{}:
+      cr
+    case SCon{Chr{+c}, t} False{}:
+      head.stray.go(t, U32.is_eq(c, 13),
+        Bool.or(U32.is_eq(c, 0), Bool.and(cr, U32.is_ne(c, 10))))
+
+# head.stray, sooner
+def head.stray.quick(s: String, cr: Bool) -> Bool:
+  head.stray.go(s, cr, False{})
+
+# head.folded walked the same way
+def head.folded.go(s: String, first: Bool, found: Bool) -> Bool:
+  match s found:
+    case _ True{}:
+      True{}
+    case SNil{} False{}:
+      False{}
+    case SCon{Chr{+c}, t} False{}:
+      head.folded.go(t, U32.is_eq(c, 10),
+        Bool.and(first, Bool.or(U32.is_eq(c, 32), U32.is_eq(c, 9))))
+
+# head.folded, sooner
+def head.folded.quick(s: String, first: Bool) -> Bool:
+  head.folded.go(s, first, False{})
+
 # the third of a request line's words
 def third(ps: List<&2, String>) -> String:
   match ps:
@@ -2096,6 +2128,15 @@ def head.fault.of(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
   fault.or(fault.when(head.stray(before, False{}),
     "the request head has a CR without an LF, or a NUL"),
     _u => fault.or(fault.when(head.folded(before, False{}),
+      "a header line starts with whitespace"),
+      _v => head.fault.lines(ls)))
+
+# head.fault.of with the quick walks, which a server uses
+# (laws/HeadWalkedAsSpecified.bend)
+def head.fault.quick(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
+  fault.or(fault.when(head.stray.quick(before, False{}),
+    "the request head has a CR without an LF, or a NUL"),
+    _u => fault.or(fault.when(head.folded.quick(before, False{}),
       "a header line starts with whitespace"),
       _v => head.fault.lines(ls)))
 
