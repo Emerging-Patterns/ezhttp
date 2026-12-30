@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.42.0...v0.43.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **server:** a blank line before a request is passed over ([#124](https://github.com/Emerging-Patterns/ezhttp/issues/124)) ([fbae3cb](https://github.com/Emerging-Patterns/ezhttp/commit/fbae3cb8bf6f15bcf323edf770d100ca4b7bf00a))
+
 ## [0.42.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.41.0...v0.42.0) (2026-12-30)
 
 
