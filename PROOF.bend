@@ -24,6 +24,7 @@ import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
 import ./proofs/ClientAnswersWhatItHeard.bend as PClientAnswersWhatItHeard
 import ./proofs/ClientsGetBoundedTime.bend as PClientsGetBoundedTime
+import ./proofs/ClosedBeforeARequestIsNotAnswered.bend as PClosedBeforeARequestIsNotAnswered
 import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal
 import ./proofs/ContentLengthRejectsJunk.bend as PContentLengthRejectsJunk
@@ -140,6 +141,8 @@ import ./proofs/OptionsRequestLine.bend as POptionsRequestLine
 import ./proofs/OriginFormKeepsQuery.bend as POriginFormKeepsQuery
 import ./proofs/OtherSchemesDefaultTo80.bend as POtherSchemesDefaultTo80
 import ./proofs/OtherStatusesStopChain.bend as POtherStatusesStopChain
+import ./proofs/OversizedBodiesAreRefused.bend as POversizedBodiesAreRefused
+import ./proofs/OversizedHeadsAreRefused.bend as POversizedHeadsAreRefused
 import ./proofs/ParseQuerySplitsPairs.bend as PParseQuerySplitsPairs
 import ./proofs/PathFormKeepsSlash.bend as PPathFormKeepsSlash
 import ./proofs/PhraseTableLookup.bend as PPhraseTableLookup

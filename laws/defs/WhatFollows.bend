@@ -13,6 +13,8 @@ def request(h: Step.Heard) -> Http.Request:
       Http.Bad{line}
     case Step.Late{reply}:
       Http.Bad{""}
+    case Step.Refused{reply}:
+      Http.Bad{""}
     case Step.Over{}:
       Http.Bad{""}
 
@@ -24,6 +26,8 @@ def next(h: Step.Heard) -> Next.Next:
     case Step.Failed{line}:
       Next.Ends{}
     case Step.Late{reply}:
+      Next.Ends{}
+    case Step.Refused{reply}:
       Next.Ends{}
     case Step.Over{}:
       Next.Ends{}

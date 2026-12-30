@@ -60,6 +60,7 @@ import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
 import ./laws/ClientAnswersWhatItHeard.bend as ClientAnswersWhatItHeard
 import ./laws/ClientsGetBoundedTime.bend as ClientsGetBoundedTime
+import ./laws/ClosedBeforeARequestIsNotAnswered.bend as ClosedBeforeARequestIsNotAnswered
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
 import ./laws/ContentLengthRejectsJunk.bend as ContentLengthRejectsJunk
@@ -176,6 +177,8 @@ import ./laws/OptionsRequestLine.bend as OptionsRequestLine
 import ./laws/OriginFormKeepsQuery.bend as OriginFormKeepsQuery
 import ./laws/OtherSchemesDefaultTo80.bend as OtherSchemesDefaultTo80
 import ./laws/OtherStatusesStopChain.bend as OtherStatusesStopChain
+import ./laws/OversizedBodiesAreRefused.bend as OversizedBodiesAreRefused
+import ./laws/OversizedHeadsAreRefused.bend as OversizedHeadsAreRefused
 import ./laws/ParseQuerySplitsPairs.bend as ParseQuerySplitsPairs
 import ./laws/PathFormKeepsSlash.bend as PathFormKeepsSlash
 import ./laws/PhraseTableLookup.bend as PhraseTableLookup
