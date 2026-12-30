@@ -430,6 +430,16 @@ def wire.payload.text(s: String, rest: String) -> String:
     case SCon{Chr{+cp}, t}:
       Body.octets.chars(Pct.utf8(cp)) ++ wire.payload.text(t, rest)
 
+# a character's octets in front of those so far, last octet first. One below
+# U+0080 is its own octet, and is put there without a list made of it
+def wire.payload.put(+cp: U32, so_far: String, plain: Bool) -> String:
+  match plain:
+    case True{}:
+      SCon{Char.from_u32(cp), so_far}
+    case False{}:
+      String.reverse.go(
+        Body.octets.chars(Pct.utf8.two(cp, U32.is_lt(cp, 2048))), so_far)
+
 # the same octets after those so far, last octet first; it calls itself last,
 # so that the interpreter's stack holds a long body
 def wire.payload.go(s: String, so_far: String) -> String:
@@ -437,8 +447,7 @@ def wire.payload.go(s: String, so_far: String) -> String:
     case SNil{}:
       String.reverse(so_far)
     case SCon{Chr{+cp}, t}:
-      wire.payload.go(t,
-        String.reverse.go(Body.octets.chars(Pct.utf8(cp)), so_far))
+      wire.payload.go(t, wire.payload.put(cp, so_far, U32.is_lt(cp, 128)))
 
 # the octets of a request text, one character each: its UTF-8 (the body's
 # octets go after them)
