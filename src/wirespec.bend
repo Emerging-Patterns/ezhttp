@@ -8,6 +8,7 @@
 # wire.bend keeps packed and packed.bend reads. What is guaranteed
 # is under laws/, such as laws/RequestLineAndHost.bend.
 import Base
+import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ./http.bend as Http
 import ./url.bend as Url
 import ./body.bend as Body
@@ -472,6 +473,34 @@ def wire.payload.of(req: String, plain: Bool) -> String:
 # octets go after them)
 def wire.payload(+req: String) -> String:
   wire.payload.of(req, wire.plain(req, True{}))
+
+# --- what is sent, packed ---
+
+# how many characters a text has when each is below U+0080, and none
+# otherwise, given how many were before `s` and whether those were: one walk
+# for wire.plain's answer and Bytes.count's
+def wire.sized(s: String, +n: U32, so_far: Bool) -> Maybe<&2, U32>:
+  match s so_far:
+    case _ False{}:
+      None{}
+    case SNil{} True{}:
+      Some{n}
+    case SCon{Chr{+cp}, t} True{}:
+      wire.sized(t, U32.add(n, 1), U32.is_lt(cp, 128))
+
+# a text's octets packed, given its count when it is plain: then it is not
+# counted again
+def wire.octets.of(req: String, size: Maybe<&2, U32>) -> Bytes.Bytes:
+  match size:
+    case Some{+n}:
+      Bytes.Bytes{n, Bytes.from.go(req, Bytes.alloc(n), 0, 0)}
+    case None{}:
+      Bytes.from_string(wire.payload.go(req, ""))
+
+# the octets of a text, packed: wire.payload's
+# (laws/OctetBodiesSentUnchanged.bend)
+def wire.octets(+req: String) -> Bytes.Bytes:
+  wire.octets.of(req, wire.sized(req, 0, True{}))
 
 # --- what a failed socket call is reported as ---
 # laws/FailuresReportedByPhase.bend, laws/ErrnoNamesAreLinux.bend

@@ -1,6 +1,7 @@
 # a text's octets written with those so far kept last first (wire.payload.go)
 # are wire.payload.text's, and utf8.len counts them
 import Base
+import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ../../src/body.bend as Body
 import ../../src/http.bend as Http
 import ../../src/pct.bend as Pct
@@ -128,6 +129,43 @@ def sent_of(s, plain, e):
       Equal.sym(String, Spec.wire.payload.text(s, ""), s, plain_text(s, e))
     case False{}:
       sent_go(s, "")
+
+# --- a text packed for sending ---
+
+# the one walk answers the count of a plain text, and nothing for another
+law sized_plain:
+  for +s: String
+  for +n: U32
+  for +so_far: Bool
+  {Spec.wire.sized(s, n, so_far)
+    == Bool.pick(Maybe<&2, U32>, Spec.wire.plain(s, so_far),
+      Some{Bytes.count(s, n)}, None{}) : Maybe<&2, U32>}
+
+def sized_plain(s, n, so_far):
+  match s so_far:
+    case SNil{} False{}:
+      {==}
+    case SCon{Chr{_cp}, _t} False{}:
+      {==}
+    case SNil{} True{}:
+      {==}
+    case SCon{Chr{+cp}, +t} True{}:
+      sized_plain(t, U32.add(n, 1), U32.is_lt(cp, 128))
+
+# a text packed with the count it was walked for holds its payload's octets
+law packed_of:
+  for +s: String
+  for plain: Bool
+  {Spec.wire.octets.of(s,
+      Bool.pick(Maybe<&2, U32>, plain, Some{Bytes.count(s, 0)}, None{}))
+    == Bytes.from_string(Spec.wire.payload.of(s, plain)) : Bytes.Bytes}
+
+def packed_of(s, plain):
+  match plain:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
 
 # --- a character's width is how many octets it is sent as ---
 
