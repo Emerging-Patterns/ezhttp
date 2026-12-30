@@ -278,12 +278,20 @@ def next.clear(before: String, +ls: List<&2, String>) -> Bool:
     case _start <> t:
       Safe.all.step(next.lines(before, False{}), _u => next.fields(t))
 
-# what comes after a request, given its head, the head's lines and what
-# arrived after the head
-def next.lined(before: String, +ls: List<&2, String>, after: String) -> Next:
+# what comes after a request, given its head, the head's lines and what is
+# left after its body
+def next.lined.by(
+  before: String,
+  +ls: List<&2, String>,
+  left: Unit -> Maybe<&2, String>
+) -> Next:
   +version = Http.version.of(Http.first(ls))
   next.when(Bool.and(next.asked(version, Http.head.values(ls, "connection")),
-    next.clear(before, ls)), String.eq(version, "HTTP/1.0"),
+    next.clear(before, ls)), String.eq(version, "HTTP/1.0"), left)
+
+# the same, given what arrived after the head
+def next.lined(before: String, +ls: List<&2, String>, after: String) -> Next:
+  next.lined.by(before, ls,
     _u => next.left(Http.head.values(ls, "transfer-encoding"),
       Http.head.values(ls, "content-length"), next.most(), after))
 

@@ -478,6 +478,34 @@ def http.serve_opts(
 ) -> IO(Unit):
   Server.server.serve_forever_opts(~C, handle, ctx, host, port, max, wait_ms)
 
+# http.serve_opts with a handler that gets each request's body as the octets
+# that arrived, and no text of it (Server.Raw). No time goes into decoding a
+# body the handler does not want as text; `body_text` gives it
+def http.serve_octets(
+  ~C: Data,
+  ~handle: C -> Server.Raw -> IO(Server.Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  limit: U32,
+  max: U32,
+  wait_ms: U32
+) -> IO(Unit):
+  Server.server.serve_octets(~C, handle, ctx, host, port, limit, max, wait_ms)
+
+# the same with no limit on connections: it serves until the process is
+# stopped
+@unsafe def http.serve_forever_octets(
+  ~C: Data,
+  ~handle: C -> Server.Raw -> IO(Server.Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  max: U32,
+  wait_ms: U32
+) -> IO(Unit):
+  Server.server.serve_forever_octets(~C, handle, ctx, host, port, max, wait_ms)
+
 # a reply with a text body, written as UTF-8
 def text_reply(  # noqa: L001 constructor of Server.Answer, which holds Bytes
   status: U32,

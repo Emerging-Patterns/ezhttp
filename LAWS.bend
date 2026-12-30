@@ -139,6 +139,8 @@ import ./laws/FreshUnderMaxAge.bend as FreshUnderMaxAge
 import ./laws/GetAsteriskTargetRejected.bend as GetAsteriskTargetRejected
 import ./laws/GetRequestLine.bend as GetRequestLine
 import ./laws/HandlerGetsRequestText.bend as HandlerGetsRequestText
+import ./laws/HeldBodyIsItsText.bend as HeldBodyIsItsText
+import ./laws/HeldRequestIsTheRequest.bend as HeldRequestIsTheRequest
 import ./laws/HeadAndNoContentHaveNoBody.bend as HeadAndNoContentHaveNoBody
 import ./laws/HeadPlannedBeforeBody.bend as HeadPlannedBeforeBody
 import ./laws/HeadRequestLine.bend as HeadRequestLine

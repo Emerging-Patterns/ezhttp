@@ -103,6 +103,8 @@ import ./proofs/FreshUnderMaxAge.bend as PFreshUnderMaxAge
 import ./proofs/GetAsteriskTargetRejected.bend as PGetAsteriskTargetRejected
 import ./proofs/GetRequestLine.bend as PGetRequestLine
 import ./proofs/HandlerGetsRequestText.bend as PHandlerGetsRequestText
+import ./proofs/HeldBodyIsItsText.bend as PHeldBodyIsItsText
+import ./proofs/HeldRequestIsTheRequest.bend as PHeldRequestIsTheRequest
 import ./proofs/HeadAndNoContentHaveNoBody.bend as PHeadAndNoContentHaveNoBody
 import ./proofs/HeadPlannedBeforeBody.bend as PHeadPlannedBeforeBody
 import ./proofs/HeadRequestLine.bend as PHeadRequestLine

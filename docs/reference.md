@@ -45,6 +45,7 @@ def main() -> IO(Client.Response):
   - `Http.text_reply(status, headers, body)`
   - `Http.octets_reply(status, headers, bytes)`
   - `Http.stream_reply(status, headers, chan)` (chunked streaming in flat memory)
+- `http.serve_octets` / `http.serve_forever_octets` — as `serve_opts`, for handlers that take `(ctx, Server.Raw)`: method, target, headers and the body's octets, whose text is made only when the handler asks for it (`Http.body_text(bytes)`).
 - `http.serve_opts` / `http.serve_forever_opts` — customize how long a client gets to send a request, and again to take its reply (`wait_ms`, default 60000 ms, plus 2 ms per octet; 0 = unlimited).
 
 Malformed requests are answered `400` before reaching the handler. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.

@@ -3,6 +3,8 @@
 # long as the connection goes on (RFC 9112 §9.3). Sockets are Base's (listen)
 # and bend-kit-wire's (accept, recv and send.words.deadline, each with a
 # deadline), whose effects park on the event loop, so connections overlap.
+# What arrives stays packed octets: a request's head is read as text, and a
+# body whose length the head gives is cut out of them (src/held.bend).
 # A `_with` serve hands the handler a context value and the request as text
 # with its body's octets, and takes a reply as text, packed octets or a
 # stream of octet chunks; the plain serves are those with a text handler.
@@ -12,8 +14,9 @@
 #
 # Trusted, not proved: Base's TCP effects (listen, accept, send) and
 # bend-kit-wire's `recv` on an accepted socket report a failure as `Fail`
-# and never end the process themselves; `recv` answers the octets that
-# arrived, one character each, and no octets once the peer has closed. They
+# and never end the process themselves; `recv.words` answers the octets that
+# arrived, packed as `Bytes` holds them, and no octets once the peer has
+# closed. They
 # are foreign C in Bend's runtime (`effs/tcp_*.c`) and in bend-kit-wire
 # (`effs/wire.c`), which no law reaches.
 #
@@ -23,7 +26,16 @@
 # With them a client holds a connection no longer than
 # laws/ClientsGetBoundedTime.bend and laws/IdleConnectionIsClosed.bend say,
 # apart from the time the handler takes and the time the server spends on
-# other work. `Bytes.slice` copies the octets it is asked for.
+# other work.
+#
+# Trusted, not proved: bend-kit-bytes' `slice`, `concat` and `to_string` copy
+# the octets they are asked for, in order, and `find` gives the first place
+# an octet sequence is at. With them a request whose head arrived whole and
+# gives its body's length is `held.whole` of the text before its first blank
+# line, the octets after it that the length counts, and those after them,
+# which is the request laws/HeldRequestIsTheRequest.bend is about; the server
+# stops receiving for it at `held.there`. Every other request is followed as
+# text, one character for each octet.
 #
 # Trusted, not proved: Base's `Chan.try_send` and `Chan.try_recv` with a
 # timeout of 0 answer at once, the first with `Ready` when the channel has
@@ -37,15 +49,17 @@
 # before forking and gives it back when the connection is closed, so at most
 # `max` connections are served at once. On each connection it has the socket
 # send at once (src/nodelay.bend), then receives the request, keeping where
-# it stands (`step.wait.more` of each receive's octets), until
-# `step.wait.done` says nothing more is needed
+# it stands (`step.wait.more` of each receive's octets, or how many octets
+# there are of a body whose length is known), until `step.wait.done` or
+# `held.there` says nothing more is needed
 # (laws/RequestReadUntilWhole.bend), the peer closes, or 65536 receives have
 # been made, each receive with the deadline `step.time.ms` gives it by what
 # `IO.now` says then. A failed receive is `step.heard`'s: its reply is
 # written, or its line logged (laws/ClientsGetBoundedTime.bend), and the
-# connection ends. It parses the request with `step.asked`, calls the handler
-# only for a `Call`, with the serve's context and the request `step.text` and
-# `step.octets` give, writes the reply `step.bare` shapes (a text reply as the
+# connection ends. It parses the request with `step.asked`, or takes
+# `held.whole`'s, calls the handler only for a `Call`, with the serve's
+# context, the request `step.text` gives and its body's octets, whose text for
+# a text handler is `held.text` (laws/HeldBodyIsItsText.bend), writes the reply `step.bare` shapes (a text reply as the
 # UTF-8 of `respond.for`, a packed octets reply as `respond.head.for` and its
 # octets, a streamed one as `respond.stream.with`, then each chunk the channel
 # gives as `chunk.frame` writes it until the channel is closed, then
@@ -58,8 +72,8 @@
 # make room (laws/ConnectionsMakeRoom.bend): the first asked of the `open`
 # channel, the second of the slots, both just before the head is written, so
 # that the head says what is then done. With `Ends` the socket is closed. With
-# `Goes` the text that is left is the start of the next request, and is read
-# as the first one was; when none is left, the connection is idle: it receives
+# `Goes` the octets that are left are the start of the next request, and are
+# read as the first ones were; when none is left, the connection is idle: it receives
 # with the deadlines `step.idle.ms` gives (laws/IdleConnectionIsClosed.bend)
 # until `step.woke` says a request has begun or the client is gone, its time
 # is over, or `step.leaves` says to go, which it asks after each deadline that
@@ -80,11 +94,19 @@ import Base
 import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import ./nodelay.bend as Sock
+import ./held.bend as Held
 import ./http.bend as Http
 import ./cors.bend as Cors
 import ./next.bend as Next
+import ./packed.bend as Packed
 import ./step.bend as Step
 import ./wirespec.bend as Spec
+
+# what the handler of an octets serve gets: a request, its head as text
+# (step.text) and its body's octets as they arrived
+type Raw is Type:  # noqa: L001 it holds Bytes; step.text and held.whole fill it
+  Raw{method: String, target: String, headers: List<&2, Http.Header>,
+    bytes: Bytes.Bytes}
 
 # what a `_with` handler gets: the request as text (step.text) and its
 # body's octets as they arrived (step.octets)
@@ -253,39 +275,241 @@ def server.read.go(
         r => server.read.got(ps, w, t, r,
           s => p => v => u => server.read.go(f, s, p, v, u)))
 
-# receive then parse a connection's first request (RFC 9112 §3), of a client
-# that gets `wait` ms, counted from now
-def server.read(sock: Socket, wait: Nat) -> IO(Socket & Step.Heard):
-  IO.bind(Nat, Socket & Step.Heard, IO.now(),
-    now => server.read.go(server.reads(), sock, [], Step.step.wait.of(""),
-      Step.Time{wait, now, 0n}))
-
-# a request some of which has arrived, once it is known whether all of it has:
-# parse it, or receive the rest, for a client that gets `wait` ms, counted
-# from now
-def server.begin.at(
+# a request some of which has arrived, as text, once it is known whether all
+# of it has: parse it, or receive the rest
+def server.text.at(
   sock: Socket,
-  +wait: Nat,
   +text: String,
   w: Step.Wait,
+  t: Step.Time,
   done: Bool
 ) -> IO(Socket & Step.Heard):
   match done:
     case True{}:
       server.read.done(sock, [text])
     case False{}:
-      IO.bind(Nat, Socket & Step.Heard, IO.now(),
-        now => server.read.go(server.reads(), sock, [text], w,
-          Step.step.time.more(Step.Time{wait, now, 0n}, text)))
+      server.read.go(server.reads(), sock, [text], w, t)
 
-# a request some of which has arrived
+# what was heard of a request that was read as text
+def server.told(r: Socket & Step.Heard) -> IO(Socket & Held.Held):
+  (sock, heard) = r
+  IO.pure(Socket & Held.Held, (sock, Held.Told{heard}))
+
+# a request some of which has arrived, read as text, for a client whose time
+# is `t`
+def server.text.go(
+  sock: Socket,
+  +text: String,
+  t: Step.Time
+) -> IO(Socket & Held.Held):
+  +w = Step.step.wait.of(text)
+  IO.bind(Socket & Step.Heard, Socket & Held.Held,
+    server.text.at(sock, text, w, t, Step.step.wait.done(w)), server.told)
+
+# --- a body that stays in its octets (src/held.bend) ---
+
+# receive octets, for as long as the client has left
+def server.octets.recv(
+  sock: Socket,
+  t: Step.Time
+) -> IO(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>):
+  IO.bind(Nat, Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+    IO.now(), now => W.recv.words(sock, server.max(),
+      U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now))))
+
+# the pieces that arrived, the last one first, as one
+def server.octets.join(parts: List<&1, Bytes.Bytes>) -> Bytes.Bytes:
+  match parts:
+    case Con{b, Nil{}}:
+      b
+    case parts:
+      Bytes.concat(List.reverse(&1, Bytes.Bytes, parts))
+
+# a request that ends before its body does, read as the text there is of it
+def server.octets.short(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>
+) -> IO(Socket & Held.Held):
+  server.told((sock,
+    Step.step.asked(Bytes.to_string(server.octets.join(parts)))))
+
+# a request whose body has been cut out, with the octets after it
+def server.octets.left(
+  sock: Socket,
+  w: Held.Want,
+  r: Bytes.Bytes & String,
+  body: Bytes.Bytes
+) -> IO(Socket & Held.Held):
+  (_b, left) = r
+  IO.pure(Socket & Held.Held, (sock, Held.held.whole(w, body, left)))
+
+# what is after the body, `more` octets from `end` on, as text
+def server.octets.cut(
+  sock: Socket,
+  w: Held.Want,
+  +end: U32,
+  +more: U32,
+  r: Bytes.Bytes & Bytes.Bytes
+) -> IO(Socket & Held.Held):
+  (b, body) = r
+  server.octets.left(sock, w, Packed.packed.text(b, end, more), body)
+
+# a request whose body has all arrived, among `have` octets
+def server.octets.whole(
+  sock: Socket,
+  w: Held.Want,
+  have: Nat,
+  parts: List<&1, Bytes.Bytes>
+) -> IO(Socket & Held.Held):
+  Held.Want{+before, +ls, +at, +size} = w
+  +n = U32.from_nat(size)
+  server.octets.cut(sock, Held.Want{before, ls, at, size}, U32.add(at, n),
+    U32.sub(U32.from_nat(have), U32.add(at, n)),
+    Bytes.slice(server.octets.join(parts), at, n))
+
+# octets that arrived: none once the peer has closed
+def server.octets.some(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  +n: U32,
+  words: Array<U32>,
+  closed: Bool,
+  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  match closed:
+    case True{}:
+      server.octets.short(sock, parts)
+    case False{}:
+      rest(sock)(Bytes.Bytes{n, words} <> parts)(n)
+
+# a receive's answer: a failure is judged by what has arrived
+def server.octets.got(
+  parts: List<&1, Bytes.Bytes>,
+  t: Step.Time,
+  r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  (sock, res) = r
+  match res:
+    case Fail{(code, why)}:
+      server.told((sock, Step.step.heard(code, why, t)))
+    case Done{(+n, words)}:
+      server.octets.some(sock, parts, n, words, U32.is_eq(n, 0), rest)
+
+# receive until the body has arrived, the peer closes, the client's time is
+# over, or the receives run out
+def server.octets.body(
+  fuel: Nat,
+  sock: Socket,
+  +w: Held.Want,
+  parts: List<&1, Bytes.Bytes>,
+  +t: Step.Time,
+  there: Bool
+) -> IO(Socket & Held.Held):
+  match fuel there:
+    case _ True{}:
+      server.octets.whole(sock, w, Step.step.time.octets(t), parts)
+    case 0n False{}:
+      server.octets.short(sock, parts)
+    case 1n+f False{}:
+      IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+        Socket & Held.Held, server.octets.recv(sock, t),
+        r => server.octets.got(parts, t, r, s => ps => k =>
+          +u = Step.step.time.heard(t, U32.to_nat(k))
+          server.octets.body(f, s, w, ps, u,
+            Held.held.there(w, Step.step.time.octets(u)))))
+
+# the same, once the head has arrived
+def server.octets.from(
+  sock: Socket,
+  +w: Held.Want,
+  b: Bytes.Bytes,
+  +t: Step.Time
+) -> IO(Socket & Held.Held):
+  server.octets.body(server.reads(), sock, w, [b], t,
+    Held.held.there(w, Step.step.time.octets(t)))
+
+# --- the head (RFC 9112 §2.1) ---
+
+# a request with nothing after its head to wait for: what there is after it is
+# the next one's
+def server.head.alone(
+  sock: Socket,
+  +before: String,
+  +ls: List<&2, String>,
+  r: Bytes.Bytes & String
+) -> IO(Socket & Held.Held):
+  (_b, +after) = r
+  server.told((sock, Step.step.asked.of(Http.ask.lined(before, ls, after),
+    before, ls, after)))
+
+# a head that ends at `i` of `len` octets, and what comes after it
+def server.head.ahead(
+  sock: Socket,
+  +before: String,
+  +ls: List<&2, String>,
+  +i: U32,
+  b: Bytes.Bytes,
+  +t: Step.Time,
+  a: Held.Ahead
+) -> IO(Socket & Held.Held):
+  match a:
+    case Held.Alone{}:
+      server.head.alone(sock, before, ls, Packed.packed.text(b, U32.add(i, 4),
+        U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
+    case Held.Measured{size}:
+      server.octets.from(sock, Held.Want{before, ls, U32.add(i, 4), size}, b, t)
+    case Held.Followed{}:
+      server.text.go(sock, Bytes.to_string(b), t)
+
+# a head's text and its lines
+def server.head.text(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  r: Bytes.Bytes & String
+) -> IO(Socket & Held.Held):
+  (b, +before) = r
+  +ls = String.lines(before)
+  server.head.ahead(sock, before, ls, i, b, t, Held.held.ahead(before, ls))
+
+# where the head ends in the octets that arrived first, when it does
+def server.head.at(
+  sock: Socket,
+  t: Step.Time,
+  r: Bytes.Bytes & Maybe<&2, U32>
+) -> IO(Socket & Held.Held):
+  (b, at) = r
+  match at:
+    case None{}:
+      server.text.go(sock, Bytes.to_string(b), t)
+    case Some{+i}:
+      server.head.text(sock, i, t, Packed.packed.text(b, 0, i))
+
+# a request whose first octets have arrived, all that `t` counts
 def server.begin(
   sock: Socket,
-  wait: Nat,
-  +text: String
-) -> IO(Socket & Step.Heard):
-  +w = Step.step.wait.of(text)
-  server.begin.at(sock, wait, text, w, Step.step.wait.done(w))
+  b: Bytes.Bytes,
+  t: Step.Time
+) -> IO(Socket & Held.Held):
+  server.head.at(sock, t, Bytes.find(b, "\r\n\r\n"))
+
+# receive then parse a request nothing of which has arrived
+def server.read.first(
+  sock: Socket,
+  +t: Step.Time
+) -> IO(Socket & Held.Held):
+  IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+    Socket & Held.Held, server.octets.recv(sock, t),
+    r => server.octets.got([], t, r, s => ps => k =>
+      server.begin(s, server.octets.join(ps),
+        Step.step.time.heard(t, U32.to_nat(k)))))
+
+# a connection's first request (RFC 9112 §3), of a client that gets `wait` ms,
+# counted from now
+def server.read(sock: Socket, wait: Nat) -> IO(Socket & Held.Held):
+  IO.bind(Nat, Socket & Held.Held, IO.now(),
+    now => server.read.first(sock, Step.Time{wait, now, 0n}))
 
 # --- writing a reply ---
 
@@ -631,94 +855,115 @@ def server.reply(
 
 # --- one connection ---
 
-# the handler's request: the request as text and its body's octets
-def server.req(req: Http.Request, +octets: String) -> Req:
+# a request with its body's octets as the handler of an octets serve gets it
+def server.raw(req: Http.Request, bytes: Bytes.Bytes) -> Raw:
   match req:
     case Http.Bad{why}:
-      Req{"", "", [], why, Bytes.from_string(octets)}
-    case Http.Request{method, target, headers, body}:
-      Req{method, target, headers, body, Bytes.from_string(octets)}
+      Raw{"", "", [], bytes}
+    case Http.Request{method, target, headers, _body}:
+      Raw{method, target, headers, bytes}
 
 # answer now, or call the handler, for a request as it arrived: step.bend
 # decides which
 # (laws/BadRequestAnswers400.bend, laws/HandlerGetsRequestText.bend,
 # laws/WithServesGetOctetsAndContext.bend)
 def server.step(
-  ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
-  +ctx: C,
+  call: Raw -> IO(Answer),
   sock: Socket,
   +pool: Step.Pool,
-  +raw: Http.Request,
+  +method: String,
+  body: Bytes.Bytes,
   after: Next.Next,
   step: Step.Step,
   more: Socket -> String -> IO(Unit)
 ) -> IO(Unit):
   match step:
     case Step.Answer{reply}:
-      server.answer(sock, Step.step.pool.wait(pool), Http.method.of(raw), reply)
+      server.answer(sock, Step.step.pool.wait(pool), method, reply)
     case Step.Call{req}:
-      IO.bind(Answer, Unit,
-        handle(ctx)(server.req(req, Step.step.octets(raw))),
-        a => server.reply(sock, pool, Http.method.of(raw), after, a, more))
+      IO.bind(Answer, Unit, call(server.raw(req, body)),
+        a => server.reply(sock, pool, method, after, a, more))
 
-# after the read: a lost connection, a client out of time, a connection that
-# was idle for too long, or a request to step
+# after the read: a request to step, its body beside it or, read as text, in
+# it; a lost connection, a client out of time, or a connection that was idle
+# for too long
 def server.conn.got(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   +pool: Step.Pool,
-  r: Socket & Step.Heard,
+  r: Socket & Held.Held,
   more: Socket -> String -> IO(Unit)
 ) -> IO(Unit):
-  (sock, heard) = r
-  match heard:
-    case Step.Failed{line}:
+  (sock, held) = r
+  match held:
+    case Held.Held{+req, body, after}:
+      server.step(handle(ctx), sock, pool, Http.method.of(req), body,
+        after, Step.step.of(Step.step.text(req)), more)
+    case Held.Told{Step.Asked{+req, after}}:
+      server.step(handle(ctx), sock, pool, Http.method.of(req),
+        Bytes.from_string(Step.step.octets(req)), after,
+        Step.step.of(Step.step.text(Held.held.bare(req))), more)
+    case Held.Told{Step.Failed{line}}:
       server.lose(sock, line)
-    case Step.Late{reply}:
+    case Held.Told{Step.Late{reply}}:
       server.answer(sock, Step.step.pool.wait(pool), "", reply)
-    case Step.Over{}:
+    case Held.Told{Step.Over{}}:
       Socket.close(sock)
-    case Step.Asked{+raw, after}:
-      server.step(~C, handle, ctx, sock, pool, raw, after,
-        Step.step.of(Step.step.text(raw)), more)
 
-# what an idle connection's receive brought: a deadline that passed with
-# nothing there is `rest`'s
+# what an idle connection's receive brought when it is no octets: a deadline
+# that passed with nothing there is `rest`'s
 def server.idle.on(
   sock: Socket,
   w: Step.Woke,
-  rest: Socket -> IO(Socket & Step.Woke)
-) -> IO(Socket & Step.Woke):
+  rest: Socket -> IO(Socket & Maybe<&1, Bytes.Bytes>)
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
   match w:
     case Step.Still{}:
       rest(sock)
-    case Step.Begun{text}:
-      IO.pure(Socket & Step.Woke, (sock, Step.Begun{text}))
+    case Step.Begun{_text}:
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
     case Step.Gone{}:
-      IO.pure(Socket & Step.Woke, (sock, Step.Gone{}))
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
+
+# octets that arrived, or none once the peer has closed
+def server.idle.some(
+  sock: Socket,
+  b: Bytes.Bytes,
+  closed: Bool,
+  rest: Socket -> IO(Socket & Maybe<&1, Bytes.Bytes>)
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
+  match closed:
+    case True{}:
+      server.idle.on(sock, Step.step.woke(Done{""}), rest)
+    case False{}:
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, Some{b}))
 
 # the same, from the receive's answer
 def server.idle.got(
-  r: Socket & Result<&1, &1, U32 & String, String>,
-  rest: Socket -> IO(Socket & Step.Woke)
-) -> IO(Socket & Step.Woke):
+  r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+  rest: Socket -> IO(Socket & Maybe<&1, Bytes.Bytes>)
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
   (sock, res) = r
-  server.idle.on(sock, Step.step.woke(res), rest)
+  match res:
+    case Fail{why}:
+      server.idle.on(sock, Step.step.woke(Fail{why}), rest)
+    case Done{(+n, words)}:
+      server.idle.some(sock, Bytes.Bytes{n, words}, U32.is_eq(n, 0), rest)
 
 # wait for an idle connection's next request, unless its time is over
 def server.idle.recv(
   sock: Socket,
   ms: Nat,
-  rest: Socket -> IO(Socket & Step.Woke)
-) -> IO(Socket & Step.Woke):
+  rest: Socket -> IO(Socket & Maybe<&1, Bytes.Bytes>)
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
   match ms:
     case 0n:
-      IO.pure(Socket & Step.Woke, (sock, Step.Gone{}))
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
     case 1n+m:
-      IO.bind(Socket & Result<&1, &1, U32 & String, String>,
-        Socket & Step.Woke, W.recv(sock, server.max(), U32.from_nat(1n+m)),
+      IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+        Socket & Maybe<&1, Bytes.Bytes>,
+        W.recv.words(sock, server.max(), U32.from_nat(1n+m)),
         r => server.idle.got(r, rest))
 
 # an idle connection that nothing has come over yet: it waits on, unless it
@@ -726,11 +971,11 @@ def server.idle.recv(
 def server.idle.stay(
   sock: Socket,
   leaves: Bool,
-  rest: Socket -> IO(Socket & Step.Woke)
-) -> IO(Socket & Step.Woke):
+  rest: Socket -> IO(Socket & Maybe<&1, Bytes.Bytes>)
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
   match leaves:
     case True{}:
-      IO.pure(Socket & Step.Woke, (sock, Step.Gone{}))
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
     case False{}:
       rest(sock)
 
@@ -741,32 +986,32 @@ def server.idle.go(
   sock: Socket,
   +pool: Step.Pool,
   +spent: Nat
-) -> IO(Socket & Step.Woke):
+) -> IO(Socket & Maybe<&1, Bytes.Bytes>):
   match fuel:
     case 0n:
-      IO.pure(Socket & Step.Woke, (sock, Step.Gone{}))
+      IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
     case 1n+f:
       +ms = Step.step.idle.ms(Step.step.idle.most(), Step.step.idle.look(),
         Step.step.pool.asks(pool), spent)
       server.idle.recv(sock, ms, s =>
-        IO.bind(Bool, Socket & Step.Woke, server.leaves(pool),
+        IO.bind(Bool, Socket & Maybe<&1, Bytes.Bytes>, server.leaves(pool),
           l => server.idle.stay(s, l,
             k => server.idle.go(f, k, pool, Nat.add(ms, spent)))))
 
-# the next request, once its first octets are there; or an idle connection
-# that is over
+# the next request, once its first octets are there, of a client that gets
+# `wait` ms, counted from now; or an idle connection that is over
 def server.woke(
   wait: Nat,
-  r: Socket & Step.Woke
-) -> IO(Socket & Step.Heard):
-  (sock, w) = r
-  match w:
-    case Step.Still{}:
-      IO.pure(Socket & Step.Heard, (sock, Step.Over{}))
-    case Step.Gone{}:
-      IO.pure(Socket & Step.Heard, (sock, Step.Over{}))
-    case Step.Begun{text}:
-      server.begin(sock, wait, text)
+  r: Socket & Maybe<&1, Bytes.Bytes>
+) -> IO(Socket & Held.Held):
+  (sock, m) = r
+  match m:
+    case None{}:
+      IO.pure(Socket & Held.Held, (sock, Held.Told{Step.Over{}}))
+    case Some{Bytes.Bytes{+n, words}}:
+      IO.bind(Nat, Socket & Held.Held, IO.now(),
+        now => server.begin(sock, Bytes.Bytes{n, words},
+          Step.Time{wait, now, U32.to_nat(n)}))
 
 # the next request on a connection, of which `left` has arrived. When some
 # has, the other forks have their turn first: a client that sends one request
@@ -776,24 +1021,26 @@ def server.next(
   +pool: Step.Pool,
   +left: String,
   none: Bool
-) -> IO(Socket & Step.Heard):
+) -> IO(Socket & Held.Held):
   match none:
     case False{}:
-      IO.bind(Unit, Socket & Step.Heard, IO.sleep(0),
-        _u => server.begin(sock, Step.step.pool.wait(pool), left))
+      IO.bind(Unit, Socket & Held.Held, IO.sleep(0),
+        _u => IO.bind(Nat, Socket & Held.Held, IO.now(),
+          now => server.text.go(sock, left, Step.step.time.more(
+            Step.Time{Step.step.pool.wait(pool), now, 0n}, left))))
     case True{}:
-      IO.bind(Socket & Step.Woke, Socket & Step.Heard,
+      IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
         server.idle.go(server.looks(), sock, pool, 0n),
         r => server.woke(Step.step.pool.wait(pool), r))
 
 # a connection's requests, one after another, from one the server has heard
 def server.conn.go(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   fuel: Nat,
   +pool: Step.Pool,
-  r: Socket & Step.Heard
+  r: Socket & Held.Held
 ) -> IO(Unit):
   match fuel:
     case 0n:
@@ -802,7 +1049,7 @@ def server.conn.go(
     case 1n+f:
       server.conn.got(~C, handle, ctx, pool, r, s => l =>
         +left = l
-        IO.bind(Socket & Step.Heard, Unit,
+        IO.bind(Socket & Held.Held, Unit,
           server.next(s, pool, left, String.is_empty(left)),
           q => server.conn.go(~C, handle, ctx, f, pool, q)))
 
@@ -811,21 +1058,21 @@ def server.conn.go(
 # that gets the pool's `wait` ms for each request
 def server.conn.of(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   sock: Socket,
   +pool: Step.Pool
 ) -> IO(Unit):
   IO.bind(Socket, Unit, Sock.socket.nodelay(sock), s =>
-    IO.bind(Socket & Step.Heard, Unit,
+    IO.bind(Socket & Held.Held, Unit,
       server.read(s, Step.step.pool.wait(pool)),
       r => server.conn.go(~C, handle, ctx, server.requests(), pool, r)))
 
 # a connection its caller accepted, served until it ends, with a client that
-# gets `wait` ms for each request (0: no limit)
-def server.conn(
+# gets `wait` ms for each request (0: no limit), by a handler of octets
+def server.conn.octets(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   sock: Socket,
   wait: Nat
@@ -833,6 +1080,40 @@ def server.conn(
   do IO<Unit>:
     +open : Chan(Unit) <- Chan.new(Unit, 1)
     server.conn.of(~C, handle, ctx, sock, Step.step.pool.alone(open, wait))
+
+# a request as text, its body too (laws/HeldBodyIsItsText.bend)
+def server.req.of(
+  method: String,
+  target: String,
+  headers: List<&2, Http.Header>,
+  r: Bytes.Bytes & String
+) -> Req:
+  (bytes, body) = r
+  Req{method, target, headers, body, bytes}
+
+def server.req(raw: Raw) -> Req:
+  Raw{method, target, headers, bytes} = raw
+  server.req.of(method, target, headers, Held.held.text(bytes))
+
+# a handler of text as one of octets
+def server.textual(
+  ~C: Data,
+  ~handle: C -> Req -> IO(Answer),
+  +ctx: C,
+  raw: Raw
+) -> IO(Answer):
+  handle(ctx)(server.req(raw))
+
+# the same, by a handler of text
+def server.conn(
+  ~C: Data,
+  ~handle: C -> Req -> IO(Answer),
+  +ctx: C,
+  sock: Socket,
+  wait: Nat
+) -> IO(Unit):
+  server.conn.octets(~C, ~(c => r => server.textual(~C, handle, c, r)), ctx,
+    sock, wait)
 
 # --- the accept loop ---
 
@@ -866,7 +1147,7 @@ def server.done(+done: Chan(Unit), tracked: Bool) -> IO(Unit):
 # a connection's fork: serve it, give its slot back, and say it is done
 def server.fork.body(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   sock: Socket,
   +pool: Step.Pool
@@ -879,7 +1160,7 @@ def server.fork.body(
 # serve an accepted connection on its own fork, a slot taken first
 def server.fork(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   sock: Socket,
   +pool: Step.Pool
@@ -913,7 +1194,7 @@ def server.last(+open: Chan(Unit), last: Bool) -> IO(Unit):
 # toward the limit)
 def server.loop.got(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   +pool: Step.Pool,
   last: Bool,
@@ -949,7 +1230,7 @@ def server.loop.end(
 # its forks on `done` before it returns
 def server.loop.go(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   fuel: Nat,
   idles: Nat,
@@ -977,12 +1258,12 @@ def server.slots(+max: U32) -> IO(Chan(Unit)):
   Chan.new(Unit, Bool.pick(U32, U32.is_eq(max, 0), 1, max))
 
 # listen and serve up to `limit` connections, each on its own fork, at most
-# `max` at once (0: no limit), with a context value for the handler, giving a
-# client `wait` ms and 2 ms for each octet (0: no limit); returns once every
+# `max` at once (0: no limit), with a context value for a
+# handler of octets, giving a client `wait` ms and 2 ms for each octet (0: no limit); returns once every
 # fork is done (trusted above)
-def server.serve_opts(
+def server.serve_octets(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   host: String,
   port: U32,
@@ -997,6 +1278,20 @@ def server.serve_opts(
     +open : Chan(Unit) <- Chan.new(Unit, 1)
     server.loop.go(~C, handle, ctx, U32.to_nat(limit), server.idles(), 0n,
       Step.step.pool(slots, max, done, True{}, wait, open), lst)
+
+# the same, with a handler of text
+def server.serve_opts(
+  ~C: Data,
+  ~handle: C -> Req -> IO(Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  limit: U32,
+  max: U32,
+  wait: U32
+) -> IO(Unit):
+  server.serve_octets(~C, ~(c => r => server.textual(~C, handle, c, r)), ctx,
+    host, port, limit, max, wait)
 
 # the same, giving a client server.client.ms()
 def server.serve_io_with(
@@ -1036,7 +1331,7 @@ def server.serve_with(
 # pool is untracked, so its forks never say they are done
 @unsafe def server.forever.go(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   +pool: Step.Pool,
   listener: Listener
@@ -1047,12 +1342,12 @@ def server.serve_with(
       l => server.forever.go(~C, handle, ctx, pool, l),
       l => server.forever.go(~C, handle, ctx, pool, l)))
 
-# listen and serve with an IO handler and a context value until the process
+# listen and serve with a handler of octets and a context value until the process
 # is stopped, at most `max` connections at once (0: no limit), giving a client
 # `wait` ms and 2 ms for each octet (0: no limit)
-@unsafe def server.serve_forever_opts(
+@unsafe def server.serve_forever_octets(
   ~C: Data,
-  ~handle: C -> Req -> IO(Answer),
+  ~handle: C -> Raw -> IO(Answer),
   +ctx: C,
   host: String,
   port: U32,
@@ -1066,6 +1361,19 @@ def server.serve_with(
     +open : Chan(Unit) <- Chan.new(Unit, 1)
     server.forever.go(~C, handle, ctx,
       Step.step.pool(slots, max, done, False{}, wait, open), lst)
+
+# the same, with a handler of text
+@unsafe def server.serve_forever_opts(
+  ~C: Data,
+  ~handle: C -> Req -> IO(Answer),
+  ctx: C,
+  host: String,
+  port: U32,
+  max: U32,
+  wait: U32
+) -> IO(Unit):
+  server.serve_forever_octets(~C, ~(c => r => server.textual(~C, handle, c, r)), ctx,
+    host, port, max, wait)
 
 # the same, giving a client server.client.ms()
 @unsafe def server.serve_forever_with(

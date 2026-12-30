@@ -1,0 +1,180 @@
+# ezhttp/src/held: a request whose body stays in the octets it came in. The
+# head is read as text; a body whose length the head gives is cut out of what
+# was received, and nothing of it is read before a handler asks for its text.
+# What is decided here is what src/step.bend and src/next.bend decide of the
+# same request as one text (laws/HeldRequestIsTheRequest.bend).
+import Base
+import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
+import ./http.bend as Http
+import ./next.bend as Next
+import ./step.bend as Step
+import ./qs.bend as Qs
+
+# what the server has once it stops receiving: a request, its body beside it,
+# with what comes after it on its connection; or what was heard as text
+type Held is Type:
+  Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next}
+  Told{heard: Step.Heard}
+
+# --- what a head says of what comes after it ---
+
+# after a head there is nothing to wait for; there is a body of so many
+# octets; or what there is has to be followed as text
+type Ahead is Data:
+  Alone{}
+  Measured{n: Nat}
+  Followed{}
+
+# a request whose head has arrived and gives its body's length: the head, its
+# lines, where the body starts in what was received, and how many octets it has
+type Want is Data:
+  Want{before: String, lines: List<&2, String>, at: U32, size: Nat}
+
+# whether its body is among this many octets received
+def held.there(w: Want, have: Nat) -> Bool:
+  Want{_before, _lines, at, size} = w
+  Nat.is_ge(have, Nat.add(U32.to_nat(at), size))
+
+# a body of so many octets, unless they are more than one buffer holds
+def held.octets(+n: Nat, fits: Bool) -> Ahead:
+  match fits:
+    case False{}:
+      Followed{}
+    case True{}:
+      Measured{n}
+
+# what comes after a head with this framing
+def held.framed(f: Http.Frame) -> Ahead:
+  match f:
+    case Http.Bare{}:
+      Alone{}
+    case Http.Sized{+n}:
+      held.octets(n, Nat.is_lt(n, 2147483648n))
+    case Http.Chunked{}:
+      Followed{}
+    case Http.Closed{}:
+      Followed{}
+
+# what comes after a head, given its lines
+def held.ahead(before: String, +ls: List<&2, String>) -> Ahead:
+  held.framed(Step.step.frame.lined(before, ls))
+
+# --- a request whose head gives its body's length ---
+
+# a request without its body
+def held.bare(req: Http.Request) -> Http.Request:
+  match req:
+    case Http.Bad{why}:
+      Http.Bad{why}
+    case Http.Request{method, target, headers, _body}:
+      Http.Request{method, target, headers, ""}
+
+# the request of a head, once it is known whether its target is one
+def held.origin(
+  method: String,
+  target: String,
+  ls: List<&2, String>,
+  ok: Bool
+) -> Http.Request:
+  match ok:
+    case False{}:
+      Http.Bad{"the request-target is not in origin-form"}
+    case True{}:
+      Http.Request{method, target, Http.head.list(ls), ""}
+
+# the same, given the words of its first line
+def held.parts(ps: List<&2, String>, ls: List<&2, String>) -> Http.Request:
+  match ps:
+    case []:
+      Http.Bad{"the request has no request line"}
+    case +m <> rest:
+      match rest:
+        case []:
+          Http.Bad{"the request line has no target"}
+        case +t <> _version:
+          held.origin(m, t, ls, Http.target.form(m, t, Http.target.origin(t)))
+
+# the request of a head that is not refused, without its body
+def held.head(ls: List<&2, String>) -> Http.Request:
+  match ls:
+    case []:
+      Http.Bad{"the request has no request line"}
+    case +h <> +t:
+      held.parts(String.split(h, ' '), h <> t)
+
+# what is left after a body whose length the head gives: nothing that can be
+# told when it gives it more than once
+def held.left(
+  codings: List<&2, String>,
+  lens: List<&2, String>,
+  left: String
+) -> Maybe<&2, String>:
+  match codings lens:
+    case Nil{} Con{_, Nil{}}:
+      Some{left}
+    case _ _:
+      None{}
+
+# what comes after it, when the request is not bad
+def held.next(
+  bad: Bool,
+  before: String,
+  +ls: List<&2, String>,
+  left: String
+) -> Next.Next:
+  match bad:
+    case True{}:
+      Next.Ends{}
+    case False{}:
+      Next.next.lined.by(before, ls,
+        _u => held.left(Http.head.values(ls, "transfer-encoding"),
+          Http.head.values(ls, "content-length"), left))
+
+# --- the request as the server has it ---
+
+# a request whose body has all arrived, given the text left after it
+def held.whole(w: Want, body: Bytes.Bytes, left: String) -> Held:
+  Want{before, +ls, _at, _size} = w
+  +req = held.head(ls)
+  Held{req, body, held.next(Step.step.bad(req), before, ls, left)}
+
+# --- a body as text (laws/HeldBodyIsItsText.bend) ---
+
+# octets as text, all of them ASCII or not
+def held.decoded(s: String, ascii: Bool) -> String:
+  match ascii:
+    case True{}:
+      s
+    case False{}:
+      Qs.octets.text(s)
+
+# the octets from the last one on in front of the characters after them, and
+# whether each of them is ASCII; the words are kept
+def held.chars(
+  n: Nat,
+  got: Array<U32> & U32,
+  +i: U32,
+  acc: String,
+  +ascii: Bool
+) -> Array<U32> & (String & Bool):
+  match n:
+    case 0n:
+      (words, _octet) = got
+      (words, (acc, ascii))
+    case 1n+n:
+      (words, +octet) = got
+      held.chars(n, Bytes.peek(words, U32.sub(i, 1)), U32.sub(i, 1),
+        SCon{Chr{octet}, acc}, Bool.and(U32.is_lt(octet, 128), ascii))
+
+def held.text.of(
+  len: U32,
+  r: Array<U32> & (String & Bool)
+) -> Bytes.Bytes & String:
+  (words, (s, ascii)) = r
+  (Bytes.Bytes{len, words}, held.decoded(s, ascii))
+
+# a body and its text: its octets decoded as UTF-8
+def held.text(b: Bytes.Bytes) -> Bytes.Bytes & String:
+  Bytes.Bytes{+len, words} = b
+  held.text.of(len, held.chars(U32.to_nat(len),
+    Bytes.peek(words, U32.sub(len, 1)), U32.sub(len, 1), "", True{}))
