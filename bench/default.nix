@@ -117,16 +117,44 @@ let
     clang -std=c11 -fsyntax-only -Wno-unused-command-line-argument main.c
     touch $out
   '';
+
+  # The JSON routes of the web-frameworks benchmark (./web): the program that
+  # serves them, its table in README.md, and the specifications as a check.
+  web = import ./web { inherit pkgs; };
+  webProgram = pkgs.runCommand "ezhttp-web" {
+    nativeBuildInputs = [ bend llvm.clang ];
+    src = lib.fileset.toSource {
+      root = ./..;
+      fileset = lib.fileset.unions [ ../main.bend ../src ./web/main.bend ];
+    };
+    BEND_LIB = bendLib;
+    BEND_NO_TELEMETRY = "1";
+  } ''
+    export HOME=$TMPDIR CC=${llvm.clang}/bin/clang
+    cp -r $src src && chmod -R u+w src
+    bend src/bench/web/main.bend -o $out
+  '';
+  webBench = web.bench {
+    label = "ezhttp (Bend)";
+    program = webProgram;
+    beside = [ "hyper" "nethttp" "node" "uvicorn" ];
+  };
 in
 {
-  inherit drv rustRef httpCheck;
+  inherit drv rustRef httpCheck web;
   packages = {
     ezhttp-bench-drv = drv;
     ezhttp-rust-ref = rustRef;
     ezhttp-http-check = checkBin;
     ezhttp-http-bench = benchBin;
   };
-  apps = {
+  apps = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+    # it gives each server a core of its own, which macOS can't
+    bench = {
+      type = "app";
+      program = "${webBench}/bin/bench";
+    };
+  } // {
     http-check = {
       type = "app";
       program = "${checkBin}/bin/ezhttp-http-check";
@@ -138,6 +166,7 @@ in
   };
   checks = {
     http = httpCheck;
+    web = web.check { program = webProgram; };
     two-copies = twoCopies;
   };
 }

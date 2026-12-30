@@ -24,9 +24,10 @@ jobs:
       pull-requests: write
       issues: write
       actions: write
-    uses: Emerging-Patterns/actions/.github/workflows/release-please.yml@dec791a0f395ce75effc38afe7df0fa33bb84384
+    uses: Emerging-Patterns/actions/.github/workflows/release-please.yml@b34c0cfd4a06e800f4e61e2d1f3e0f20b447f310
     with:
       ci-workflow: ci.yml
+      update-app: bench
       config-file: .github/release-please-config.json
       manifest-file: .github/release-please-manifest.json
 

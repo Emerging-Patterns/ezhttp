@@ -71,3 +71,8 @@ def handle(req: Msg.Request) -> Msg.Reply:
 def main() -> IO(Unit):
   Http.http.serve(handle, "127.0.0.1", 8080, 1024)
 ```
+
+## Benchmark
+
+<!-- benchmark -->
+<!-- /benchmark -->
