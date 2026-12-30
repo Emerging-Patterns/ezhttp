@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.39.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.38.0...v0.39.0) (2026-12-30)
+
+
+### Features
+
+* **json:** JSON is read from a body's octets ([#116](https://github.com/Emerging-Patterns/ezhttp/issues/116)) ([41a5f38](https://github.com/Emerging-Patterns/ezhttp/commit/41a5f3831c13b4337d1e3900b5843d1f009e3109))
+* **server:** a request's body stays in its octets ([#114](https://github.com/Emerging-Patterns/ezhttp/issues/114)) ([3e784b6](https://github.com/Emerging-Patterns/ezhttp/commit/3e784b6f72cab35eae5e119b4c4f535d78d97deb))
+
 ## [0.38.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.37.0...v0.38.0) (2026-12-30)
 
 
