@@ -81,3 +81,13 @@ law answers_ok:
 - **HTML escaping:** `html_escape` (`&`, `<`, `>`, `"`, `'`) and `html_unescape` (numeric + all 2231 HTML named references).
 - **Cookies:** `parse_cookie`, `set_cookie`, `cookie_header`, `cookie_from_set_cookies`, `cookie_from_headers`.
 - **Caching & CORS:** `cache_control`, `fresh`, `cors_reply` (credentials never emit `Access-Control-Allow-Origin: *`).
+
+## Benchmark
+
+`nix run .#bench` measures ezhttp with [ezjson](https://github.com/Emerging-Patterns/ezjson) beside other servers and writes the table in the README. The routes, the requests and the specifications are those of [web-frameworks](https://github.com/the-benchmarker/web-frameworks); so is every server but [Node's](../bench/web/node.mjs) and [ezhttp's](../bench/web/main.bend). It takes about 6 minutes.
+
+- Each server is one process on one core, and `wrk` keeps 64 connections busy from other cores.
+- A server has to meet the specifications before it is measured, and one bad answer stops the run.
+- The table has the middle of 5 rounds of 3 seconds, in which the servers take turns. A `≥` means that the server had more than a tenth of its core left.
+
+Another flake can measure its own program so, with `lib.<system>.web` ([bench/web](../bench/web/default.nix)).

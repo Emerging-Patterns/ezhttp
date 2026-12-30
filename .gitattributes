@@ -1,0 +1,3 @@
+bench/web/*.lock linguist-generated
+bench/web/*-lock.json linguist-generated
+bench/web/gin.* linguist-generated
