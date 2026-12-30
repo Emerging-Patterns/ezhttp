@@ -449,10 +449,29 @@ def wire.payload.go(s: String, so_far: String) -> String:
     case SCon{Chr{+cp}, t}:
       wire.payload.go(t, wire.payload.put(cp, so_far, U32.is_lt(cp, 128)))
 
+# whether every character of a text is below U+0080, given whether those
+# before `s` were
+def wire.plain(s: String, so_far: Bool) -> Bool:
+  match s so_far:
+    case _ False{}:
+      False{}
+    case SNil{} True{}:
+      True{}
+    case SCon{Chr{+cp}, t} True{}:
+      wire.plain(t, U32.is_lt(cp, 128))
+
+# a text's octets, given whether it is plain: then it is its own octets
+def wire.payload.of(req: String, plain: Bool) -> String:
+  match plain:
+    case True{}:
+      req
+    case False{}:
+      wire.payload.go(req, "")
+
 # the octets of a request text, one character each: its UTF-8 (the body's
 # octets go after them)
-def wire.payload(req: String) -> String:
-  wire.payload.go(req, "")
+def wire.payload(+req: String) -> String:
+  wire.payload.of(req, wire.plain(req, True{}))
 
 # --- what a failed socket call is reported as ---
 # laws/FailuresReportedByPhase.bend, laws/ErrnoNamesAreLinux.bend
