@@ -9,6 +9,22 @@ import ./NatOrder.bend as Order
 import ./TrimmedBlanks.bend as Turn
 import ./WalksOverAppendedText.bend as W
 
+# a character put in front of the octets so far is its UTF-8 put there
+law put_utf8:
+  for +cp: U32
+  for so_far: String
+  for plain: Bool
+  {Spec.wire.payload.put(cp, so_far, plain)
+    == String.reverse.go(Body.octets.chars(Pct.utf8.one(cp, plain)), so_far)
+    : String}
+
+def put_utf8(cp, so_far, plain):
+  match plain:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
 law sent_go:
   for s: String
   for +so_far: String
@@ -22,6 +38,11 @@ def sent_go(s, so_far):
     case SCon{Chr{+cp}, +t}:
       +one = Body.octets.chars(Pct.utf8(cp))
       +rest = Spec.wire.payload.text(t, "")
+      %Equal.sym(String, Spec.wire.payload.put(cp, so_far, U32.is_lt(cp, 128)),
+        String.reverse.go(one, so_far),
+        put_utf8(cp, so_far, U32.is_lt(cp, 128)))
+        : {Spec.wire.payload.go(t, _)
+          == String.reverse.go(so_far, one ++ rest) : String}
       Equal.trans(String,
         Spec.wire.payload.go(t, String.reverse.go(one, so_far)),
         String.reverse.go(String.reverse.go(one, so_far), rest),
