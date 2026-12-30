@@ -39,15 +39,25 @@ def main() -> IO(Client.Response):
 
 ## Server
 
-- `http.serve(handle, host, port, limit)` — forks one handler per connection, stops after `limit` connections (`http.serve_once` serves 1).
+- `http.serve(handle, host, port, limit)` — serves each connection on its own fork, stops after `limit` connections (`http.serve_once` serves one request on one connection).
 - `http.serve_io(handle, host, port, limit)` / `http.serve_forever(handle, host, port)` — IO handlers (`Msg.Request -> IO(Msg.Reply)`).
 - `http.serve_with(~C, handle, ctx, host, port, limit, max)` (plus `serve_io_with`, `serve_forever_with`) — pass a context `ctx: C` and concurrency cap `max` (`0` = unlimited). Handlers take `(ctx, Server.Req)` (including raw `bytes`) and return `Server.Answer`:
   - `Http.text_reply(status, headers, body)`
   - `Http.octets_reply(status, headers, bytes)`
   - `Http.stream_reply(status, headers, chan)` (chunked streaming in flat memory)
-- `http.serve_opts` / `http.serve_forever_opts` — customize the per-client idle/read timeout (`wait_ms`, default 60000 ms; 0 = unlimited).
+- `http.serve_opts` / `http.serve_forever_opts` — customize how long a client gets to send a request, and again to take its reply (`wait_ms`, default 60000 ms, plus 2 ms per octet; 0 = unlimited).
 
 Malformed requests are answered `400` before reaching the handler. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.
+
+### Persistent connections
+
+A connection serves one request after another (RFC 9112 §9.3). Requests sent without waiting for the replies are answered in order.
+
+- An HTTP/1.1 connection goes on until a request or a reply says `Connection: close`; an HTTP/1.0 one only when the request says `Connection: keep-alive`. Each reply says which it is.
+- A connection ends after a `400` or `408`, after a request whose end could be read in more than one way (two `Content-Length` fields, a chunk extension, a trailer), and after a reply that sets its own `Content-Length` or `Transfer-Encoding`.
+- An idle connection is closed after 75 seconds, whatever `wait_ms` is.
+- `limit` counts connections, not requests. The last one is closed after its first reply, the others after their next reply or once they are idle.
+- With `max`, a connection goes on only while a slot is free, so that idle connections do not keep new clients out. With `max` 1 each connection carries one request.
 
 ## In a proof
 

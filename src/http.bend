@@ -1393,20 +1393,41 @@ def reason.in(ps: List<&2, Phrase>, +code: U32) -> String:
 def reason(+code: U32) -> String:
   reason.in(reasons(), code)
 
-# the head of a reply whose body is n octets, onto what follows it
-# (laws/ReplyHeadFramesBody.bend)
+# the Connection line of a reply: whether the connection goes on after it
+# (RFC 9112 §9.3, §9.6; laws/ReplyEndsWhereItSays.bend)
+def conn.line(on: Bool) -> String:
+  match on:
+    case True{}:
+      "Connection: keep-alive\r\n"
+    case False{}:
+      "Connection: close\r\n"
+
+# the head of a reply whose body is n octets, onto what follows it, with
+# whether the connection goes on, and whether Content-Length is left out
+def respond.head.with(
+  on: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +n: Nat,
+  none: Bool,
+  rest: String
+) -> String:
+  "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
+    ++ conn.line(on)
+    ++ headers.lines(headers.flat(headers))
+    ++ clen.line(n, none)
+    ++ "\r\n"
+    ++ rest
+
+# the head of a reply whose body is n octets, onto what follows it; the
+# connection ends with it (laws/ReplyHeadFramesBody.bend)
 def respond.head.onto(
   +status: U32,
   headers: List<&2, Header>,
   +n: Nat,
   rest: String
 ) -> String:
-  "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
-    ++ "Connection: close\r\n"
-    ++ headers.lines(headers.flat(headers))
-    ++ clen.line(n, Nat.is_eq(n, 0n))
-    ++ "\r\n"
-    ++ rest
+  respond.head.with(False{}, status, headers, n, Nat.is_eq(n, 0n), rest)
 
 # the head of a reply whose body is n octets
 def respond.head(+status: U32, headers: List<&2, Header>, +n: Nat) -> String:
@@ -1429,14 +1450,23 @@ def te.line(te: Bool) -> String:
     case False{}:
       ""
 
-# the head of a streamed reply: chunked unless the status has no body
-# (RFC 9112 §6.1, §7.1; laws/StreamedRepliesAreChunked.bend)
-def respond.stream(+status: U32, headers: List<&2, Header>) -> String:
+# the head of a streamed reply, with whether the connection goes on after it:
+# chunked unless the status has no body (RFC 9112 §6.1, §7.1;
+# laws/StreamedRepliesAreChunked.bend)
+def respond.stream.with(
+  on: Bool,
+  +status: U32,
+  headers: List<&2, Header>
+) -> String:
   "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
-    ++ "Connection: close\r\n"
+    ++ conn.line(on)
     ++ headers.lines(headers.flat(headers))
     ++ te.line(Bool.not(status.nocontent(status)))
     ++ "\r\n"
+
+# the head of a streamed reply; the connection ends with it
+def respond.stream(+status: U32, headers: List<&2, Header>) -> String:
+  respond.stream.with(False{}, status, headers)
 
 # one lowercase hex digit of a value below 16
 def hex.nib(+v: U32) -> Char:
@@ -1495,6 +1525,44 @@ def respond.of(r: Reply) -> String:
       respond(500, [], why)
     case Reply{+status, headers, body}:
       respond.of.body(status, headers, body, status.nocontent(status))
+
+# whether a reply's head leaves out its Content-Length. A connection that goes
+# on needs one, of 0 too (RFC 9112 §6.3), except for a bare reply, which has no
+# body whatever its head says.
+def respond.unsaid(on: Bool, bare: Bool, n: Nat) -> Bool:
+  match on:
+    case True{}:
+      bare
+    case False{}:
+      Nat.is_eq(n, 0n)
+
+# the head of a reply whose body is n octets, with whether the connection goes
+# on and whether the reply is bare (laws/ReplyEndsWhereItSays.bend)
+def respond.head.for(
+  +on: Bool,
+  bare: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +n: Nat
+) -> String:
+  respond.head.with(on, status, headers, n, respond.unsaid(on, bare, n), "")
+
+# a text reply, with whether the connection goes on and whether the reply is
+# bare: then its body is not written (laws/ReplyEndsWhereItSays.bend)
+def respond.for(
+  +on: Bool,
+  bare: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +body: String
+) -> String:
+  match bare:
+    case True{}:
+      respond.head.for(on, True{}, status, headers, 0n)
+    case False{}:
+      +n = utf8.len(body)
+      respond.head.with(on, status, headers, n, respond.unsaid(on, False{}, n),
+        body)
 
 # HEAD carries no message body; any other method keeps the body (RFC 9110 §9.3.2)
 def reply.for.pick(reply: Reply, head: Bool) -> Reply:

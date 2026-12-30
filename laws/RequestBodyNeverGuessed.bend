@@ -3,7 +3,7 @@
 # never guesses where the body ends (RFC 9112 §6.3): a request that sends
 # neither Content-Length nor Transfer-Encoding has no body, whatever arrived
 # after its head (item 7), so a second request sent on its heels is not taken
-# for one; a Content-Length that does not read as a number
+# for one but is the next (laws/RequestsTakenInTurn.bend); a Content-Length that does not read as a number
 # (laws/DecimalsReadUpTo13Digits.bend) makes the request bad (item 5); and so
 # does a last transfer coding other than chunked (item 4). In every other case
 # the Content-Length frames the body

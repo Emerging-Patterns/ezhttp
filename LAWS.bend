@@ -251,3 +251,9 @@ import ./laws/Base64EncodesByQuantum.bend as Base64EncodesByQuantum
 import ./laws/BearerTokenHasNoWhitespace.bend as BearerTokenHasNoWhitespace
 import ./laws/JsonParseIsEzjsonParse.bend as JsonParseIsEzjsonParse
 import ./laws/MethodsSafeAndIdempotent.bend as MethodsSafeAndIdempotent
+import ./laws/ConnectionGoesOnWhenAsked.bend as ConnectionGoesOnWhenAsked
+import ./laws/ConnectionsMakeRoom.bend as ConnectionsMakeRoom
+import ./laws/IdleConnectionIsClosed.bend as IdleConnectionIsClosed
+import ./laws/ReplyEndsWhereItSays.bend as ReplyEndsWhereItSays
+import ./laws/RequestsTakenInTurn.bend as RequestsTakenInTurn
+import ./laws/UnclearRequestEndsConnection.bend as UnclearRequestEndsConnection
