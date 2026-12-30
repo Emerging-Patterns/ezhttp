@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.49.0...v0.50.0) (2026-12-30)
+
+
+### Performance Improvements
+
+* a text reply's head is written without copying its fields again ([#143](https://github.com/Emerging-Patterns/ezhttp/issues/143)) ([6747579](https://github.com/Emerging-Patterns/ezhttp/commit/674757958993660bcd182fa1b4ff15bb3cb79d38))
+
 ## [0.49.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.48.0...v0.49.0) (2026-12-30)
 
 
