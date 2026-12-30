@@ -63,6 +63,84 @@ def step.sent(
     case Done{value}:
       Kept{value}
 
+# --- a client that knows no chunks (laws/StreamedRepliesAreChunked.bend) ---
+
+# what of a request its reply depends on: the method, and whether the client
+# speaks HTTP/1.0 (`old`)
+type Client is Data:
+  Client{method: String, old: Bool}
+
+# the method, which shapes every reply
+def step.client.method(c: Client) -> String:
+  Client{method, old} = c
+  method
+
+# whether the client of a head with these lines is one
+def step.old(ls: List<&2, String>) -> Bool:
+  String.eq(Http.version.of(Http.first(ls)), "HTTP/1.0")
+
+# the same, of a text divided at the end of its first line
+def step.old.cut(c: Http.Cut) -> Bool:
+  match c:
+    case Http.NoCut{}:
+      False{}
+    case Http.Cut{line, rest}:
+      step.old([line])
+
+# the same, of all the text of a request: only its first line is read
+def step.old.text(+raw: String) -> Bool:
+  step.old.cut(Http.divide(Http.head.open(raw), "\r\n"))
+
+# the head of a streamed reply. To an HTTP/1.0 client it has no
+# Transfer-Encoding (RFC 9112 §6.1): the body's octets follow as they are, and
+# the close ends them
+def step.stream.head(
+  old: Bool,
+  on: Bool,
+  +status: U32,
+  headers: List<&2, Http.Header>
+) -> String:
+  match old:
+    case True{}:
+      "HTTP/1.1 " ++ U32.show(status) ++ " " ++ Http.reason(status) ++ "\r\n"
+        ++ Http.conn.line(on)
+        ++ Http.headers.lines(Http.headers.flat(headers))
+        ++ "\r\n"
+    case False{}:
+      Http.respond.stream.with(on, status, headers)
+
+# an HTTP/1.0 client's chunk of n octets: nothing goes before it
+def step.chunk.plain(empty: Bool) -> Http.Chunk:
+  match empty:
+    case True{}:
+      Http.NoChunk{}
+    case False{}:
+      Http.Chunk{""}
+
+# how a chunk of n octets is framed for a client
+def step.chunk.frame(old: Bool, +n: U32) -> Http.Chunk:
+  match old:
+    case True{}:
+      step.chunk.plain(U32.is_eq(n, 0))
+    case False{}:
+      Http.chunk.frame(n)
+
+# what goes after a chunk's octets
+def step.chunk.after(old: Bool) -> String:
+  match old:
+    case True{}:
+      ""
+    case False{}:
+      "\r\n"
+
+# what ends the body, or none when the close alone does
+def step.chunk.last(old: Bool) -> Maybe<&2, String>:
+  match old:
+    case True{}:
+      None{}
+    case False{}:
+      Some{Http.chunk.end()}
+
 # --- the replies and the handler's request ---
 # laws/BareRepliesWriteHeadOnly.bend,
 # laws/WithServesGetOctetsAndContext.bend

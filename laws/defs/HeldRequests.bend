@@ -17,7 +17,7 @@ def with(req: Http.Request, body: String) -> Http.Request:
 # for each octet
 def heard(held: Held.Held) -> Step.Heard:
   match held:
-    case Held.Held{req, body, after}:
+    case Held.Held{req, body, after, old}:
       Step.Asked{with(req, Bytes.to_string(body)), after}
-    case Held.Told{heard}:
+    case Held.Told{heard, old}:
       heard

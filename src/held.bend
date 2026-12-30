@@ -11,10 +11,11 @@ import ./step.bend as Step
 import ./qs.bend as Qs
 
 # what the server has once it stops receiving: a request, its body beside it,
-# with what comes after it on its connection; or what was heard as text
+# with what comes after it on its connection; or what was heard as text. `old`
+# says whether the client speaks HTTP/1.0 (step.old)
 type Held is Type:
-  Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next}
-  Told{heard: Step.Heard}
+  Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next, old: Bool}
+  Told{heard: Step.Heard, old: Bool}
 
 # --- what a head says of what comes after it ---
 
@@ -132,11 +133,20 @@ def held.next(
 
 # --- the request as the server has it ---
 
+# whether the client of what is held speaks HTTP/1.0
+def held.old(h: Held) -> Bool:
+  match h:
+    case Held{req, body, after, old}:
+      old
+    case Told{heard, old}:
+      old
+
 # a request whose body has all arrived, given the text left after it
 def held.whole(w: Want, body: Bytes.Bytes, left: String) -> Held:
   Want{before, +ls, _at, _size} = w
   +req = held.head(ls)
-  Held{req, body, held.next(Step.step.bad(req), before, ls, left)}
+  Held{req, body, held.next(Step.step.bad(req), before, ls, left),
+    Step.step.old(ls)}
 
 # --- a body as text (laws/HeldBodyIsItsText.bend) ---
 

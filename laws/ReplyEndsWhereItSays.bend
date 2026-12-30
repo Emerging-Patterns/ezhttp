@@ -4,11 +4,12 @@
 # §9.3, §9.6). A reply ends at its blank line when it is bare
 # (laws/BareRepliesWriteHeadOnly.bend); else after the octets its
 # Content-Length names, which a connection that goes on needs for no octets
-# too (§6.3); else after its last chunk (laws/StreamedRepliesAreChunked.bend).
+# too (§6.3); else after its last chunk, or, a streamed one to an HTTP/1.0
+# client, at the close (laws/StreamedRepliesAreChunked.bend).
 #
 # So the connection ends after a reply whose own fields have a Connection
 # option `close`, or a Content-Length or Transfer-Encoding beside the one the
-# server writes, unless it is bare; after a chunked one to an HTTP/1.0
+# server writes, unless it is bare; after a streamed one to an HTTP/1.0
 # client, which does not know chunks (§6.1); and after one whose status is
 # under 200, which a client takes for an interim one with another to come
 # (RFC 9110 §15.2), or over 999. The head of a reply after which the
@@ -62,7 +63,7 @@ law reply_says:
   for +e: {True{} == Next.next.says(hs) : Bool}
   {Next.next.reply(n, False{}, stream, status, hs) == Next.Ends{} : Next.Next}
 
-# LAW (RFC 9112 §6.1): so does a chunked one to an HTTP/1.0 client
+# LAW (RFC 9112 §6.1): so does a streamed one to an HTTP/1.0 client
 law reply_old:
   for +left: String
   for +status: U32
