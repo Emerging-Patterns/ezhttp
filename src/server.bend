@@ -1069,7 +1069,7 @@ def server.reply(
       IO.bind(Next.Next, Unit, server.settle(pool,
         Next.next.reply(after, bare, False{}, status, headers)),
         m => server.reply.with(sock, m, s => on => server.send.text(s, wait,
-          Http.respond.for(on, bare, status, headers, body)), more))
+          Http.respond.for.quick(on, bare, status, headers, body)), more))
     case OctetsReply{+status, +headers, bytes}:
       +wait = Step.step.pool.wait(pool)
       +bare = Step.step.bare(method, status)

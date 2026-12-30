@@ -3,7 +3,8 @@
 # (head.stray, head.folded, next.lines): a CR without an LF or a NUL, a line
 # that starts with a space or a tab, an LF without a CR. So the reasons a
 # head is refused for, and whether its connection is kept, are those of the
-# definitions. This holds for every text, whatever its characters are, octets
+# definitions. A server finds a line that names no field with a walk too, and
+# it is head.unnamed's finding. This holds for every text, whatever its characters are, octets
 # that are no UTF-8 among them.
 import Base
 import ../src/http.bend as Http
@@ -20,6 +21,16 @@ law folded:
   for s: String
   for first: Bool
   {Http.head.folded.quick(s, first) == Http.head.folded(s, first) : Bool}
+
+# LAW: the walk for a header line's name and colon
+law named:
+  for line: String
+  {Http.line.named.quick(line) == Http.line.named(line) : Bool}
+
+# LAW: so whether some line names no field
+law unnamed:
+  for ls: List<&2, String>
+  {Http.head.unnamed.quick(ls) == Http.head.unnamed(ls) : Bool}
 
 # LAW: why a server refuses a head is why the head is refused
 law fault:

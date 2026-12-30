@@ -1590,6 +1590,66 @@ def respond.for(
       respond.head.with(on, status, headers, n, respond.unsaid(on, False{}, n),
         body)
 
+# s when it holds no CR, LF or NUL, which is what Safe.flat would copy
+def reply.flat.or(s: String, clean: Bool) -> String:
+  match clean:
+    case True{}:
+      s
+    case False{}:
+      Safe.flat(s)
+
+# Safe.flat, with nothing built for a text that is clean
+def reply.flat(+s: String) -> String:
+  reply.flat.or(s, Safe.value(s))
+
+# headers.lines of headers.flat, onto what follows them
+def reply.lines.onto(hs: List<&2, Header>, rest: String) -> String:
+  match hs:
+    case []:
+      rest
+    case H{name, value} <> t:
+      reply.flat(name) ++ ": " ++ reply.flat(value) ++ "\r\n"
+        ++ reply.lines.onto(t, rest)
+
+# clen.line onto what follows it
+def reply.clen.onto(+n: Nat, none: Bool, rest: String) -> String:
+  match none:
+    case True{}:
+      rest
+    case False{}:
+      "Content-Length: " ++ Nat.show(n) ++ "\r\n" ++ rest
+
+# respond.head.with, each character of the fields copied once
+# (laws/ReplyHeadWrittenOnce.bend)
+def respond.head.with.quick(
+  on: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +n: Nat,
+  none: Bool,
+  rest: String
+) -> String:
+  "HTTP/1.1 " ++ U32.show(status) ++ " " ++ reason(status) ++ "\r\n"
+    ++ conn.line(on)
+    ++ reply.lines.onto(headers, reply.clen.onto(n, none, "\r\n" ++ rest))
+
+# respond.for by respond.head.with.quick, which a server uses
+def respond.for.quick(
+  +on: Bool,
+  bare: Bool,
+  +status: U32,
+  headers: List<&2, Header>,
+  +body: String
+) -> String:
+  match bare:
+    case True{}:
+      respond.head.with.quick(on, status, headers, 0n,
+        respond.unsaid(on, True{}, 0n), "")
+    case False{}:
+      +n = utf8.len(body)
+      respond.head.with.quick(on, status, headers, n,
+        respond.unsaid(on, False{}, n), body)
+
 # HEAD carries no message body; any other method keeps the body (RFC 9110 §9.3.2)
 def reply.for.pick(reply: Reply, head: Bool) -> Reply:
   match reply head:
@@ -1816,6 +1876,30 @@ def head.unnamed(ls: List<&2, String>) -> Bool:
       False{}
     case h <> t:
       Bool.or(Bool.not(line.named(h)), head.unnamed(t))
+
+# name.walk with no closure for a character: `more` says whether the walk goes
+# on, `ok` what it found if it does not (laws/HeadWalkedAsSpecified.bend)
+def name.walk.go(s: String, some: Bool, more: Bool, ok: Bool) -> Bool:
+  match s more:
+    case _ False{}:
+      ok
+    case SNil{} True{}:
+      False{}
+    case SCon{Chr{+cp}, t} True{}:
+      name.walk.go(t, True{}, Safe.tchar.quick(cp),
+        Bool.and(U32.is_eq(cp, 58), some))
+
+# line.named, sooner
+def line.named.quick(line: String) -> Bool:
+  name.walk.go(line, False{}, True{}, False{})
+
+# head.unnamed, by line.named.quick
+def head.unnamed.quick(ls: List<&2, String>) -> Bool:
+  match ls:
+    case []:
+      False{}
+    case h <> t:
+      Bool.or(Bool.not(line.named.quick(h)), head.unnamed.quick(t))
 
 # --- what a request's head is refused for (laws/RequestLinesNotMisread.bend,
 # laws/RequestNamesItsHost.bend, laws/RequestBodyNeverGuessed.bend) ---
@@ -2151,6 +2235,19 @@ def head.fault.of(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
       "a header line starts with whitespace"),
       _v => head.fault.lines(ls)))
 
+# head.fault.lines, by head.unnamed.quick
+def head.fault.lines.quick(ls: List<&2, String>) -> Maybe<&2, String>:
+  match ls:
+    case []:
+      None{}
+    case start <> +t:
+      +words = String.split(start, ' ')
+      +version = first(String.split(third(words), '\r'))
+      fault.or(fault.when(head.unnamed.quick(t),
+        "a header line is not a name, a colon and a value"),
+        _u => fault.or(host.fault(version, head.values(t, "host")),
+          _v => head.fault.more(words, version, t)))
+
 # head.fault.of with the quick walks, which a server uses
 # (laws/HeadWalkedAsSpecified.bend)
 def head.fault.quick(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
@@ -2158,7 +2255,7 @@ def head.fault.quick(+before: String, ls: List<&2, String>) -> Maybe<&2, String>
     "the request head has a CR without an LF, or a NUL"),
     _u => fault.or(fault.when(head.folded.quick(before, False{}),
       "a header line starts with whitespace"),
-      _v => head.fault.lines(ls)))
+      _v => head.fault.lines.quick(ls)))
 
 # why a request is refused for its head alone, if it is
 def head.fault(+before: String) -> Maybe<&2, String>:
