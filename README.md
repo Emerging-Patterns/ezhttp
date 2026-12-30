@@ -76,14 +76,14 @@ def main() -> IO(Unit):
 
 <!-- benchmark -->
 
-Requests per second on one core of GitHub's runner (AMD EPYC 7763), for the JSON routes of [web-frameworks](https://github.com/the-benchmarker/web-frameworks/blob/master/SCENARIO.md):
+Requests per second on one core of GitHub's runner (Intel(R) Xeon(R) 6975P-C), for the JSON routes of [web-frameworks](https://github.com/the-benchmarker/web-frameworks/blob/master/SCENARIO.md):
 
 | | Dynamic routing | JSON serialization | JSON deserialization |
 | :-- | --: | --: | --: |
-| hyper (Rust) | 105,563 | 33,073 | 7,732 |
-| net/http (Go) | 43,769 | 14,619 | 2,166 |
-| uvicorn (Python) | 29,900 | 12,499 | 4,696 |
-| node:http (Node.js) | 24,969 | 16,472 | 6,722 |
-| **ezhttp (Bend)** | **10,261** | **2,983** | **211** |
+| hyper (Rust) | 194,476 | 49,029 | 11,365 |
+| net/http (Go) | 100,773 | 23,426 | 3,575 |
+| node:http (Node.js) | 80,589 | 44,584 | 14,955 |
+| uvicorn (Python) | 53,290 | 20,501 | 7,532 |
+| **ezhttp (Bend)** | **13,861** | **3,579** | **182** |
 
 <!-- /benchmark -->
