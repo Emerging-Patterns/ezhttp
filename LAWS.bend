@@ -63,6 +63,7 @@ import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
 import ./laws/ContentLengthRejectsJunk.bend as ContentLengthRejectsJunk
 import ./laws/ContinuationLineRejected.bend as ContinuationLineRejected
+import ./laws/ContinueIsSentWhenAsked.bend as ContinueIsSentWhenAsked
 import ./laws/CookieAliveUnderMaxAge.bend as CookieAliveUnderMaxAge
 import ./laws/CookieAttributesJoinWithSemicolons.bend as CookieAttributesJoinWithSemicolons
 import ./laws/CookieDefaultPathFallsBackToRoot.bend as CookieDefaultPathFallsBackToRoot

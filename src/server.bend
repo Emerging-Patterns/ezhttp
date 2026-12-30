@@ -54,12 +54,16 @@
 # `held.there` says nothing more is needed
 # (laws/RequestReadUntilWhole.bend), the peer closes, or 65536 receives have
 # been made, each receive with the deadline `step.time.ms` gives it by what
-# `IO.now` says then. A failed receive is `step.heard`'s: its reply is
+# `IO.now` says then. Between two receives it sends `expect.reply` when
+# src/expect.bend says so of what the first one brought
+# (laws/ContinueIsSentWhenAsked.bend), and passes over a failure of that send.
+# A failed receive is `step.heard`'s: its reply is
 # written, or its line logged (laws/ClientsGetBoundedTime.bend), and the
 # connection ends. It parses the request with `step.asked`, or takes
 # `held.whole`'s, calls the handler only for a `Call`, with the serve's
 # context, the request `step.text` gives and its body's octets, whose text for
-# a text handler is `held.text` (laws/HeldBodyIsItsText.bend), writes the reply `step.bare` shapes (a text reply as the
+# a text handler is `held.text` (laws/HeldBodyIsItsText.bend), writes the
+# reply `step.bare` shapes (a text reply as the
 # UTF-8 of `respond.for`, a packed octets reply as `respond.head.for` and its
 # octets, a streamed one as `respond.stream.with`, then each chunk the channel
 # gives as `chunk.frame` writes it until the channel is closed, then
@@ -97,6 +101,7 @@ import ./nodelay.bend as Sock
 import ./held.bend as Held
 import ./http.bend as Http
 import ./cors.bend as Cors
+import ./expect.bend as Expect
 import ./next.bend as Next
 import ./packed.bend as Packed
 import ./step.bend as Step
@@ -177,6 +182,53 @@ def server.accept(listener: Listener) -> IO(Listener & Step.Accept<Socket>):
 def server.lose(sock: Socket, line: String) -> IO(Unit):
   IO.bind(Unit, Unit, IO.print_err(line), _u => Socket.close(sock))
 
+# --- one send ---
+
+# after a send: the socket, or the line of a lost connection
+def server.sent.un(
+  r: Socket & (U32 & Result<&1, &1, U32 & String, Unit>)
+) -> IO(Socket & Step.Got<Unit>):
+  (sock, (_n, res)) = r
+  IO.pure(Socket & Step.Got<Unit>, (sock, Step.step.got(Unit, "write", res)))
+
+# one send, to a client that gets `wait` ms
+# (laws/ClientsGetBoundedTime.bend)
+def server.send.one(
+  sock: Socket,
+  wait: Nat,
+  b: Bytes.Bytes
+) -> IO(Socket & Step.Got<Unit>):
+  Bytes.Bytes{+len, buf} = b
+  IO.bind(Socket & (U32 & Result<&1, &1, U32 & String, Unit>),
+    Socket & Step.Got<Unit>,
+    W.send.words.deadline(sock, len, buf, U32.from_nat(
+      Step.step.send.ms(Step.step.longest(), wait, U32.to_nat(len)))),
+    server.sent.un)
+
+# after an interim response: a send that failed is passed over, as the receive
+# that comes next says the same
+def server.continue.sent(r: Socket & Step.Got<Unit>) -> IO(Socket):
+  (sock, _got) = r
+  IO.pure(Socket, sock)
+
+# the interim response of a client that holds its body back until it hears one
+# (laws/ContinueIsSentWhenAsked.bend), then the rest
+def server.continue(
+  -A: Type,
+  sock: Socket,
+  t: Step.Time,
+  asks: Bool,
+  rest: Socket -> IO(Socket & A)
+) -> IO(Socket & A):
+  match asks:
+    case False{}:
+      rest(sock)
+    case True{}:
+      IO.bind(Socket, Socket & A, IO.bind(Socket & Step.Got<Unit>,
+        Socket, server.send.one(sock, Step.step.time.wait(t),
+          Bytes.from_string(Expect.expect.reply())), server.continue.sent),
+        rest)
+
 # --- reading a request ---
 
 # the request once it has all arrived (or the peer closed, or the receives
@@ -217,8 +269,8 @@ def server.read.add(
 def server.read.text(
   sock: Socket,
   +ps: List<&2, String>,
-  w: Step.Wait,
-  t: Step.Time,
+  +w: Step.Wait,
+  +t: Step.Time,
   +text: String,
   closed: Bool,
   rest: Socket -> List<&2, String> -> Step.Wait -> Step.Time -> IO(Socket & Step.Heard)
@@ -227,8 +279,9 @@ def server.read.text(
     case True{}:
       server.read.done(sock, ps)
     case False{}:
-      server.read.add(sock, text <> ps, Step.step.wait.more(w, text),
-        Step.step.time.more(t, text), rest)
+      server.continue(Step.Heard, sock, t, Expect.expect.text(w, text),
+        s => server.read.add(s, text <> ps, Step.step.wait.more(w, text),
+          Step.step.time.more(t, text), rest))
 
 # a receive's answer: a failure is judged by what has arrived
 # (laws/ClientsGetBoundedTime.bend), no octets is the peer closing, octets go
@@ -300,11 +353,12 @@ def server.told(r: Socket & Step.Heard) -> IO(Socket & Held.Held):
 def server.text.go(
   sock: Socket,
   +text: String,
-  t: Step.Time
+  +t: Step.Time
 ) -> IO(Socket & Held.Held):
   +w = Step.step.wait.of(text)
-  IO.bind(Socket & Step.Heard, Socket & Held.Held,
-    server.text.at(sock, text, w, t, Step.step.wait.done(w)), server.told)
+  server.continue(Held.Held, sock, t, Expect.expect.text(Step.Head{""}, text),
+    s => IO.bind(Socket & Step.Heard, Socket & Held.Held,
+      server.text.at(s, text, w, t, Step.step.wait.done(w)), server.told))
 
 # --- a body that stays in its octets (src/held.bend) ---
 
@@ -458,7 +512,10 @@ def server.head.ahead(
       server.head.alone(sock, before, ls, Packed.packed.text(b, U32.add(i, 4),
         U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
     case Held.Measured{size}:
-      server.octets.from(sock, Held.Want{before, ls, U32.add(i, 4), size}, b, t)
+      +w = {Held.Want{before, ls, U32.add(i, 4), size} : Held.Want}
+      server.continue(Held.Held, sock, t,
+        Expect.expect.held(w, Step.step.time.octets(t)),
+        s => server.octets.from(s, w, b, t))
     case Held.Followed{}:
       server.text.go(sock, Bytes.to_string(b), t)
 
@@ -512,27 +569,6 @@ def server.read(sock: Socket, wait: Nat) -> IO(Socket & Held.Held):
     now => server.read.first(sock, Step.Time{wait, now, 0n}))
 
 # --- writing a reply ---
-
-# after a send: the socket, or the line of a lost connection
-def server.sent.un(
-  r: Socket & (U32 & Result<&1, &1, U32 & String, Unit>)
-) -> IO(Socket & Step.Got<Unit>):
-  (sock, (_n, res)) = r
-  IO.pure(Socket & Step.Got<Unit>, (sock, Step.step.got(Unit, "write", res)))
-
-# one send, to a client that gets `wait` ms
-# (laws/ClientsGetBoundedTime.bend)
-def server.send.one(
-  sock: Socket,
-  wait: Nat,
-  b: Bytes.Bytes
-) -> IO(Socket & Step.Got<Unit>):
-  Bytes.Bytes{+len, buf} = b
-  IO.bind(Socket & (U32 & Result<&1, &1, U32 & String, Unit>),
-    Socket & Step.Got<Unit>,
-    W.send.words.deadline(sock, len, buf, U32.from_nat(
-      Step.step.send.ms(Step.step.longest(), wait, U32.to_nat(len)))),
-    server.sent.un)
 
 # after one of a reply's sends: the next, or the lost connection
 def server.send.next(

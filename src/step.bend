@@ -380,6 +380,11 @@ def step.time.ms(+longest: Nat, t: Time, now: Nat) -> Nat:
   Time{wait, since, octets} = t
   step.recv.ms(longest, wait, Nat.sub(now, since), octets)
 
+# how long the client is given, in ms
+def step.time.wait(t: Time) -> Nat:
+  Time{wait, since, octets} = t
+  wait
+
 # how many octets of the request have arrived
 def step.time.octets(t: Time) -> Nat:
   Time{wait, since, octets} = t

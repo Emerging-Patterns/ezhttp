@@ -27,6 +27,7 @@ import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal
 import ./proofs/ContentLengthRejectsJunk.bend as PContentLengthRejectsJunk
 import ./proofs/ContinuationLineRejected.bend as PContinuationLineRejected
+import ./proofs/ContinueIsSentWhenAsked.bend as PContinueIsSentWhenAsked
 import ./proofs/CookieAliveUnderMaxAge.bend as PCookieAliveUnderMaxAge
 import ./proofs/CookieAttributesJoinWithSemicolons.bend as PCookieAttributesJoinWithSemicolons
 import ./proofs/CookieDefaultPathFallsBackToRoot.bend as PCookieDefaultPathFallsBackToRoot
