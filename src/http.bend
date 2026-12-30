@@ -1177,6 +1177,16 @@ def target.cut(s: String) -> Cut2:
     case SCon{+c, +cs}:
       target.cut.at(target.ends(c), c, cs, _u => target.cut(cs))
 
+# whether an authority has an `@`, and so names a user. Not String.contains,
+# here or String.to_lower below: a use of either here makes the compiler pay
+# for theirs on every request's header fields
+def target.user(s: String) -> Bool:
+  match s:
+    case SNil{}:
+      False{}
+    case SCon{c, cs}:
+      Bool.or(Char.is_eq(c, '@'), target.user(cs))
+
 # whether an authority names a host and no user (RFC 9110 §4.2)
 def target.named(+authority: String) -> Bool:
   match authority:
@@ -1184,7 +1194,7 @@ def target.named(+authority: String) -> Bool:
       False{}
     case SCon{c, _}:
       Bool.and(Bool.not(Char.is_eq(c, ':')),
-        Bool.not(String.contains(authority, "@")))
+        Bool.not(target.user(authority)))
 
 # an authority and the rest, when it names a host
 def target.hosted(cut: Cut2, named: Bool) -> Maybe<&2, Cut2>:
@@ -1233,6 +1243,14 @@ def target.asked(method: String, rest: String) -> String:
       Bool.pick(String, Char.is_eq(c, '?'), SCon{'/', SCon{c, cs}},
         SCon{c, cs})
 
+# whether a prefix was the whole text
+def target.whole(after: Maybe<&2, String>) -> Bool:
+  match after:
+    case None{}:
+      False{}
+    case Some{rest}:
+      String.is_empty(rest)
+
 # the fields, this one left out when it is a Host
 def target.unhosted.at(
   is_host: Bool,
@@ -1251,7 +1269,7 @@ def target.unhosted(headers: List<&2, Header>) -> List<&2, Header>:
     case []:
       []
     case H{+name, value} <> rest:
-      target.unhosted.at(String.eq(String.to_lower(name), "host"),
+      target.unhosted.at(target.whole(target.after("host", name)),
         H{name, value}, target.unhosted(rest))
 
 # the target and the header fields a request is handed on with

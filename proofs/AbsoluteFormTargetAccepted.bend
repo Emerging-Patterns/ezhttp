@@ -54,6 +54,41 @@ def same_kept(drop, h, rest):
     case False{}:
       {==}
 
+# and one character more of it
+law same_step:
+  for same: Bool
+  for +ps: String
+  for +cs: String
+  for ih: {Http.target.whole(Http.target.after(ps, cs))
+    == String.eq(String.to_lower(cs), ps) : Bool}
+  {Http.target.whole(Http.target.same(same, _u => Http.target.after(ps, cs)))
+    == String.eq.go(String.to_lower(cs), ps, same) : Bool}
+
+def same_step(same, ps, cs, ih):
+  match same:
+    case False{}:
+      {==}
+    case True{}:
+      ih
+
+# a prefix that is the whole text is that text, in lower case
+law whole_is_eq:
+  for p: String
+  for s: String
+  {Http.target.whole(Http.target.after(p, s))
+    == String.eq(String.to_lower(s), p) : Bool}
+
+def whole_is_eq(p, s):
+  match p s:
+    case SNil{} SNil{}:
+      {==}
+    case SNil{} SCon{_, _}:
+      {==}
+    case SCon{_, _} SNil{}:
+      {==}
+    case SCon{+a, +ps} SCon{+c, +cs}:
+      same_step(Char.is_eq(Char.to_lower(c), a), ps, cs, whole_is_eq(ps, cs))
+
 # the fields but for Host are the ones the law keeps
 law unhosted_others:
   for hs: List<&2, Http.Header>
@@ -68,8 +103,12 @@ def unhosted_others(hs):
         {Http.target.unhosted(Http.H{name, value} <> rest)
           == Laws.kept(String.eq(String.to_lower(name), "host"),
             Http.H{name, value}, _) : List<&2, Http.Header>}
-      same_kept(String.eq(String.to_lower(name), "host"), Http.H{name, value},
-        Http.target.unhosted(rest))
+      %whole_is_eq("host", name) :
+        {Http.target.unhosted(Http.H{name, value} <> rest)
+          == Laws.kept(_, Http.H{name, value}, Http.target.unhosted(rest))
+          : List<&2, Http.Header>}
+      same_kept(Http.target.whole(Http.target.after("host", name)),
+        Http.H{name, value}, Http.target.unhosted(rest))
 
 # an authority is cut off before what ends it
 law cut_at:
