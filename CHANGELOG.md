@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.37.0...v0.38.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* trial, not for main ([2efd5d0](https://github.com/Emerging-Patterns/ezhttp/commit/2efd5d0d6c3e4fb9188858c7b39005be3c238a0d))
+
 ## [0.37.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.36.0...v0.37.0) (2026-12-30)
 
 
