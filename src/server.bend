@@ -52,7 +52,9 @@
 # (`IO.sleep(0)`), as an effect that answers at once does not. On each connection it has the socket
 # send at once (src/nodelay.bend), then receives the request, keeping where
 # it stands (`step.read.more` of each receive's octets, or how many octets
-# there are of a body whose length is known), until `step.wait.done` or
+# there are of a body whose length is known; of a request whose head has not
+# ended only the end of its text, `step.stand`, the pieces put together once
+# it has, laws/HeadInPiecesSearchedOnce.bend), until `step.wait.done` or
 # `held.there` says nothing more is needed
 # (laws/RequestReadUntilWhole.bend), the peer closes, or 65536 receives have
 # been made, each receive with the deadline `step.time.ms` gives it by what
@@ -308,41 +310,73 @@ def server.read.heard(
   server.continue(Held.Held, sock, t, Step.step.continues(w, asks),
     s => server.read.add(s, ps, w, t, rest))
 
+# octets that arrived and are not all there is to do: where the request stands
+# with them, from all the text of it if its head had not ended
+def server.read.seen(
+  sock: Socket,
+  +ps: List<&2, String>,
+  +r: Step.Reading,
+  +t: Step.Time,
+  +text: String,
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  server.read.heard(sock, text <> ps,
+    Step.step.read.more(r, text, Step.step.time.octets(t)), t,
+    Expect.expect.text(Step.step.read.wait(r), text),
+    s => p => w => u => rest(s)(p)(Step.step.stand(w))(u))
+
+# a head that goes on is kept without being read
+# (laws/HeadInPiecesSearchedOnce.bend); anything else is seen to
+def server.read.piece(
+  sock: Socket,
+  +ps: List<&2, String>,
+  +st: Step.Stand,
+  +t: Step.Time,
+  +text: String,
+  quiet: Bool,
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  match quiet:
+    case True{}:
+      rest(sock)(text <> ps)(Step.step.stand.more(st, text))(t)
+    case False{}:
+      server.read.seen(sock, ps,
+        Step.step.stand.reading(st, _u => Spec.wire.join(ps)), t, text, rest)
+
 # octets that arrived, or none once the peer has closed
 def server.read.text(
   sock: Socket,
   +ps: List<&2, String>,
-  +w: Step.Reading,
+  +st: Step.Stand,
   +t: Step.Time,
   +text: String,
   closed: Bool,
-  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Held.Held)
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
 ) -> IO(Socket & Held.Held):
   match closed:
     case True{}:
-      server.read.done(sock, ps, t, Step.step.read.most(w))
+      server.read.done(sock, ps, t, Step.step.stand.most(st))
     case False{}:
       +u = Step.step.time.more(t, text)
-      server.read.heard(sock, text <> ps,
-        Step.step.read.more(w, text, Step.step.time.octets(u)), u,
-        Expect.expect.text(Step.step.read.wait(w), text), rest)
+      server.read.piece(sock, ps, st, u, text,
+        Step.step.stand.quiet(st, text, Step.step.time.octets(u)), rest)
 
 # a receive's answer: a failure is judged by what has arrived
 # (laws/ClientsGetBoundedTime.bend), no octets is the peer closing, octets go
 # onto the pieces
 def server.read.got(
   +ps: List<&2, String>,
-  w: Step.Reading,
+  st: Step.Stand,
   t: Step.Time,
   r: Socket & Result<&1, &1, U32 & String, String>,
-  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Held.Held)
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
 ) -> IO(Socket & Held.Held):
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
       server.told((sock, Step.step.heard(code, why, t)))
     case Done{+text}:
-      server.read.text(sock, ps, w, t, text, String.is_empty(text), rest)
+      server.read.text(sock, ps, st, t, text, String.is_empty(text), rest)
 
 # receive, for as long as the client has left
 def server.read.recv(
@@ -360,17 +394,17 @@ def server.read.go(
   fuel: Nat,
   sock: Socket,
   +ps: List<&2, String>,
-  +w: Step.Reading,
+  +st: Step.Stand,
   +t: Step.Time
 ) -> IO(Socket & Held.Held):
   match fuel:
     case 0n:
-      server.read.done(sock, ps, t, Step.step.read.most(w))
+      server.read.done(sock, ps, t, Step.step.stand.most(st))
     case 1n+f:
       IO.bind(Socket & Result<&1, &1, U32 & String, String>,
         Socket & Held.Held,
         server.read.recv(sock, t),
-        r => server.read.got(ps, w, t, r,
+        r => server.read.got(ps, st, t, r,
           s => p => v => u => server.read.go(f, s, p, v, u)))
 
 # a request some of which has arrived, as text, once it is known whether all
@@ -386,7 +420,7 @@ def server.text.at(
     case True{}:
       server.read.done(sock, [text], t, Step.step.read.most(w))
     case False{}:
-      server.read.go(server.reads(), sock, [text], w, t)
+      server.read.go(server.reads(), sock, [text], Step.step.stand(w), t)
 
 # a request some of which has arrived, read as text, for a client whose time
 # is `t`
