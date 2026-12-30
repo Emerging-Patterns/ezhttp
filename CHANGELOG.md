@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.44.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.43.0...v0.44.0) (2026-12-30)
+
+
+### Performance Improvements
+
+* a plain character of a reply is written without a list made of it ([#128](https://github.com/Emerging-Patterns/ezhttp/issues/128)) ([ffdeaea](https://github.com/Emerging-Patterns/ezhttp/commit/ffdeaea6b020df76e26cc41a67d1c7ba398641f2))
+* a reply in ASCII is sent as it is ([#130](https://github.com/Emerging-Patterns/ezhttp/issues/130)) ([a17a0c2](https://github.com/Emerging-Patterns/ezhttp/commit/a17a0c2de13ad87e6cc9fef19704d5e1de29b059))
+
 ## [0.43.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.42.0...v0.43.0) (2026-12-30)
 
 
