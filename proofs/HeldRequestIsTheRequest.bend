@@ -249,7 +249,7 @@ def head_same(ls, fault, after, body, n, e, e_short, e_take):
     case Nil{} None{}:
       {==}
     case Con{+h, +t} None{}:
-      parts_same(String.split(h, ' '), h <> t, after, body, n, e, e_short,
+      parts_same(String.split(h, ' '), t, after, body, n, e, e_short,
         e_take)
 
 # --- what is left ---
@@ -343,14 +343,16 @@ law frame_of:
   for +n: Nat
   for +e: {Held.Measured{n} == Held.held.framed(Step.step.frame.head(fault, ls))
     : Held.Ahead}
-  {Held.Measured{n} == Held.held.framed(Step.step.frame(Http.head.coding(ls),
-    Http.head.values(ls, "content-length"))) : Held.Ahead}
+  {Held.Measured{n} == Held.held.framed(Step.step.frame(
+    Http.head.coding(Http.head.rest(ls)),
+    Http.head.values(Http.head.rest(ls), "content-length"))) : Held.Ahead}
 
 def frame_of(ls, fault, n, e):
   match fault:
     case Some{_why}:
       not_measured({Held.Measured{n} == Held.held.framed(Step.step.frame(
-        Http.head.coding(ls), Http.head.values(ls, "content-length")))
+        Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length")))
         : Held.Ahead}, n, Held.Alone{}, e, {==})
     case None{}:
       e
@@ -373,10 +375,11 @@ def next_same(bad, before, ls, after, left, n, e, e_skip):
       {==}
     case False{}:
       +version = Http.version.of(Http.first(ls))
-      +codings = Http.head.values(ls, "transfer-encoding")
-      +lens = Http.head.values(ls, "content-length")
+      +fields = Http.head.rest(ls)
+      +codings = Http.head.values(fields, "transfer-encoding")
+      +lens = Http.head.values(fields, "content-length")
       when_same(Bool.and(Next.next.asked(version,
-        Http.head.values(ls, "connection")), Next.next.clear(before)),
+        Http.head.values(fields, "connection")), Next.next.clear(before)),
         String.eq(version, "HTTP/1.0"),
         _u => Held.held.left(codings, lens, left),
         _u => Next.next.left(codings, lens, Next.next.most(), after),

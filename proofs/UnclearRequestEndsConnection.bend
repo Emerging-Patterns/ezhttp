@@ -44,7 +44,7 @@ def when_none(ok, old):
 # HTTP/1.0
 def asked(+ls: List<&2, String>) -> Bool:
   Next.next.asked(Http.version.of(Http.first(ls)),
-    Http.head.values(ls, "connection"))
+    Http.head.values(Http.head.rest(ls), "connection"))
 
 def old(+ls: List<&2, String>) -> Bool:
   String.eq(Http.version.of(Http.first(ls)), "HTTP/1.0")
@@ -55,8 +55,10 @@ def Laws.none_ends(before, ls, after, e):
   when_none(ok, old(ls))
 
 def Laws.unclear_ends(before, ls, after, e):
-  +rest = Next.next.left(Http.head.values(ls, "transfer-encoding"),
-    Http.head.values(ls, "content-length"), Next.next.most(), after)
+  +rest = Next.next.left(
+    Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+    Http.head.values(Http.head.rest(ls), "content-length"), Next.next.most(),
+    after)
   %e : {Next.next.when(Bool.and(asked(ls), _), old(ls), _u => rest)
     == Next.Ends{} : Next.Next}
   Equal.cong(Bool, Next.Next, x => Next.next.when(x, old(ls), _u => rest),

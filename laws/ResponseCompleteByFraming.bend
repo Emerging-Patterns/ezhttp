@@ -70,8 +70,9 @@ law whole_head:
   {Http.whole.go(1n+f, asked, Http.Cut{before, after})
     == Http.whole.of(Http.frame(Bool.or(asked,
       Http.status.bare(Http.status.of(Http.head.lines(before)))),
-      Http.head.coding(Http.head.lines(before)),
-      Http.head.values(Http.head.lines(before), "content-length")), after)
+      Http.head.coding(Http.head.rest(Http.head.lines(before))),
+      Http.head.values(Http.head.rest(Http.head.lines(before)),
+        "content-length")), after)
     : Bool}
 
 # LAW (RFC 9112 §4): a status line's code is its second word, as a number

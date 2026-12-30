@@ -344,7 +344,7 @@ law head_final:
   for +body: String
   for +b: String
   for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.coding(ls), Http.head.values(ls,
+    Http.head.coding(Http.head.rest(ls)), Http.head.values(Http.head.rest(ls),
     "content-length")), body)) : Bool}
   {Http.ask.head(ls, body ++ b) == Http.ask.head(ls, body) : Http.Request}
 
@@ -353,7 +353,7 @@ def head_final(ls, body, b, e):
     case []:
       {==}
     case +h <> +t:
-      parts_final(String.split(h, ' '), h <> t, body, b, e)
+      parts_final(String.split(h, ' '), t, body, b, e)
 
 # a head that is refused is refused whatever its body is
 law sound_final:
@@ -673,7 +673,7 @@ law head_open:
   for +ls: List<&2, String>
   for +body: String
   for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
-    Http.head.coding(ls), Http.head.values(ls,
+    Http.head.coding(Http.head.rest(ls)), Http.head.values(Http.head.rest(ls),
     "content-length")), body)) : Bool}
   {Bool.or(Arr.bad(Http.ask.head(ls, body)), Arr.trailing.body(body))
     == True{} : Bool}
@@ -683,7 +683,7 @@ def head_open(ls, body, e):
     case []:
       {==}
     case +h <> +t:
-      parts_open(String.split(h, ' '), h <> t, body, e)
+      parts_open(String.split(h, ' '), t, body, e)
 
 # a head that is refused waits for nothing
 law sound_open:

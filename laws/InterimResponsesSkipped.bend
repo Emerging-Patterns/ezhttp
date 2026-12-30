@@ -80,7 +80,7 @@ law reply_bare:
   for n: U32
   for e3: {Some{n} == Http.status.of(Http.head.lines(before)) : Maybe<&2, U32>}
   {Http.parse.to.go(1n+f, head, Http.Cut{before, after})
-    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
+    == Http.Reply{n, Http.head.list(Http.head.rest(Http.head.lines(before))), ""} : Http.Reply}
 
 # LAW (RFC 9112 §4): a final head with no status code is torn
 law reply_bare_none:

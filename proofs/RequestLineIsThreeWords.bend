@@ -54,17 +54,16 @@ def cut(a, b, e):
 
 def Laws.line_three(method, target, version, em, et, ev):
   +rest = {target ++ SCon{' ', version} : String}
+  +ok = {Bool.and(Http.version.ok(Http.first(String.split(version, '\r'))),
+    Http.method.ok(method)) : Bool}
   %Equal.sym(List<&2, String>, String.split(method ++ SCon{' ', rest}, ' '),
     method <> String.split(rest, ' '), cut(method, rest, em)) :
-    {Http.line.words(_) == Http.version.ok(Http.first(String.split(version,
-      '\r'))) : Bool}
+    {Http.line.words(_) == ok : Bool}
   %Equal.sym(List<&2, String>, String.split(rest, ' '),
     target <> String.split(version, ' '), cut(target, version, et)) :
-    {Http.line.words(method <> _) == Http.version.ok(Http.first(
-      String.split(version, '\r'))) : Bool}
+    {Http.line.words(method <> _) == ok : Bool}
   %Equal.sym(List<&2, String>, String.split(version, ' '), [version],
-    whole(version, ev)) : {Http.line.words(method <> target <> _)
-      == Http.version.ok(Http.first(String.split(version, '\r'))) : Bool}
+    whole(version, ev)) : {Http.line.words(method <> target <> _) == ok : Bool}
   {==}
 
 def Laws.line_two(a, b, ea, eb):

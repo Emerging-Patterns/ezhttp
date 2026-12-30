@@ -41,7 +41,7 @@ law unasked_ends:
   for +ls: List<&2, String>
   for +after: String
   for e: {False{} == Next.next.asked(Http.version.of(Http.first(ls)),
-    Http.head.values(ls, "connection")) : Bool}
+    Http.head.values(Http.head.rest(ls), "connection")) : Bool}
   {Next.next.lined(before, ls, after) == Next.Ends{} : Next.Next}
 
 # --- the options of the Connection fields ---

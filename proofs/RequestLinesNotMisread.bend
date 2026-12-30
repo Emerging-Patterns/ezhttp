@@ -284,9 +284,9 @@ def Laws.fault_bad(before, body, why, e):
 
 def Laws.fault_read(before, body, start, ls, el, e):
   %e : {Http.ask.sound(_, String.lines(before), body)
-    == Http.ask.parts(String.split(start, ' '), start <> ls, body)
+    == Http.ask.parts(String.split(start, ' '), ls, body)
     : Http.Request}
   %el : {Http.ask.head(_, body)
-    == Http.ask.parts(String.split(start, ' '), start <> ls, body)
+    == Http.ask.parts(String.split(start, ' '), ls, body)
     : Http.Request}
   {==}

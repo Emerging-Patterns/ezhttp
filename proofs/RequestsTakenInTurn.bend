@@ -156,7 +156,7 @@ def of_lined(old, left, bad, before, ls, after, e):
 # whether a head lets its connection go on
 def may(+before: String, +ls: List<&2, String>) -> Bool:
   +version = Http.version.of(Http.first(ls))
-  Bool.and(Next.next.asked(version, Http.head.values(ls, "connection")),
+  Bool.and(Next.next.asked(version, Http.head.values(Http.head.rest(ls), "connection")),
     Next.next.clear(before))
 
 def is_old(+ls: List<&2, String>) -> Bool:
@@ -164,8 +164,8 @@ def is_old(+ls: List<&2, String>) -> Bool:
 
 # what a head's framing fields leave of a text
 def rest(+ls: List<&2, String>, +after: String) -> Maybe<&2, String>:
-  Next.next.left(Http.head.values(ls, "transfer-encoding"),
-    Http.head.values(ls, "content-length"), Next.next.most(), after)
+  Next.next.left(Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+    Http.head.values(Http.head.rest(ls), "content-length"), Next.next.most(), after)
 
 # --- the request read is the same with another text after it ---
 
@@ -185,9 +185,12 @@ def settled(fault, ls, s, left, e):
       {==}
     case None{}:
       Equal.sym(Bool, Step.step.settled(Http.hear.body(Step.step.frame(
-        Http.head.coding(ls), Http.head.values(ls, "content-length")), s)),
-        True{}, Over.left_over(Http.head.values(ls, "transfer-encoding"),
-          Http.head.values(ls, "content-length"), Next.next.most(), s, left, e))
+        Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length")), s)),
+        True{}, Over.left_over(
+          Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+          Http.head.values(Http.head.rest(ls), "content-length"),
+          Next.next.most(), s, left, e))
 
 law same_request:
   for +before: String
@@ -382,8 +385,8 @@ def after_taken(before, ls, after, old, left, el, e):
   +ok = may(before, ls)
   +eg = when_goes(old, left, ok, is_old(ls), rest(ls, after), el2)
   +em = goes_left(old, left, is_old(ls), rest(ls, after), eg)
-  +tes = Http.head.values(ls, "transfer-encoding")
-  +lens = Http.head.values(ls, "content-length")
+  +tes = Http.head.values(Http.head.rest(ls), "transfer-encoding")
+  +lens = Http.head.values(Http.head.rest(ls), "content-length")
   after_taken.of(before, ls, after, old, left, el,
     none_left(ls, after, left,
       Taken.left_taken(tes, lens, Next.next.most(), after, left, em)),

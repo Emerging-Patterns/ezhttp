@@ -128,7 +128,7 @@ def held.head(ls: List<&2, String>) -> Http.Request:
     case []:
       Http.Bad{"the request has no request line"}
     case +h <> +t:
-      held.parts(String.split(h, ' '), h <> t)
+      held.parts(String.split(h, ' '), t)
 
 # what is left after a body whose length the head gives: nothing that can be
 # told when it gives it more than once
@@ -155,8 +155,9 @@ def held.next(
       Next.Ends{}
     case False{}:
       Next.next.lined.by(before, ls,
-        _u => held.left(Http.head.values(ls, "transfer-encoding"),
-          Http.head.values(ls, "content-length"), left))
+        _u => held.left(
+          Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+          Http.head.values(Http.head.rest(ls), "content-length"), left))
 
 # --- the request as the server has it ---
 

@@ -102,7 +102,7 @@ def Laws.plan_final(f, head, before, after, e):
   +M = Http.status.of(L)
   %e : {Http.parse.to.step(head, L, M, after, _, cut => Http.parse.to.go(f, head, cut))
     == Http.plan.text(Http.head.final(head, L), after) : Http.Reply}
-  final_of(Bool.or(head, Http.status.empty(M)), M, L, after)
+  final_of(Bool.or(head, Http.status.empty(M)), M, Http.head.rest(L), after)
 
 law size_ready:
   for +after: String

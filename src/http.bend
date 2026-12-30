@@ -548,6 +548,15 @@ def head.values.by(
       head.values.cons(head.opens(opens, h), _u => head.value(h, name),
         _v => head.values.by(t, name, opens))
 
+# a head's lines after its first, which are its header fields: a request line
+# or a status line is none, whatever it holds (laws/FirstLineIsNoHeader.bend)
+def head.rest(ls: List<&2, String>) -> List<&2, String>:
+  match ls:
+    case []:
+      []
+    case _ <> t:
+      t
+
 # every value a head gave a header, in order (RFC 9112 §6.3 lists Content-Length)
 def head.values(ls: List<&2, String>, +name: String) -> List<&2, String>:
   head.values.by(ls, name, name ++ ":")
@@ -1551,7 +1560,7 @@ def status.of(ls: List<&2, String>) -> Maybe<&2, U32>:
 
 # the head's lines, with the status line read off the first
 def parse.head(+ls: List<&2, String>, body: String) -> Reply:
-  parse.status(status.of(ls), ls, body)
+  parse.status(status.of(ls), head.rest(ls), body)
 
 # a response divided into its head and everything after the blank line
 # (RFC 9112 §2.1: header section ends at empty line)
@@ -2352,11 +2361,22 @@ def version.ok(+v: String) -> Bool:
   Safe.all.step(String.starts_with(v, "HTTP/1."),
     _u => version.minor(String.drop(v, 7n)))
 
+# whether a method is a token (RFC 9110 §9.1, §5.6.2). A token has a character,
+# which the walk alone would not ask.
+def method.ok(method: String) -> Bool:
+  match method:
+    case SNil{}:
+      False{}
+    case SCon{c, cs}:
+      Safe.tchars(SCon{c, cs})
+
 # whether these are the words of a request line, the CR of its end on the last
+# and the method a token (laws/MethodIsAToken.bend)
 def line.words(ws: List<&2, String>) -> Bool:
   match ws:
-    case Con{_method, Con{_target, Con{version, Nil{}}}}:
-      version.ok(first(String.split(version, '\r')))
+    case Con{method, Con{_target, Con{version, Nil{}}}}:
+      Bool.and(version.ok(first(String.split(version, '\r'))),
+        method.ok(method))
     case _:
       False{}
 
@@ -2479,7 +2499,7 @@ def ask.head(+ls: List<&2, String>, body: String) -> Request:
     case []:
       Bad{"the request has no request line"}
     case +h <> t:
-      ask.parts(String.split(h, ' '), h <> t, body)
+      ask.parts(String.split(h, ' '), t, body)
 
 # a head's lines, once it is known whether the request is refused for them
 def ask.sound(
@@ -2694,7 +2714,8 @@ def whole.step(
       rest(divide(after, "\r\n\r\n"))
     case False{}:
       whole.of(frame(Bool.or(asked, status.bare(status.of(ls))),
-        head.coding(ls), head.values(ls, "content-length")),
+        head.coding(head.rest(ls)),
+        head.values(head.rest(ls), "content-length")),
         after)
 
 # a response whose head has ended, or not yet
@@ -2751,7 +2772,7 @@ def head.final.of(
 # (RFC 9110 §6.4.1, §9.3.2), else as head.plan frames it
 def head.final(asked: Bool, +ls: List<&2, String>) -> Plan:
   +m = status.of(ls)
-  head.final.of(Bool.or(asked, status.empty(m)), m, ls)
+  head.final.of(Bool.or(asked, status.empty(m)), m, head.rest(ls))
 
 # an interim head is skipped when anything follows it
 def interim.skip.of(m: Maybe<&2, U32>, more: Bool) -> Bool:
@@ -2795,7 +2816,8 @@ def parse.to.step(
     case True{}:
       rest(divide(after, "\r\n\r\n"))
     case False{}:
-      parse.to.final(m, ls, after, Bool.or(head, status.empty(m)))
+      parse.to.final(m, head.rest(ls), after,
+        Bool.or(head, status.empty(m)))
 
 # a head that has ended, or the reason it has not
 def parse.to.at(head: Bool, c: Cut, rest: Cut -> Reply) -> Reply:
@@ -3013,7 +3035,8 @@ def hear.step(
       go(after)
     case False{}:
       hear.body(frame(Bool.or(asked, status.bare(status.of(ls))),
-        head.coding(ls), head.values(ls, "content-length")),
+        head.coding(head.rest(ls)),
+        head.values(head.rest(ls), "content-length")),
         after)
 
 # a head that has ended, or not yet

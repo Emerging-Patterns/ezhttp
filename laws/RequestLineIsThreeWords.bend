@@ -23,7 +23,8 @@ law line_refused:
 
 # --- its words ---
 
-# LAW: three words are such a line when the third is a version
+# LAW: three words are such a line when the third is a version and the first a
+# method, a token (laws/MethodIsAToken.bend)
 law line_three:
   for +method: String
   for +target: String
@@ -32,7 +33,8 @@ law line_three:
   for +et: {True{} == Absent.avoids(target, ' ') : Bool}
   for +ev: {True{} == Absent.avoids(version, ' ') : Bool}
   {Http.line.ok(method ++ SCon{' ', target ++ SCon{' ', version}})
-    == Http.version.ok(Http.first(String.split(version, '\r'))) : Bool}
+    == Bool.and(Http.version.ok(Http.first(String.split(version, '\r'))),
+      Http.method.ok(method)) : Bool}
 
 # LAW: a line with three spaces or more is none, wherever they are
 law line_more:

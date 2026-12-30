@@ -13,8 +13,9 @@ def Laws.whole_head(f, asked, before, after, e):
   %e : {Http.whole.step(asked, Http.head.lines(before), after, _,
     cut => Http.whole.go(f, asked, cut))
     == Http.whole.of(Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(Http.head.lines(before)))),
-      Http.head.coding(Http.head.lines(before)),
-      Http.head.values(Http.head.lines(before), "content-length")), after) : Bool}
+      Http.head.coding(Http.head.rest(Http.head.lines(before))),
+      Http.head.values(Http.head.rest(Http.head.lines(before)),
+        "content-length")), after) : Bool}
   {==}
 
 def Laws.status_of(_ls):

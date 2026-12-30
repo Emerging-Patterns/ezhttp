@@ -263,14 +263,16 @@ def next.lined.by(
   left: Unit -> Maybe<&2, String>
 ) -> Next:
   +version = Http.version.of(Http.first(ls))
-  next.when(Bool.and(next.asked(version, Http.head.values(ls, "connection")),
+  next.when(Bool.and(next.asked(version,
+    Http.head.values(Http.head.rest(ls), "connection")),
     next.clear(before)), String.eq(version, "HTTP/1.0"), left)
 
 # the same, given what arrived after the head
 def next.lined(before: String, +ls: List<&2, String>, after: String) -> Next:
   next.lined.by(before, ls,
-    _u => next.left(Http.head.values(ls, "transfer-encoding"),
-      Http.head.values(ls, "content-length"), next.most(), after))
+    _u => next.left(Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+      Http.head.values(Http.head.rest(ls), "content-length"), next.most(),
+      after))
 
 # what comes after a request that was parsed: nothing after a bad one
 def next.of(

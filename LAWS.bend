@@ -125,6 +125,7 @@ import ./laws/ErrnoNamesAreLinux.bend as ErrnoNamesAreLinux
 import ./laws/ExactContentLengthBodyKept.bend as ExactContentLengthBodyKept
 import ./laws/ExchangeCarriesMethod.bend as ExchangeCarriesMethod
 import ./laws/FailedEffectsLoseConnection.bend as FailedEffectsLoseConnection
+import ./laws/FirstLineIsNoHeader.bend as FirstLineIsNoHeader
 import ./laws/HeadFaultReadOnce.bend as HeadFaultReadOnce
 import ./laws/HeadWalkedAsSpecified.bend as HeadWalkedAsSpecified
 import ./laws/HeaderLineCutAtItsColon.bend as HeaderLineCutAtItsColon
@@ -165,6 +166,7 @@ import ./laws/JoinedPiecesAreText.bend as JoinedPiecesAreText
 import ./laws/JsonStringIsTextBody.bend as JsonStringIsTextBody
 import ./laws/LocationResolvedBySort.bend as LocationResolvedBySort
 import ./laws/LocationSplitsAtQuery.bend as LocationSplitsAtQuery
+import ./laws/MethodIsAToken.bend as MethodIsAToken
 import ./laws/MethodTokensAreCaseSensitive.bend as MethodTokensAreCaseSensitive
 import ./laws/MissingFieldIsEmpty.bend as MissingFieldIsEmpty
 import ./laws/NamedReferencesLongestMatch.bend as NamedReferencesLongestMatch
