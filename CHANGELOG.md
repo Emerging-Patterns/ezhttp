@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.48.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.47.0...v0.48.0) (2026-12-30)
+
+
+### Performance Improvements
+
+* **server:** a chunked body's line in pieces is searched once ([#140](https://github.com/Emerging-Patterns/ezhttp/issues/140)) ([1a7dde6](https://github.com/Emerging-Patterns/ezhttp/commit/1a7dde6a5b3566ee09a70ed3d599ddf195ae184f))
+* **server:** a head that arrives in pieces is searched once ([#138](https://github.com/Emerging-Patterns/ezhttp/issues/138)) ([7d3332b](https://github.com/Emerging-Patterns/ezhttp/commit/7d3332bfe5e3a0b345af9f03f62ce227e2c1f80f))
+
 ## [0.47.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.46.0...v0.47.0) (2026-12-30)
 
 
