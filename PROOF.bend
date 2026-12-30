@@ -4,6 +4,7 @@ import Base
 import ./LAWS.bend as Laws
 import ./proofs/AbsoluteFormTargetRejected.bend as PAbsoluteFormTargetRejected
 import ./proofs/AbsoluteLocationsResolve.bend as PAbsoluteLocationsResolve
+import ./proofs/AsciiTextNotDecodedAgain.bend as PAsciiTextNotDecodedAgain
 import ./proofs/BadRequestAnswers400.bend as PBadRequestAnswers400
 import ./proofs/BadRequestShowIsMarked.bend as PBadRequestShowIsMarked
 import ./proofs/BareRepliesWriteHeadOnly.bend as PBareRepliesWriteHeadOnly

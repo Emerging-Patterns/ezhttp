@@ -40,6 +40,7 @@
 import Base
 import ./laws/AbsoluteFormTargetRejected.bend as AbsoluteFormTargetRejected
 import ./laws/AbsoluteLocationsResolve.bend as AbsoluteLocationsResolve
+import ./laws/AsciiTextNotDecodedAgain.bend as AsciiTextNotDecodedAgain
 import ./laws/BadRequestAnswers400.bend as BadRequestAnswers400
 import ./laws/BadRequestShowIsMarked.bend as BadRequestShowIsMarked
 import ./laws/BareRepliesWriteHeadOnly.bend as BareRepliesWriteHeadOnly

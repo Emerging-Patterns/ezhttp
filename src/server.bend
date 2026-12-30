@@ -1139,12 +1139,12 @@ def server.conn.got(
     case Held.Held{+req, body, after, old}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Http.method.of(req), old}, body, after,
-        Step.step.of(Step.step.text(req)), more)
+        Step.step.of(Step.step.text.quick(req)), more)
     case Held.Told{Step.Asked{+req, after}, old}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Http.method.of(req), old},
         Bytes.from_string(Step.step.octets(req)), after,
-        Step.step.of(Step.step.text(Held.held.bare(req))), more)
+        Step.step.of(Step.step.text.quick(Held.held.bare(req))), more)
     case Held.Told{Step.Failed{line}, _old}:
       server.lose(sock, line)
     case Held.Told{Step.Late{reply}, _old}:
