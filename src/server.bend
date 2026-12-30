@@ -47,7 +47,9 @@
 # at a time, and serves each accepted connection on its own fork
 # (`IO.spawn`); with a concurrency limit `max` other than 0 it takes a slot
 # before forking and gives it back when the connection is closed, so at most
-# `max` connections are served at once. On each connection it has the socket
+# `max` connections are served at once. Before each receive after a request's
+# first and before each next request it gives the other forks their turn
+# (`IO.sleep(0)`), as an effect that answers at once does not. On each connection it has the socket
 # send at once (src/nodelay.bend), then receives the request, keeping where
 # it stands (`step.wait.more` of each receive's octets, or how many octets
 # there are of a body whose length is known), until `step.wait.done` or
@@ -229,6 +231,12 @@ def server.continue(
           Bytes.from_string(Expect.expect.reply())), server.continue.sent),
         rest)
 
+# let the other forks have their turn: a receive with octets waiting answers at
+# once, so a client that sends as fast as the server reads would keep the rest
+# of the server waiting for as long as its request lasts
+def server.turn(-A: Type, rest: IO(A)) -> IO(A):
+  IO.bind(Unit, A, IO.sleep(0), _u => rest)
+
 # --- reading a request ---
 
 # the request once it has all arrived (or the peer closed, or the receives
@@ -305,9 +313,10 @@ def server.read.recv(
   sock: Socket,
   t: Step.Time
 ) -> IO(Socket & Result<&1, &1, U32 & String, String>):
-  IO.bind(Nat, Socket & Result<&1, &1, U32 & String, String>, IO.now(),
-    now => W.recv(sock, server.max(),
-      U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now))))
+  server.turn(Socket & Result<&1, &1, U32 & String, String>,
+    IO.bind(Nat, Socket & Result<&1, &1, U32 & String, String>, IO.now(),
+      now => W.recv(sock, server.max(),
+        U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now)))))
 
 # receive until the head and the body it frames have arrived, the peer
 # closes, the client's time is over, or the receives run out
@@ -467,7 +476,9 @@ def server.octets.body(
       server.octets.short(sock, parts)
     case 1n+f False{}:
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-        Socket & Held.Held, server.octets.recv(sock, t),
+        Socket & Held.Held,
+        server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+          server.octets.recv(sock, t)),
         r => server.octets.got(parts, t, r, s => ps => k =>
           +u = Step.step.time.heard(t, U32.to_nat(k))
           server.octets.body(f, s, w, ps, u,
@@ -1050,9 +1061,10 @@ def server.woke(
         now => server.begin(sock, Bytes.Bytes{n, words},
           Step.Time{wait, now, U32.to_nat(n)}))
 
-# the next request on a connection, of which `left` has arrived. When some
-# has, the other forks have their turn first: a client that sends one request
-# on the heels of another would keep them waiting otherwise.
+# the next request on a connection, of which `left` has arrived. The other
+# forks have their turn first (server.turn), whether or not some has: a client
+# that sends one request on the heels of another would keep them waiting
+# otherwise.
 def server.next(
   sock: Socket,
   +pool: Step.Pool,
@@ -1061,14 +1073,15 @@ def server.next(
 ) -> IO(Socket & Held.Held):
   match none:
     case False{}:
-      IO.bind(Unit, Socket & Held.Held, IO.sleep(0),
-        _u => IO.bind(Nat, Socket & Held.Held, IO.now(),
+      server.turn(Socket & Held.Held,
+        IO.bind(Nat, Socket & Held.Held, IO.now(),
           now => server.text.go(sock, left, Step.step.time.more(
             Step.Time{Step.step.pool.wait(pool), now, 0n}, left))))
     case True{}:
-      IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
-        server.idle.go(server.looks(), sock, pool, 0n),
-        r => server.woke(Step.step.pool.wait(pool), r))
+      server.turn(Socket & Held.Held,
+        IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
+          server.idle.go(server.looks(), sock, pool, 0n),
+          r => server.woke(Step.step.pool.wait(pool), r)))
 
 # a connection's requests, one after another, from one the server has heard
 def server.conn.go(
