@@ -449,6 +449,20 @@ def step.asked.cut(c: Http.Cut) -> Heard:
 def step.asked(raw: String) -> Heard:
   step.asked.cut(Http.ask.open(Http.divide(raw, "\r\n\r\n")))
 
+# what was heard from a client that closed, once it is known whether it had
+# sent nothing
+def step.closed.of(raw: String, silent: Bool) -> Heard:
+  match silent:
+    case True{}:
+      Over{}
+    case False{}:
+      step.asked(raw)
+
+# what was heard from a client that closed, or whose receives ran out, with
+# `raw` of its request there (laws/ClosedBeforeARequestIsNotAnswered.bend)
+def step.closed(+raw: String) -> Heard:
+  step.closed.of(raw, String.is_empty(raw))
+
 # a failed receive once it is known whether part of a request ran out of time
 def step.heard.of(why: String, late: Bool) -> Heard:
   match late:

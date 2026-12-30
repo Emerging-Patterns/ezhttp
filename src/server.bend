@@ -419,13 +419,15 @@ def server.octets.join(parts: List<&1, Bytes.Bytes>) -> Bytes.Bytes:
     case parts:
       Bytes.concat(List.reverse(&1, Bytes.Bytes, parts))
 
-# a request that ends before its body does, read as the text there is of it
+# a request that ends before its body does, read as the text there is of it;
+# none when nothing of it arrived
+# (laws/ClosedBeforeARequestIsNotAnswered.bend)
 def server.octets.short(
   sock: Socket,
   parts: List<&1, Bytes.Bytes>
 ) -> IO(Socket & Held.Held):
   server.told((sock,
-    Step.step.asked(Bytes.to_string(server.octets.join(parts)))))
+    Step.step.closed(Bytes.to_string(server.octets.join(parts)))))
 
 # a request whose body has been cut out, with the octets after it
 def server.octets.left(

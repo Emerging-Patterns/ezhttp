@@ -60,6 +60,7 @@ import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
 import ./laws/ClientAnswersWhatItHeard.bend as ClientAnswersWhatItHeard
 import ./laws/ClientsGetBoundedTime.bend as ClientsGetBoundedTime
+import ./laws/ClosedBeforeARequestIsNotAnswered.bend as ClosedBeforeARequestIsNotAnswered
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal
 import ./laws/ContentLengthRejectsJunk.bend as ContentLengthRejectsJunk

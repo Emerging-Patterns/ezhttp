@@ -24,6 +24,7 @@ import ./proofs/ChunkedOnlyWhenLastCoding.bend as PChunkedOnlyWhenLastCoding
 import ./proofs/ChunksStopWithoutFuel.bend as PChunksStopWithoutFuel
 import ./proofs/ClientAnswersWhatItHeard.bend as PClientAnswersWhatItHeard
 import ./proofs/ClientsGetBoundedTime.bend as PClientsGetBoundedTime
+import ./proofs/ClosedBeforeARequestIsNotAnswered.bend as PClosedBeforeARequestIsNotAnswered
 import ./proofs/ContentLengthFramesBody.bend as PContentLengthFramesBody
 import ./proofs/ContentLengthReadsDecimal.bend as PContentLengthReadsDecimal
 import ./proofs/ContentLengthRejectsJunk.bend as PContentLengthRejectsJunk
