@@ -62,7 +62,8 @@ def Laws.payload_cons(_cp, _t, _rest):
   {==}
 
 def Laws.payload_is(req):
-  Sent.sent_go(req, "")
+  +text = req
+  Sent.sent_of(text, Spec.wire.plain(text, True{}), {==})
 
 def Laws.payload_len(text):
   Equal.trans(Nat, Http.utf8.len(text),

@@ -50,6 +50,85 @@ def sent_go(s, so_far):
         sent_go(t, String.reverse.go(one, so_far)),
         Turn.go_go(one, so_far, rest))
 
+# --- a plain text is its own octets ---
+
+# a text found plain was plain so far
+law plain_so_far:
+  for s: String
+  for so_far: Bool
+  for _e: {Spec.wire.plain(s, so_far) == True{} : Bool}
+  {so_far == True{} : Bool}
+
+def plain_so_far(s, so_far, e):
+  match s so_far:
+    case SNil{} False{}:
+      e
+    case SCon{Chr{_cp}, _t} False{}:
+      e
+    case _ True{}:
+      {==}
+
+# a character below U+0080 is sent as it is
+law plain_char:
+  for +cp: U32
+  for +rest: String
+  for plain: Bool
+  for e: {plain == True{} : Bool}
+  {Body.octets.chars(Pct.utf8.one(cp, plain)) ++ rest
+    == SCon{Chr{cp}, rest} : String}
+
+def plain_char(cp, rest, plain, e):
+  %Equal.sym(Bool, plain, True{}, e)
+    : {Body.octets.chars(Pct.utf8.one(cp, _)) ++ rest
+      == SCon{Chr{cp}, rest} : String}
+  {==}
+
+# the rest of a plain text is plain
+law plain_rest:
+  for +t: String
+  for so_far: Bool
+  for low: {so_far == True{} : Bool}
+  for e: {Spec.wire.plain(t, so_far) == True{} : Bool}
+  {Spec.wire.plain(t, True{}) == True{} : Bool}
+
+def plain_rest(t, so_far, low, e):
+  %low : {Spec.wire.plain(t, _) == True{} : Bool}
+  e
+
+law plain_text:
+  for s: String
+  for +e: {Spec.wire.plain(s, True{}) == True{} : Bool}
+  {Spec.wire.payload.text(s, "") == s : String}
+
+def plain_text(s, e):
+  match s:
+    case SNil{}:
+      {==}
+    case SCon{Chr{+cp}, +t}:
+      +low = plain_so_far(t, U32.is_lt(cp, 128), e)
+      +rest = plain_rest(t, U32.is_lt(cp, 128), low, e)
+      Equal.trans(String,
+        Spec.wire.payload.text(SCon{Chr{cp}, t}, ""),
+        SCon{Chr{cp}, Spec.wire.payload.text(t, "")},
+        SCon{Chr{cp}, t},
+        plain_char(cp, Spec.wire.payload.text(t, ""), U32.is_lt(cp, 128), low),
+        Equal.cong(String, String, x => SCon{Chr{cp}, x},
+          Spec.wire.payload.text(t, ""), t, plain_text(t, rest)))
+
+# what is sent, whether the text is plain or not
+law sent_of:
+  for +s: String
+  for plain: Bool
+  for e: {Spec.wire.plain(s, True{}) == plain : Bool}
+  {Spec.wire.payload.of(s, plain) == Spec.wire.payload.text(s, "") : String}
+
+def sent_of(s, plain, e):
+  match plain:
+    case True{}:
+      Equal.sym(String, Spec.wire.payload.text(s, ""), s, plain_text(s, e))
+    case False{}:
+      sent_go(s, "")
+
 # --- a character's width is how many octets it is sent as ---
 
 law three:
