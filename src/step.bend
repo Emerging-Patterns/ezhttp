@@ -989,6 +989,72 @@ def step.continues(r: Reading, asks: Bool) -> Bool:
   Reading{wait, gate, most} = r
   Bool.and(Bool.not(step.gate.shut(gate)), asks)
 
+# --- a head that arrives in pieces (laws/HeadInPiecesSearchedOnce.bend) ---
+
+# the end of an unended head that the next piece is searched with: its last 3
+# characters, as the blank line has 4
+def step.tail(+s: String) -> String:
+  String.drop(s, Nat.sub(String.length(s), 3n))
+
+# what the server keeps of a request between two receives: of one whose head
+# has not ended, only the end of what there is of it (the pieces have all of
+# it) and the limit on its body; of any other, where it stands
+type Stand is Data:
+  Unended{tail: String, most: Nat}
+  Stands{reading: Reading}
+
+# what is kept of a request that stands at `r`
+def step.stand(r: Reading) -> Stand:
+  Reading{wait, gate, most} = r
+  match wait gate:
+    case Head{raw} Heading{}:
+      Unended{step.tail(raw), most}
+    case w g:
+      Stands{Reading{w, g, most}}
+
+# whether a text is one with no blank line in it
+def step.unbroken(c: Http.Cut) -> Bool:
+  match c:
+    case Http.NoCut{}:
+      True{}
+    case Http.Cut{before, after}:
+      False{}
+
+# whether `text` more leaves a head unended and within its limit, `octets` in
+# all: then there is nothing to do but keep it
+def step.stand.quiet(s: Stand, text: String, +octets: Nat) -> Bool:
+  match s:
+    case Unended{tail, most}:
+      Bool.and(Nat.is_lt(octets, step.head.most()),
+        step.unbroken(Http.divide(tail ++ text, "\r\n\r\n")))
+    case Stands{r}:
+      False{}
+
+# what is kept once such a text has arrived
+def step.stand.more(s: Stand, text: String) -> Stand:
+  match s:
+    case Unended{tail, most}:
+      Unended{step.tail(tail ++ text), most}
+    case Stands{r}:
+      Stands{r}
+
+# where the request stands, given all the text of it, which only an unended
+# head needs
+def step.stand.reading(s: Stand, raw: Unit -> String) -> Reading:
+  match s:
+    case Unended{tail, most}:
+      Reading{Head{raw(Unit{})}, Heading{}, most}
+    case Stands{r}:
+      r
+
+# the limit on its body
+def step.stand.most(s: Stand) -> Nat:
+  match s:
+    case Unended{tail, most}:
+      most
+    case Stands{r}:
+      step.read.most(r)
+
 # how long, in ms, the next receive of a refused request waits once the server
 # has read it out for `spent` ms; 0 when it is time to close
 def step.linger.ms(spent: Nat) -> Nat:
