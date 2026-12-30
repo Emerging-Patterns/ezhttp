@@ -14,12 +14,12 @@ Import directly from the Bend hub (`bend` fetches it on first run):
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.42.0.0/main.bend as Http
+import ezhttp@0.43.0.0/main.bend as Http
 ```
 <!-- x-release-please-end -->
 
 <!-- x-release-please-start-version -->
-Or pin by content hash using <https://hub.bend-lang.com/name/ezhttp@0.42.0.0>.
+Or pin by content hash using <https://hub.bend-lang.com/name/ezhttp@0.43.0.0>.
 <!-- x-release-please-end -->
 
 ### With ez
@@ -36,8 +36,8 @@ ez add Emerging-Patterns/ezhttp
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.42.0.0/main.bend as Http
-import ezhttp@0.42.0.0/src/client.bend as Client
+import ezhttp@0.43.0.0/main.bend as Http
+import ezhttp@0.43.0.0/src/client.bend as Client
 
 def show_response(r: Client.Response) -> String:
   match r:
@@ -57,8 +57,8 @@ def main() -> IO(Unit):
 
 <!-- x-release-please-start-version -->
 ```bend
-import ezhttp@0.42.0.0/main.bend as Http
-import ezhttp@0.42.0.0/src/http.bend as Msg
+import ezhttp@0.43.0.0/main.bend as Http
+import ezhttp@0.43.0.0/src/http.bend as Msg
 # x-release-please-end
 
 def handle(req: Msg.Request) -> Msg.Reply:
