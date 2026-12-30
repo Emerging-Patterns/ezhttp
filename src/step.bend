@@ -397,12 +397,13 @@ def step.time.any(t: Time) -> Bool:
 
 # what the server heard of a request: all it needs, parsed, with what comes
 # after it on its connection; a failure, whose line is logged; part of one
-# when its time ran out, which is answered; or that there is none, as an idle
-# connection is over
+# when its time ran out, which is answered; a request too large to take, which
+# is answered too; or that there is none, as an idle connection is over
 type Heard is Data:
   Asked{req: Http.Request, next: Next.Next}
   Failed{line: String}
   Late{reply: Http.Reply}
+  Refused{reply: Http.Reply}
   Over{}
 
 # whether a request did not parse
@@ -450,6 +451,332 @@ def step.heard.of(why: String, late: Bool) -> Heard:
 # sent nothing asked for nothing, so its connection is closed
 def step.heard(code: U32, why: String, t: Time) -> Heard:
   step.heard.of(why, Bool.and(U32.is_eq(code, 110), step.time.any(t)))
+
+# --- how large a head may be (laws/OversizedHeadsAreRefused.bend) ---
+
+# the most octets of a head, and of a line of a chunked body's framing
+def step.head.most() -> Nat:
+  65536n
+
+# the status of a request that is refused for its size, when it is
+def step.refuse.when(long: Bool) -> Maybe<&2, U32>:
+  match long:
+    case False{}:
+      None{}
+    case True{}:
+      Some{431}
+
+# whether the last chunk's size line, of `head` octets, and its trailer section
+# are too long, the section divided at its blank line; `rest` is all from the
+# size line on
+def step.lines.trailer(+head: Nat, rest: String, c: Http.Cut) -> Bool:
+  match c:
+    case Http.NoCut{}:
+      Http.octs.has(rest, step.head.most())
+    case Http.Cut{before, after}:
+      Nat.is_lt(step.head.most(),
+        Nat.add(head, Nat.add(String.length(before), 4n)))
+
+# the same, once it is known whether there are no trailer fields
+def step.lines.last(
+  +head: Nat,
+  rest: String,
+  +after: String,
+  blank: Bool
+) -> Bool:
+  match blank:
+    case True{}:
+      Nat.is_lt(step.head.most(), Nat.add(head, 2n))
+    case False{}:
+      step.lines.trailer(head, rest, Http.divide(after, "\r\n\r\n"))
+
+# past a chunk's data, when all of it is there
+def step.lines.data(
+  after: String,
+  n: Nat,
+  ready: Bool,
+  go: String -> Bool
+) -> Bool:
+  match ready:
+    case False{}:
+      False{}
+    case True{}:
+      go(Http.octs.drop(after, Nat.add(n, 2n)))
+
+# a chunk of n octets: the last one when n is 0
+def step.lines.size(
+  rest: String,
+  head: Nat,
+  +after: String,
+  +n: Nat,
+  zero: Bool,
+  go: String -> Bool
+) -> Bool:
+  match zero:
+    case True{}:
+      step.lines.last(head, rest, after, String.starts_with(after, "\r\n"))
+    case False{}:
+      step.lines.data(after, n, Http.chunks.ready(after, n), go)
+
+# a size line that is not hex ends the body, as the request is bad
+def step.lines.hex(
+  rest: String,
+  +before: String,
+  after: String,
+  ok: Bool,
+  go: String -> Bool
+) -> Bool:
+  match ok:
+    case False{}:
+      False{}
+    case True{}:
+      +n = Http.hexlen(before)
+      step.lines.size(rest, Nat.add(String.length(before), 2n), after, n,
+        Nat.is_eq(n, 0n), go)
+
+# a size line that has ended, once it is known whether it is too long
+def step.lines.head(
+  rest: String,
+  +before: String,
+  after: String,
+  long: Bool,
+  go: String -> Bool
+) -> Bool:
+  match long:
+    case True{}:
+      True{}
+    case False{}:
+      step.lines.hex(rest, before, after,
+        Http.hex.well(Http.chunks.token(before)), go)
+
+# the size line at the front of a chunked body, ended or not
+def step.lines.at(rest: String, c: Http.Cut, go: String -> Bool) -> Bool:
+  match c:
+    case Http.NoCut{}:
+      Http.octs.has(rest, step.head.most())
+    case Http.Cut{+before, after}:
+      step.lines.head(rest, before, after,
+        Nat.is_lt(65534n, String.length(before)), go)
+
+# whether a line of a chunked body's framing is too long, walking its chunks
+def step.lines.long(fuel: Nat, +rest: String) -> Bool:
+  match fuel:
+    case 0n:
+      False{}
+    case 1n+f:
+      step.lines.at(rest, Http.divide(rest, "\r\n"), s => step.lines.long(f, s))
+
+# why what follows a head that is not too long is refused, if it is
+def step.over.body(f: Http.Frame, +after: String) -> Maybe<&2, U32>:
+  match f:
+    case Http.Bare{}:
+      None{}
+    case Http.Sized{n}:
+      None{}
+    case Http.Chunked{}:
+      step.refuse.when(step.lines.long(String.length(after), after))
+    case Http.Closed{}:
+      None{}
+
+# the same, once it is known whether the head is too long
+def step.over.ended(
+  long: Bool,
+  +before: String,
+  after: String
+) -> Maybe<&2, U32>:
+  match long:
+    case True{}:
+      Some{431}
+    case False{}:
+      +b = Http.head.open(before)
+      step.over.body(step.frame.lined(b, String.lines(b)), after)
+
+# the same, of a text divided at its first blank line: the head is what comes
+# before it and the 4 octets of it
+def step.over.cut(raw: String, c: Http.Cut) -> Maybe<&2, U32>:
+  match c:
+    case Http.NoCut{}:
+      step.refuse.when(Http.octs.has(raw, step.head.most()))
+    case Http.Cut{+before, after}:
+      step.over.ended(Nat.is_lt(65532n, String.length(before)), before, after)
+
+# the status of a request refused for its size, from all the text of it
+def step.refusal(+raw: String) -> Maybe<&2, U32>:
+  step.over.cut(raw, Http.divide(raw, "\r\n\r\n"))
+
+# the reply to a refused request
+def step.refuse.reply(status: U32) -> Http.Reply:
+  Http.Reply{status, [], "the request head is over 65536 octets"}
+
+# what was heard of a request, once it is known whether it is refused
+def step.asked.judged(over: Maybe<&2, U32>, raw: String) -> Heard:
+  match over:
+    case Some{status}:
+      Refused{step.refuse.reply(status)}
+    case None{}:
+      step.asked(raw)
+
+# the same, once it is known whether the text is too short to be refused
+def step.asked.sized(+raw: String, small: Bool) -> Heard:
+  match small:
+    case True{}:
+      step.asked(raw)
+    case False{}:
+      step.asked.judged(step.refusal(raw), raw)
+
+# a request of `octets` octets once nothing more of it is to come, or its
+# refusal
+def step.asked.within(+raw: String, octets: Nat) -> Heard:
+  step.asked.sized(raw, Nat.is_lt(octets, step.head.most()))
+
+# --- stopping a request that is too large ---
+
+# how a request stands against the limit while it arrives: its head has not
+# ended; it has, and may go on; or it is refused
+type Gate is Data:
+  Heading{}
+  Open{}
+  Shut{status: U32}
+
+# whether it is refused
+def step.gate.shut(g: Gate) -> Bool:
+  match g:
+    case Heading{}:
+      False{}
+    case Open{}:
+      False{}
+    case Shut{status}:
+      True{}
+
+# the gate of a request judged by all of it there is
+def step.gate.judged(over: Maybe<&2, U32>) -> Gate:
+  match over:
+    case Some{status}:
+      Shut{status}
+    case None{}:
+      Open{}
+
+# a head that has not ended, once it is known whether it has had its limit
+def step.gate.head(small: Bool) -> Gate:
+  match small:
+    case True{}:
+      Heading{}
+    case False{}:
+      Shut{431}
+
+# the gate of a request whose head has ended: a text of under step.head.most()
+# octets is not judged, as it cannot be refused
+def step.gate.ended(+raw: String, small: Bool) -> Gate:
+  match small:
+    case True{}:
+      Open{}
+    case False{}:
+      step.gate.judged(step.refusal(raw))
+
+# the gate of a request of `octets` octets, `raw`, that stands at `w`
+def step.gate.of(raw: String, +octets: Nat, w: Wait) -> Gate:
+  match w:
+    case Head{head}:
+      step.gate.head(Nat.is_lt(octets, step.head.most()))
+    case Body{body}:
+      step.gate.ended(raw, Nat.is_lt(octets, step.head.most()))
+
+# whether a walk waits at a line of the framing that has had the limit
+def step.walk.long(w: Http.Walk) -> Bool:
+  match w:
+    case Http.Hold{fuel, rest}:
+      Http.octs.has(rest, step.head.most())
+    case _:
+      False{}
+
+# whether a request waits at such a line of its chunked body
+def step.wait.long(w: Wait) -> Bool:
+  match w:
+    case Head{raw}:
+      False{}
+    case Body{body}:
+      match body:
+        case Http.Walking{walk}:
+          step.walk.long(walk)
+        case _:
+          False{}
+
+# a request past its head, once it is known whether a line of it is too long
+def step.gate.line(long: Bool) -> Gate:
+  match long:
+    case True{}:
+      Shut{431}
+    case False{}:
+      Open{}
+
+# the gate once the head is first seen to have ended, or not yet, after the
+# text `text` arrived on a request that stood at `before`
+def step.gate.first(
+  w: Wait,
+  before: Wait,
+  text: String,
+  +octets: Nat
+) -> Gate:
+  match w:
+    case Head{head}:
+      step.gate.head(Nat.is_lt(octets, step.head.most()))
+    case Body{body}:
+      match before:
+        case Head{raw}:
+          step.gate.ended(raw ++ text, Nat.is_lt(octets, step.head.most()))
+        case Body{was}:
+          Open{}
+
+# the gate once more text has arrived and the request stands at `w`
+def step.gate.more(
+  g: Gate,
+  before: Wait,
+  text: String,
+  w: Wait,
+  octets: Nat
+) -> Gate:
+  match g:
+    case Heading{}:
+      step.gate.first(w, before, text, octets)
+    case Open{}:
+      step.gate.line(step.wait.long(w))
+    case Shut{status}:
+      Shut{status}
+
+# where a request stands as it arrives, and against its limit
+type Reading is Data:
+  Reading{wait: Wait, gate: Gate}
+
+# that of the first text of a request, of `octets` octets
+def step.read.of(+raw: String, octets: Nat) -> Reading:
+  +w = step.wait.of(raw)
+  Reading{w, step.gate.of(raw, octets, w)}
+
+# the same once `text` more has arrived, `octets` in all
+def step.read.more(r: Reading, +text: String, octets: Nat) -> Reading:
+  Reading{+w, g} = r
+  +n = step.wait.more(w, text)
+  Reading{n, step.gate.more(g, w, text, n, octets)}
+
+# where it stands
+def step.read.wait(r: Reading) -> Wait:
+  Reading{wait, gate} = r
+  wait
+
+# whether the server receives no more of it
+def step.read.done(r: Reading) -> Bool:
+  Reading{wait, gate} = r
+  Bool.or(step.wait.done(wait), step.gate.shut(gate))
+
+# whether a `100 Continue` that is asked for is sent: not when refused
+def step.continues(r: Reading, asks: Bool) -> Bool:
+  Reading{wait, gate} = r
+  Bool.and(Bool.not(step.gate.shut(gate)), asks)
+
+# how long, in ms, the next receive of a refused request waits once the server
+# has read it out for `spent` ms; 0 when it is time to close
+def step.linger.ms(spent: Nat) -> Nat:
+  Nat.min(1000n, Nat.sub(5000n, spent))
 
 # --- between two requests (laws/IdleConnectionIsClosed.bend) ---
 

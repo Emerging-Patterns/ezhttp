@@ -140,6 +140,7 @@ import ./proofs/OptionsRequestLine.bend as POptionsRequestLine
 import ./proofs/OriginFormKeepsQuery.bend as POriginFormKeepsQuery
 import ./proofs/OtherSchemesDefaultTo80.bend as POtherSchemesDefaultTo80
 import ./proofs/OtherStatusesStopChain.bend as POtherStatusesStopChain
+import ./proofs/OversizedHeadsAreRefused.bend as POversizedHeadsAreRefused
 import ./proofs/ParseQuerySplitsPairs.bend as PParseQuerySplitsPairs
 import ./proofs/PathFormKeepsSlash.bend as PPathFormKeepsSlash
 import ./proofs/PhraseTableLookup.bend as PPhraseTableLookup

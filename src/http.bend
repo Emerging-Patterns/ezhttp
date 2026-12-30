@@ -1364,7 +1364,7 @@ type Request is Data:
 type Phrase is Data:
   P{code: U32, text: String}
 
-# the reason-phrases RFC 9110 §15 names (RFC 6585 §4 for 429)
+# the reason-phrases RFC 9110 §15 names (RFC 6585 §4 and §5 for 429 and 431)
 def reasons() -> List<&2, Phrase>:
   [P{200, "OK"}, P{201, "Created"}, P{202, "Accepted"}, P{204, "No Content"},
     P{301, "Moved Permanently"}, P{302, "Found"}, P{303, "See Other"},
@@ -1374,6 +1374,7 @@ def reasons() -> List<&2, Phrase>:
     P{405, "Method Not Allowed"}, P{408, "Request Timeout"},
     P{409, "Conflict"}, P{410, "Gone"}, P{413, "Content Too Large"}, P{415, "Unsupported Media Type"},
     P{422, "Unprocessable Content"}, P{429, "Too Many Requests"},
+    P{431, "Request Header Fields Too Large"},
     P{500, "Internal Server Error"}, P{501, "Not Implemented"},
     P{502, "Bad Gateway"}, P{503, "Service Unavailable"},
     P{504, "Gateway Timeout"}]

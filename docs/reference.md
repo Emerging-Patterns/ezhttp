@@ -48,14 +48,14 @@ def main() -> IO(Client.Response):
 - `http.serve_octets` / `http.serve_forever_octets` — as `serve_opts`, for handlers that take `(ctx, Server.Raw)`: method, target, headers and the body's octets, whose text is made only when the handler asks for it (`Http.body_text(bytes)`). `json.parse_octets(bytes)` of `src/json.bend` reads JSON from them with no text in between.
 - `http.serve_opts` / `http.serve_forever_opts` — customize how long a client gets to send a request, and again to take its reply (`wait_ms`, default 60000 ms, plus 2 ms per octet; 0 = unlimited).
 
-Malformed requests are answered `400` before reaching the handler. A client that sends `Expect: 100-continue` before a body gets `100 Continue` as soon as the head has arrived, before the handler is called. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.
+Malformed requests are answered `400` before reaching the handler. A client that sends `Expect: 100-continue` before a body gets `100 Continue` as soon as the head has arrived, before the handler is called. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces. A request's head (request line, header fields and blank line) over 65536 octets is answered `431` and the connection closed, and so is a chunked body with a chunk-size line, or a last chunk with its trailers, over that. This limit is not configurable.
 
 ### Persistent connections
 
 A connection serves one request after another (RFC 9112 §9.3). Requests sent without waiting for the replies are answered in order.
 
 - An HTTP/1.1 connection goes on until a request or a reply says `Connection: close`; an HTTP/1.0 one only when the request says `Connection: keep-alive`. Each reply says which it is.
-- A connection ends after a `400` or `408`, after a request whose end could be read in more than one way (two `Content-Length` fields, a chunk extension, a trailer), and after a reply that sets its own `Content-Length` or `Transfer-Encoding`.
+- A connection ends after a `400`, `408` or `431`, after a request whose end could be read in more than one way (two `Content-Length` fields, a chunk extension, a trailer), and after a reply that sets its own `Content-Length` or `Transfer-Encoding`.
 - An idle connection is closed after 75 seconds, whatever `wait_ms` is.
 - `limit` counts connections, not requests. The last one is closed after its first reply, the others after their next reply or once they are idle.
 - With `max`, a connection goes on only while a slot is free, so that idle connections do not keep new clients out. With `max` 1 each connection carries one request.
