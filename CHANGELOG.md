@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.44.0...v0.45.0) (2026-12-30)
+
+
+### Performance Improvements
+
+* a reply's text is counted in the walk that finds it plain ([#131](https://github.com/Emerging-Patterns/ezhttp/issues/131)) ([8257221](https://github.com/Emerging-Patterns/ezhttp/commit/8257221267928196a037714c7d82295485001884))
+
 ## [0.44.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.43.0...v0.44.0) (2026-12-30)
 
 
