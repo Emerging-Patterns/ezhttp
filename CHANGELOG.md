@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.36.0...v0.37.0) (2026-12-30)
+
+
+### Features
+
+* **client:** Response and what is read off it can be imported by a proof ([#108](https://github.com/Emerging-Patterns/ezhttp/issues/108)) ([113bd3f](https://github.com/Emerging-Patterns/ezhttp/commit/113bd3ffac3f67d6f4360f7e5fcaeb94d7e19687))
+
 ## [0.36.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.35.0...v0.36.0) (2026-12-29)
 
 
