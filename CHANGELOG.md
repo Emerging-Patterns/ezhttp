@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.46.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.45.0...v0.46.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **server:** a client that keeps sending no longer holds up the others ([#133](https://github.com/Emerging-Patterns/ezhttp/issues/133)) ([5466804](https://github.com/Emerging-Patterns/ezhttp/commit/5466804419d6e98a5aa9fc967c4402d401c991a2))
+* **server:** a lost client of a streamed reply closes its channel ([#134](https://github.com/Emerging-Patterns/ezhttp/issues/134)) ([a5a36ec](https://github.com/Emerging-Patterns/ezhttp/commit/a5a36ec4317ead96fea4cb7afc8e09530564246d))
+
 ## [0.45.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.44.0...v0.45.0) (2026-12-30)
 
 
