@@ -14,7 +14,7 @@
 # (laws/DeadlineIsTimeout.bend, laws/SendDeadlineFits.bend,
 # laws/ReadsJudgedByCount.bend, laws/OctetBodiesSentUnchanged.bend,
 # laws/FailuresReportedByPhase.bend; the sequencing is trusted in
-# src/client.bend).
+# src/fetch.bend).
 #
 # Trusted, not proved: bend-kit-wire@0.4.9.0 (`Wire.connect`,
 # `Wire.tls.connect`, `Wire.send.words.deadline`,
@@ -133,14 +133,14 @@ def wire.shake(
 # an exchange's answer: the failure it was reported with (a status other than
 # 0 on its first line, then the reason, wirespec.bend wire.fail), or every
 # octet of the response, packed
-type Answer is Type:  # noqa: L001 holds packed Bytes, which no law reaches (trusted in src/client.bend)
+type Answer is Type:  # noqa: L001 holds packed Bytes, which no law reaches (trusted in src/fetch.bend)
   Failed{answer: String}
   Received{octets: Bytes.Bytes}
 
 # how an exchange ended on its connection: broken, with how many octets of a
 # response had come and what the failure is reported with, its socket closed;
 # or heard, with every octet of the response and its socket still open
-type End is Type:  # noqa: L001 holds a Socket and packed Bytes, which no law reaches (trusted in src/client.bend)
+type End is Type:  # noqa: L001 holds a Socket and packed Bytes, which no law reaches (trusted in src/fetch.bend)
   Broken{got: U32, answer: String}
   Heard{octets: Bytes.Bytes, sock: Socket}
 

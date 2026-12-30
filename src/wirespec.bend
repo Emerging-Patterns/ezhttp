@@ -1,7 +1,7 @@
 # ezhttp/src/wirespec: what the client sends, when it has heard a whole
 # answer, and what a failed socket call is reported as, pure. Kept apart from
 # wire.bend (bend-kit-wire's effects) so the proof gate can import it.
-# wire.bend and client.bend act on what is decided here.
+# wire.bend and fetch.bend act on what is decided here.
 #
 # A failed exchange's answer is a non-zero status on its first line, then
 # the reason (wire.fail); a successful one is the response's octets, which

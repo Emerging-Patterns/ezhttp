@@ -49,6 +49,32 @@ def main() -> IO(Client.Response):
 
 Malformed requests are answered `400` before reaching the handler. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces.
 
+## In a proof
+
+Bend refuses a proof that loads foreign code. `main.bend` has sockets behind it, so a law or a proof imports the file a type or a function lives in:
+
+| File | What it has |
+| :-- | :-- |
+| `src/http.bend` | `Request`, `Reply`, `Header` and the parsing of both messages |
+| `src/client.bend` | `Response`, `client.timed_out`, `client.text` |
+| `src/url.bend`, `src/pct.bend`, `src/qs.bend` | URLs, percent-encoding, query strings |
+| `src/body.bend`, `src/form.bend` | request bodies, multipart forms |
+| `src/auth.bend`, `src/cookie.bend`, `src/echo.bend`, `src/cache.bend`, `src/cors.bend` | credentials, cookies, caching, CORS |
+| `src/html.bend`, `src/unescape.bend` | HTML escaping and character references |
+
+`src/server.bend`, with `Server.Req` and `Server.Answer`, has sockets behind it too: a law can speak of a handler from `Msg.Request` to `Msg.Reply`, not of a `_with` handler.
+
+```bend
+import ezhttp@X.Y.Z.0/src/http.bend as Msg
+
+law answers_ok:
+  for method: String
+  for target: String
+  for headers: List<&2, Msg.Header>
+  for body: String
+  {handle(Msg.Request{method, target, headers, body}) == Msg.Reply{200, [], "ok"} : Msg.Reply}
+```
+
 ## Helpers
 
 - **URL encoding & queries:** `quote_path`, `quote_component`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode(pairs)`, `parse_query(text)`, `query_get(pairs, name)`, `target_path(target)`, `target_query(target)`.

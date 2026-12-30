@@ -5,7 +5,8 @@
 # (`Qs.octets.headers`), in order; the client answers a response's header
 # fields and reason phrase as text this way, and its body as the packed
 # octets themselves (`bytes`), which `body_text` decodes this way only when
-# it is called (trusted in src/client.bend and src/packed.bend).
+# it is called (laws/ClientAnswersWhatItHeard.bend; which octets those are is
+# trusted in src/packed.bend).
 import Base
 import ../src/http.bend as Http
 import ../src/qs.bend as Qs

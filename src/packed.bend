@@ -50,7 +50,7 @@ import ./keep.bend as Keep
 # a response read off its octets: torn, or its status, its header fields and
 # reason phrase as octet text, whether its connection may be kept (`keep`,
 # keep.bend keep.reply), and its body's octets
-type Got is Type:  # noqa: L001 holds packed Bytes, which no law reaches (trusted above)
+type Got is Type:
   Torn{why: String}
   Got{status: U32, headers: List<&2, Http.Header>, reason: String, keep: Bool,
     body: Bytes.Bytes}

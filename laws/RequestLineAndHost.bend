@@ -6,9 +6,9 @@
 # would (laws/ReadStateMatchesWholeText.bend). `wire.exchange` turns a
 # method, a parsed URL, headers and a body into the scheme, host, port,
 # method and request text that is sent, and `src/http.bend` decides the
-# request's header fields; `src/client.bend` and `src/wire.bend` send it
+# request's header fields; `src/fetch.bend` and `src/wire.bend` send it
 # over bend-kit-wire's sockets and read the answer as it decides (trusted in
-# src/wire.bend, trusted in src/client.bend). The answer is received as
+# src/wire.bend, trusted in src/fetch.bend). The answer is received as
 # octets, one character each (laws/OneOctetPerChar.bend).
 #
 # An exchange's answer is the response's octets, packed, or the reason the

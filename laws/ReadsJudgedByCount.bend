@@ -1,5 +1,5 @@
 # The client keeps the octets it has received packed (trusted in
-# src/client.bend) and carries from one read to the next only the state
+# src/fetch.bend) and carries from one read to the next only the state
 # `Http.hear` (laws/ReadStateMatchesWholeText.bend), starting from
 # `wire.got(method)`, the state for no text. For every state `h`: a read of
 # no octets (the connection closed) answers `Heard` (`wire.read.count(h,

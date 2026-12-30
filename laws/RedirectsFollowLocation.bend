@@ -8,7 +8,7 @@
 # answers its last response, a redirect. A Location is resolved against the
 # current URL as RFC 3986 §5.2 resolves a reference against a base URI. The
 # decisions live in `src/redirect.bend`, which does no IO; `client.follow`
-# in `src/client.bend` acts on them (trusted in src/client.bend).
+# in `src/fetch.bend` acts on them (trusted in src/fetch.bend).
 #
 # For every status 301, 302, 303, 307 or 308 (RFC 9110 §15.4), with hops
 # left, whose Location header (read case-insensitively, empty when absent)

@@ -30,6 +30,11 @@
 # with no prose yet (laws/UrlPathIsAbsolute.bend,
 # laws/CacheReadsKnownDirectives.bend).
 #
+# ezhttp's foreign code is behind src/wire.bend, src/nodelay.bend,
+# src/fetch.bend, src/pool.bend and src/server.bend, and so behind main.bend.
+# A proof that loads any of them fails. No other file in src/ has foreign code,
+# and these laws load every one of those.
+#
 # Commits before these files name guarantees by the requirement IDs of
 # docs/SPEC.md, the table these files replaced.
 import Base
@@ -52,6 +57,7 @@ import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
 import ./laws/ChunkedBodyJoinsChunks.bend as ChunkedBodyJoinsChunks
 import ./laws/ChunkedOnlyWhenLastCoding.bend as ChunkedOnlyWhenLastCoding
 import ./laws/ChunksStopWithoutFuel.bend as ChunksStopWithoutFuel
+import ./laws/ClientAnswersWhatItHeard.bend as ClientAnswersWhatItHeard
 import ./laws/ClientsGetBoundedTime.bend as ClientsGetBoundedTime
 import ./laws/ContentLengthFramesBody.bend as ContentLengthFramesBody
 import ./laws/ContentLengthReadsDecimal.bend as ContentLengthReadsDecimal

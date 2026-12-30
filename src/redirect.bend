@@ -1,5 +1,5 @@
 # ezhttp/src/redirect: where a GET goes after a response, pure. The client's
-# follow loop (client.bend) sends the next GET where this module says and
+# follow loop (fetch.bend) sends the next GET where this module says and
 # decides nothing itself. What is guaranteed is under laws/, such as
 # laws/RedirectsFollowLocation.bend.
 #

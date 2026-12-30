@@ -1,5 +1,4 @@
-# ezhttp/src/auth: Authorization header values, pure. Kept apart from client.bend
-# (which reaches the wire effect) so the proof gate can import it.
+# ezhttp/src/auth: Authorization header values, pure.
 import Base
 import ./http.bend as Http
 import ./b64.bend as B64
