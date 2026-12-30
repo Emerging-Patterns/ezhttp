@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.46.0...v0.47.0) (2026-12-30)
+
+
+### Features
+
+* limits on the size of a request's head and body ([#136](https://github.com/Emerging-Patterns/ezhttp/issues/136)) ([ac3566d](https://github.com/Emerging-Patterns/ezhttp/commit/ac3566d9cda5be2ca9837ffb01ca3b049378fc2f))
+
 ## [0.46.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.45.0...v0.46.0) (2026-12-30)
 
 
