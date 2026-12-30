@@ -366,15 +366,24 @@ def step.piece.rest(+most: Nat, +left: Nat) -> Nat:
 type Time is Data:
   Time{wait: Nat, since: Nat, octets: Nat}
 
+# the time once so many octets more have arrived
+def step.time.heard(t: Time, more: Nat) -> Time:
+  Time{wait, since, octets} = t
+  Time{wait, since, Nat.add(more, octets)}
+
 # the time once more text has arrived
 def step.time.more(t: Time, text: String) -> Time:
-  Time{wait, since, octets} = t
-  Time{wait, since, Nat.add(Http.octs.len(text), octets)}
+  step.time.heard(t, Http.octs.len(text))
 
 # the deadline of the next receive, from what the clock says now
 def step.time.ms(+longest: Nat, t: Time, now: Nat) -> Nat:
   Time{wait, since, octets} = t
   step.recv.ms(longest, wait, Nat.sub(now, since), octets)
+
+# how many octets of the request have arrived
+def step.time.octets(t: Time) -> Nat:
+  Time{wait, since, octets} = t
+  octets
 
 # whether any of the request has arrived
 def step.time.any(t: Time) -> Bool:
