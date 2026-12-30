@@ -688,9 +688,29 @@ def head.from_cut(c: Cut) -> Maybe<&2, Header>:
     case Cut{before, after}:
       head.from_kept(before, after)
 
+# `t` divided at its first colon, or at the character c before it when that is
+# the colon; `hit` says whether it is
+def colon.go(t: String, c: Char, hit: Bool) -> Cut:
+  match t hit:
+    case _ True{}:
+      Cut{"", t}
+    case SNil{} False{}:
+      NoCut{}
+    case SCon{Chr{+d}, u} False{}:
+      divide.push(c, colon.go(u, Chr{d}, U32.is_eq(d, 58)))
+
+# divide(s, ":") comparing codes, with nothing built to compare them
+# (laws/HeaderLineCutAtItsColon.bend)
+def colon.cut(s: String) -> Cut:
+  match s:
+    case SNil{}:
+      NoCut{}
+    case SCon{Chr{+c}, t}:
+      colon.go(t, Chr{c}, U32.is_eq(c, 58))
+
 # one header line as a Header, or none when it has no colon
 def head.line(h: String) -> Maybe<&2, Header>:
-  head.from_cut(divide(h, ":"))
+  head.from_cut(colon.cut(h))
 
 # prepend a parsed header when present
 def head.cons(m: Maybe<&2, Header>, rest: List<&2, Header>) -> List<&2, Header>:

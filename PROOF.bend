@@ -91,6 +91,7 @@ import ./proofs/ExchangeCarriesMethod.bend as PExchangeCarriesMethod
 import ./proofs/FailedEffectsLoseConnection.bend as PFailedEffectsLoseConnection
 import ./proofs/HeadFaultReadOnce.bend as PHeadFaultReadOnce
 import ./proofs/HeadWalkedAsSpecified.bend as PHeadWalkedAsSpecified
+import ./proofs/HeaderLineCutAtItsColon.bend as PHeaderLineCutAtItsColon
 import ./proofs/KeptConnectionIsOneServers.bend as PKeptConnectionIsOneServers
 import ./proofs/KeptGetIsAGet.bend as PKeptGetIsAGet
 import ./proofs/KeptOnlyWhenReadExactly.bend as PKeptOnlyWhenReadExactly
