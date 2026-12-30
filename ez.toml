@@ -7,7 +7,7 @@ hub = "bend-kit-bytes@0.3.2.0"
 [deps.bend-kit-dns]
 hub = "bend-kit-dns@0.6.0.2"
 [deps.ezjson]
-hub = "ezjson@1.5.0.0"
+hub = "ezjson@1.10.0.0"
 [deps.bend-kit-time]
 hub = "bend-kit-time@0.6.2.0"
 [deps.bend-kit-wire]

@@ -2,10 +2,12 @@
 # ezjson.
 import Base
 import bend-kit-time@0.6.2.0/time.bend as Time
-import ezjson@1.5.0.0/main.bend as Json
-import ezjson@1.5.0.0/src/value.bend as Value
+import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
+import ezjson@1.10.0.0/main.bend as Json
+import ezjson@1.10.0.0/src/value.bend as Value
 import ../../main.bend as Http
 import ../../src/http.bend as Msg
+import ../../src/json.bend as Read
 import ../../src/server.bend as Server
 
 # --- replies: a status and a body ---
@@ -130,13 +132,17 @@ def web.hundred(+items: Value.Json) -> Maybe<&2, Value.Json>:
     return web.told(sum)
 
 # what a body says
-def web.checksum(body: String) -> Maybe<&2, Value.Json>:
+def web.checksum(body: Bytes.Bytes) -> Maybe<&2, Value.Json>:
   do Maybe<&2, Value.Json>:
-    json : Value.Json <- Json.parse(body)
+    json : Value.Json <- Read.json.parse_octets(body)
     web.hundred(Json.get(json, "items"))
 
 # a body that is JSON, with no query
-def web.deserialization(json: Bool, bare: Bool, body: String) -> U32 & String:
+def web.deserialization(
+  json: Bool,
+  bare: Bool,
+  body: Bytes.Bytes
+) -> U32 & String:
   match json bare:
     case False{} _:
       (415, "")
@@ -152,7 +158,7 @@ def web.route(
   asked: List<&2, String>,
   query: String,
   headers: List<&2, Msg.Header>,
-  body: String
+  body: Bytes.Bytes
 ) -> U32 & String:
   match asked:
     case "GET" <> "" <> "user" <> id <> []:
@@ -178,8 +184,8 @@ def web.sent(now: Time.Instant, reply: U32 & String) -> Server.Answer:
     body)
 
 # one request
-def web.handle(_state: Unit, req: Server.Req) -> IO(Server.Answer):
-  Server.Req{method, +target, headers, body, _bytes} = req
+def web.handle(_state: Unit, req: Server.Raw) -> IO(Server.Answer):
+  Server.Raw{method, +target, headers, body} = req
   do IO<Server.Answer>:
     now : Time.Instant <- Time.now()
     return web.sent(now, web.route(
@@ -188,4 +194,5 @@ def web.handle(_state: Unit, req: Server.Req) -> IO(Server.Answer):
 
 # serve on port 3000 until stopped
 @unsafe def main() -> IO(Unit):
-  Http.http.serve_forever_with(~Unit, ~web.handle, Unit{}, "0.0.0.0", 3000, 0)
+  Http.http.serve_forever_octets(~Unit, ~web.handle, Unit{}, "0.0.0.0", 3000, 0,
+    60000)
