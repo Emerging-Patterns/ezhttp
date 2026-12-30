@@ -95,7 +95,8 @@ law refused_ends:
   for +raw: String
   for +before: String
   for +body: String
-  for +ec: {Http.Cut{before, body} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
+  for +ec: {Http.Cut{before, body}
+    == Http.ask.open(Http.divide(raw, "\r\n\r\n")) : Http.Cut}
   for +ef: {fault == Http.head.fault(before) : Maybe<&2, String>}
   for er: {R.refused(fault) == True{} : Bool}
   {F.next(Step.step.asked(raw)) == Next.Ends{} : Next.Next}
@@ -110,9 +111,9 @@ def refused_ends(fault, raw, before, body, ec, ef, er):
         Http.Bad{why}, Equal.trans(Http.Request, Http.ask(raw),
           Http.ask.cut(Http.Cut{before, body}), Http.Bad{why},
           Equal.cong(Http.Cut, Http.Request, x => Http.ask.cut(x),
-            Http.divide(raw, "\r\n\r\n"), Http.Cut{before, body},
+            Http.ask.open(Http.divide(raw, "\r\n\r\n")), Http.Cut{before, body},
             Equal.sym(Http.Cut, Http.Cut{before, body},
-              Http.divide(raw, "\r\n\r\n"), ec)),
+              Http.ask.open(Http.divide(raw, "\r\n\r\n")), ec)),
           Read.fault_bad(before, body, why, ef))))
 
 def Laws.unnamed_ends(raw, before, body, start, ls, ec, el, e):

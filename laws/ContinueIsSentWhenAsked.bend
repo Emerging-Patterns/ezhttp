@@ -77,7 +77,8 @@ law split_same:
   for +a: String
   for +b: String
   {Expect.expect.text(Step.Head{a}, b)
-    == Expect.expect.cut(Http.divide(a ++ b, "\r\n\r\n")) : Bool}
+    == Expect.expect.cut(Http.ask.open(Http.divide(a ++ b,
+      "\r\n\r\n"))) : Bool}
 
 # LAW: once the head was there, it isn't sent again
 law sent_once:

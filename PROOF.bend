@@ -10,6 +10,7 @@ import ./proofs/BareRepliesWriteHeadOnly.bend as PBareRepliesWriteHeadOnly
 import ./proofs/Base64PadsFinalQuantum.bend as PBase64PadsFinalQuantum
 import ./proofs/BasicIsBase64OfUserPassword.bend as PBasicIsBase64OfUserPassword
 import ./proofs/BearerIsAuthorization.bend as PBearerIsAuthorization
+import ./proofs/BlankLineBeforeRequest.bend as PBlankLineBeforeRequest
 import ./proofs/CacheReadsKnownDirectives.bend as PCacheReadsKnownDirectives
 import ./proofs/CacheRecordsExpires.bend as PCacheRecordsExpires
 import ./proofs/CacheRecordsMaxAge.bend as PCacheRecordsMaxAge

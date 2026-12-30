@@ -54,7 +54,8 @@ law unnamed_ends:
   for +body: String
   for +start: String
   for +ls: List<&2, String>
-  for ec: {Http.Cut{before, body} == Http.divide(raw, "\r\n\r\n") : Http.Cut}
+  for ec: {Http.Cut{before, body}
+    == Http.ask.open(Http.divide(raw, "\r\n\r\n")) : Http.Cut}
   for el: {start <> ls == String.lines(before) : List<&2, String>}
   for e: {Http.head.unnamed(ls) == True{} : Bool}
   {F.next(Step.step.asked(raw)) == Next.Ends{} : Next.Next}

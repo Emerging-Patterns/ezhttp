@@ -242,7 +242,7 @@ def step.wait.at(raw: String, c: Http.Cut) -> Wait:
 
 # where a request stands, read from all the text received so far
 def step.wait.of(+raw: String) -> Wait:
-  step.wait.at(raw, Http.divide(raw, "\r\n\r\n"))
+  step.wait.at(raw, Http.ask.open(Http.divide(raw, "\r\n\r\n")))
 
 # where a request stands once more text, b, has arrived
 def step.wait.more(w: Wait, +b: String) -> Wait:
@@ -435,7 +435,7 @@ def step.asked.cut(c: Http.Cut) -> Heard:
 # a request once nothing more of it is to come, and what comes after it
 # (laws/RequestsTakenInTurn.bend)
 def step.asked(raw: String) -> Heard:
-  step.asked.cut(Http.divide(raw, "\r\n\r\n"))
+  step.asked.cut(Http.ask.open(Http.divide(raw, "\r\n\r\n")))
 
 # a failed receive once it is known whether part of a request ran out of time
 def step.heard.of(why: String, late: Bool) -> Heard:

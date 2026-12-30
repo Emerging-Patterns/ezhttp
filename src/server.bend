@@ -526,7 +526,8 @@ def server.head.text(
   t: Step.Time,
   r: Bytes.Bytes & String
 ) -> IO(Socket & Held.Held):
-  (b, +before) = r
+  (b, text) = r
+  +before = Http.head.open(text)
   +ls = String.lines(before)
   server.head.ahead(sock, before, ls, i, b, t, Held.held.ahead(before, ls))
 
