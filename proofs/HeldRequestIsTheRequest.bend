@@ -157,6 +157,29 @@ def te_same(m, t, hs, te, lens, ok, after, body, n, e, e_short, e_take):
         Held.held.framed(Step.step.frame.clash(Http.clen.any(lens))), e,
         clash_not(Http.clen.any(lens)))
 
+# the same, once the target's parts are had
+law aimed_same:
+  for +m: String
+  for aimed: Http.Aimed
+  for +ls: List<&2, String>
+  for +after: String
+  for +body: String
+  for +n: Nat
+  for +e: {Held.Measured{n} == Held.held.framed(Step.step.frame(
+    Http.head.coding(ls), Http.head.values(ls, "content-length")))
+    : Held.Ahead}
+  for e_short: {Nat.is_lt(Http.octs.len(after), n) == False{} : Bool}
+  for e_take: {Http.octs.take(after, n) == body : String}
+  {D.with(Held.held.aimed(m, aimed), body)
+    == Http.ask.aimed(m, aimed, ls, after) : Http.Request}
+
+def aimed_same(m, aimed, ls, after, body, n, e, e_short, e_take):
+  match aimed:
+    case Http.Aimed{t, hs}:
+      +lens = Http.head.values(ls, "content-length")
+      te_same(m, t, hs, Http.head.coding(ls), lens, Http.clen.agree(lens),
+        after, body, n, e, e_short, e_take)
+
 law origin_same:
   for +m: String
   for +t: String
@@ -178,9 +201,8 @@ def origin_same(m, t, ls, ok, after, body, n, e, e_short, e_take):
     case False{}:
       {==}
     case True{}:
-      +lens = Http.head.values(ls, "content-length")
-      te_same(m, t, Http.head.list(ls), Http.head.coding(ls), lens,
-        Http.clen.agree(lens), after, body, n, e, e_short, e_take)
+      aimed_same(m, Http.target.taken(Http.target.origin(t), m, t,
+        Http.head.list(ls)), ls, after, body, n, e, e_short, e_take)
 
 law parts_same:
   for ps: List<&2, String>

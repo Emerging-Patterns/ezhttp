@@ -1120,13 +1120,197 @@ def target.asterisk(method: String, star: Bool) -> Bool:
     case True{}:
       String.eq(method, "OPTIONS")
 
-# origin-form, or OPTIONS asterisk-form
-def target.form(method: String, path: String, absolute: Bool) -> Bool:
+# --- absolute-form (RFC 9112 §3.2.2, laws/AbsoluteFormTargetAccepted.bend) ---
+
+# the rest of the prefix, when this character is its next
+def target.same(
+  same: Bool,
+  rest: Unit -> Maybe<&2, String>
+) -> Maybe<&2, String>:
+  match same:
+    case False{}:
+      None{}
+    case True{}:
+      rest(Unit{})
+
+# what follows a prefix, which is in lower case, read in any case
+def target.after(prefix: String, s: String) -> Maybe<&2, String>:
+  match prefix s:
+    case SNil{} rest:
+      Some{rest}
+    case SCon{_, _} SNil{}:
+      None{}
+    case SCon{p, ps} SCon{c, cs}:
+      target.same(Char.is_eq(Char.to_lower(c), p), _u => target.after(ps, cs))
+
+# whether a character ends a URI's authority
+def target.ends(+c: Char) -> Bool:
+  Bool.or(Char.is_eq(c, '/'), Char.is_eq(c, '?'))
+
+# a URI's authority, and its path and query
+type Cut2 is Data:
+  Aim{authority: String, rest: String}
+
+# a cut with one more character of authority before it
+def target.cut.with(c: Char, cut: Cut2) -> Cut2:
+  Aim{authority, rest} = cut
+  Aim{SCon{c, authority}, rest}
+
+# the cut, given whether the authority ends here
+def target.cut.at(
+  ends: Bool,
+  c: Char,
+  cs: String,
+  more: Unit -> Cut2
+) -> Cut2:
+  match ends:
+    case True{}:
+      Aim{"", SCon{c, cs}}
+    case False{}:
+      target.cut.with(c, more(Unit{}))
+
+# cuts what follows `://` before its first `/` or `?`
+def target.cut(s: String) -> Cut2:
+  match s:
+    case SNil{}:
+      Aim{"", ""}
+    case SCon{+c, +cs}:
+      target.cut.at(target.ends(c), c, cs, _u => target.cut(cs))
+
+# whether an authority names a host and no user (RFC 9110 §4.2)
+def target.named(+authority: String) -> Bool:
+  match authority:
+    case SNil{}:
+      False{}
+    case SCon{c, _}:
+      Bool.and(Bool.not(Char.is_eq(c, ':')),
+        Bool.not(String.contains(authority, "@")))
+
+# an authority and the rest, when it names a host
+def target.hosted(cut: Cut2, named: Bool) -> Maybe<&2, Cut2>:
+  match named:
+    case False{}:
+      None{}
+    case True{}:
+      Some{cut}
+
+# a cut, when its authority names a host
+def target.checked(cut: Cut2) -> Maybe<&2, Cut2>:
+  Aim{+authority, rest} = cut
+  target.hosted(Aim{authority, rest}, target.named(authority))
+
+# the parts of an `http` or `https` URI, given what follows its scheme
+def target.parts(after: Maybe<&2, String>) -> Maybe<&2, Cut2>:
+  match after:
+    case None{}:
+      None{}
+    case Some{s}:
+      target.checked(target.cut(s))
+
+# what follows `http://`, else what follows `https://`
+def target.scheme(
+  http: Maybe<&2, String>,
+  https: Unit -> Maybe<&2, String>
+) -> Maybe<&2, String>:
+  match http:
+    case Some{s}:
+      Some{s}
+    case None{}:
+      https(Unit{})
+
+# the parts of an absolute-form target of `http` or `https`
+def target.absolute(+target: String) -> Maybe<&2, Cut2>:
+  target.parts(target.scheme(target.after("http://", target),
+    _u => target.after("https://", target)))
+
+# what an absolute-form target asks for, given its path and query: a path
+# that is empty is `/`, or `*` for an OPTIONS with no query (RFC 9112 §3.2.4)
+def target.asked(method: String, rest: String) -> String:
+  match rest:
+    case SNil{}:
+      Bool.pick(String, String.eq(method, "OPTIONS"), "*", "/")
+    case SCon{+c, +cs}:
+      Bool.pick(String, Char.is_eq(c, '?'), SCon{'/', SCon{c, cs}},
+        SCon{c, cs})
+
+# the fields, this one left out when it is a Host
+def target.unhosted.at(
+  is_host: Bool,
+  h: Header,
+  rest: List<&2, Header>
+) -> List<&2, Header>:
+  match is_host:
+    case True{}:
+      rest
+    case False{}:
+      h <> rest
+
+# the header fields but for Host
+def target.unhosted(headers: List<&2, Header>) -> List<&2, Header>:
+  match headers:
+    case []:
+      []
+    case H{+name, value} <> rest:
+      target.unhosted.at(String.eq(String.to_lower(name), "host"),
+        H{name, value}, target.unhosted(rest))
+
+# the target and the header fields a request is handed on with
+type Aimed is Data:
+  Aimed{target: String, headers: List<&2, Header>}
+
+# a request as it is handed on: one in absolute-form has its path and query
+# for a target, and the target's authority for its Host, whatever Host it was
+# sent with (RFC 9112 §3.2.2)
+def target.aimed(
+  absolute: Maybe<&2, Cut2>,
+  +method: String,
+  target: String,
+  headers: List<&2, Header>
+) -> Aimed:
   match absolute:
+    case None{}:
+      Aimed{target, headers}
+    case Some{cut}:
+      Aim{authority, rest} = cut
+      Aimed{target.asked(method, rest),
+        H{"host", authority} <> target.unhosted(headers)}
+
+# those of a request whose target is one: a path is taken as it is
+def target.taken(
+  path: Bool,
+  +method: String,
+  +target: String,
+  headers: List<&2, Header>
+) -> Aimed:
+  match path:
+    case True{}:
+      Aimed{target, headers}
+    case False{}:
+      target.aimed(target.absolute(target), method, target, headers)
+
+# whether there is an absolute-form's parts
+def target.some(absolute: Maybe<&2, Cut2>) -> Bool:
+  match absolute:
+    case None{}:
+      False{}
+    case Some{_}:
+      True{}
+
+# a target that is no path: `*`, or else a URI
+def target.other(method: String, star: Bool, path: String) -> Bool:
+  match star:
+    case True{}:
+      target.asterisk(method, True{})
+    case False{}:
+      target.some(target.absolute(path))
+
+# origin-form, OPTIONS asterisk-form, or absolute-form
+def target.form(method: String, +path: String, origin: Bool) -> Bool:
+  match origin:
     case True{}:
       True{}
     case False{}:
-      target.asterisk(method, String.eq(path, "*"))
+      target.other(method, String.eq(path, "*"), path)
 
 # how a response's body is framed
 type Frame is Data:
@@ -1797,10 +1981,21 @@ def ask.frame(
 ) -> Request:
   ask.agree(method, target, headers, te, lens, body, clen.agree(lens))
 
-# origin-form, or a bad request when the target is not an absolute-path
-def ask.origin(
+# the request of a target that is one
+def ask.aimed(
   method: String,
-  target: String,
+  aimed: Aimed,
+  +ls: List<&2, String>,
+  body: String
+) -> Request:
+  Aimed{target, headers} = aimed
+  ask.frame(method, target, headers, head.coding(ls),
+    head.values(ls, "content-length"), body)
+
+# the request, or a bad one when the target is of no form that is taken
+def ask.origin(
+  +method: String,
+  +target: String,
   +ls: List<&2, String>,
   body: String,
   ok: Bool
@@ -1809,9 +2004,8 @@ def ask.origin(
     case False{}:
       Bad{"the request-target is not in origin-form"}
     case True{}:
-      +hs = head.list(ls)
-      ask.frame(method, target, hs, head.coding(ls),
-        head.values(ls, "content-length"), body)
+      ask.aimed(method, target.taken(target.origin(target), method, target,
+        head.list(ls)), ls, body)
 
 # request-line: method SP request-target SP HTTP-version (RFC 9112 §3)
 def ask.line(

@@ -91,10 +91,15 @@ def held.bare(req: Http.Request) -> Http.Request:
     case Http.Request{method, target, headers, _body}:
       Http.Request{method, target, headers, ""}
 
+# the request of a target that is one, without its body
+def held.aimed(method: String, aimed: Http.Aimed) -> Http.Request:
+  Http.Aimed{target, headers} = aimed
+  Http.Request{method, target, headers, ""}
+
 # the request of a head, once it is known whether its target is one
 def held.origin(
-  method: String,
-  target: String,
+  +method: String,
+  +target: String,
   ls: List<&2, String>,
   ok: Bool
 ) -> Http.Request:
@@ -102,7 +107,8 @@ def held.origin(
     case False{}:
       Http.Bad{"the request-target is not in origin-form"}
     case True{}:
-      Http.Request{method, target, Http.head.list(ls), ""}
+      held.aimed(method, Http.target.taken(Http.target.origin(target), method,
+        target, Http.head.list(ls)))
 
 # the same, given the words of its first line
 def held.parts(ps: List<&2, String>, ls: List<&2, String>) -> Http.Request:

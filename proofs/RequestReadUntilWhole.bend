@@ -275,6 +275,26 @@ def frame_final(method, target, hs, te, lens, body, b, ok, e):
 
 # --- the head around it ---
 
+# whatever target and fields the request is handed on with
+law aimed_final:
+  for +method: String
+  for aimed: Http.Aimed
+  for +ls: List<&2, String>
+  for +body: String
+  for +b: String
+  for e: {True{} == Step.step.settled(Http.hear.body(Step.step.frame(
+    Http.head.coding(ls), Http.head.values(ls,
+    "content-length")), body)) : Bool}
+  {Http.ask.aimed(method, aimed, ls, body ++ b)
+    == Http.ask.aimed(method, aimed, ls, body) : Http.Request}
+
+def aimed_final(method, aimed, ls, body, b, e):
+  match aimed:
+    case Http.Aimed{target, hs}:
+      +lens = Http.head.values(ls, "content-length")
+      frame_final(method, target, hs, Http.head.coding(ls), lens, body, b,
+        Http.clen.agree(lens), e)
+
 law origin_final:
   for +method: String
   for +target: String
@@ -293,10 +313,8 @@ def origin_final(method, target, ls, body, b, ok, e):
     case False{}:
       {==}
     case True{}:
-      +lens = Http.head.values(ls, "content-length")
-      frame_final(method, target, Http.head.list(ls),
-        Http.head.coding(ls), lens, body, b,
-        Http.clen.agree(lens), e)
+      aimed_final(method, Http.target.taken(Http.target.origin(target), method,
+        target, Http.head.list(ls)), ls, body, b, e)
 
 law parts_final:
   for ps: List<&2, String>
@@ -590,6 +608,25 @@ def frame_open(method, target, hs, te, lens, body, ok, e):
     case True{}:
       te_open(method, target, hs, te, lens, body, e)
 
+# as much for a body not all there
+law aimed_open:
+  for +method: String
+  for aimed: Http.Aimed
+  for +ls: List<&2, String>
+  for +body: String
+  for e: {False{} == Step.step.settled(Http.hear.body(Step.step.frame(
+    Http.head.coding(ls), Http.head.values(ls,
+    "content-length")), body)) : Bool}
+  {Bool.or(Arr.bad(Http.ask.aimed(method, aimed, ls, body)),
+    Arr.trailing.body(body)) == True{} : Bool}
+
+def aimed_open(method, aimed, ls, body, e):
+  match aimed:
+    case Http.Aimed{target, hs}:
+      +lens = Http.head.values(ls, "content-length")
+      frame_open(method, target, hs, Http.head.coding(ls), lens, body,
+        Http.clen.agree(lens), e)
+
 law origin_open:
   for +method: String
   for +target: String
@@ -607,10 +644,8 @@ def origin_open(method, target, ls, body, ok, e):
     case False{}:
       {==}
     case True{}:
-      +lens = Http.head.values(ls, "content-length")
-      frame_open(method, target, Http.head.list(ls),
-        Http.head.coding(ls), lens, body,
-        Http.clen.agree(lens), e)
+      aimed_open(method, Http.target.taken(Http.target.origin(target), method,
+        target, Http.head.list(ls)), ls, body, e)
 
 law parts_open:
   for ps: List<&2, String>

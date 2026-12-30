@@ -38,7 +38,7 @@
 # Commits before these files name guarantees by the requirement IDs of
 # docs/SPEC.md, the table these files replaced.
 import Base
-import ./laws/AbsoluteFormTargetRejected.bend as AbsoluteFormTargetRejected
+import ./laws/AbsoluteFormTargetAccepted.bend as AbsoluteFormTargetAccepted
 import ./laws/AbsoluteLocationsResolve.bend as AbsoluteLocationsResolve
 import ./laws/AsciiTextNotDecodedAgain.bend as AsciiTextNotDecodedAgain
 import ./laws/BadRequestAnswers400.bend as BadRequestAnswers400
@@ -183,6 +183,7 @@ import ./laws/OptionsRequestLine.bend as OptionsRequestLine
 import ./laws/OriginFormKeepsQuery.bend as OriginFormKeepsQuery
 import ./laws/OtherSchemesDefaultTo80.bend as OtherSchemesDefaultTo80
 import ./laws/OtherStatusesStopChain.bend as OtherStatusesStopChain
+import ./laws/OtherTargetFormsRejected.bend as OtherTargetFormsRejected
 import ./laws/OversizedBodiesAreRefused.bend as OversizedBodiesAreRefused
 import ./laws/OversizedHeadsAreRefused.bend as OversizedHeadsAreRefused
 import ./laws/ParseQuerySplitsPairs.bend as ParseQuerySplitsPairs
