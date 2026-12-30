@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.41.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.40.0...v0.41.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** requests that were served are refused: a request line with more or fewer than three words or a version other than HTTP/1.x, and a transfer coding beside chunked.
+
+### Bug Fixes
+
+* **server:** a request line is three words, and chunked the only coding ([#119](https://github.com/Emerging-Patterns/ezhttp/issues/119)) ([ab73d85](https://github.com/Emerging-Patterns/ezhttp/commit/ab73d8501df7cc149cf9c100cb3858dc6e677093))
+
 ## [0.40.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.39.0...v0.40.0) (2026-12-30)
 
 
