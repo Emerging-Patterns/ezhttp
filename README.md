@@ -71,3 +71,19 @@ def handle(req: Msg.Request) -> Msg.Reply:
 def main() -> IO(Unit):
   Http.http.serve(handle, "127.0.0.1", 8080, 1024)
 ```
+
+## Benchmark
+
+<!-- benchmark -->
+
+Requests per second on one core of GitHub's runner (AMD EPYC 7763), for the JSON routes of [web-frameworks](https://github.com/the-benchmarker/web-frameworks/blob/master/SCENARIO.md):
+
+| | Dynamic routing | JSON serialization | JSON deserialization |
+| :-- | --: | --: | --: |
+| hyper (Rust) | 105,563 | 33,073 | 7,732 |
+| net/http (Go) | 43,769 | 14,619 | 2,166 |
+| uvicorn (Python) | 29,900 | 12,499 | 4,696 |
+| node:http (Node.js) | 24,969 | 16,472 | 6,722 |
+| **ezhttp (Bend)** | **10,261** | **2,983** | **211** |
+
+<!-- /benchmark -->

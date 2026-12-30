@@ -41,6 +41,9 @@
 
           apps = bench.apps;
 
+          # bench/web for another program: `bench` and `check`
+          lib.web = bench.web;
+
           checks = {
             proofs = ez.mkProofs { ez = ezBin; src = self; };
             lint = ez.mkLint { src = self; };
@@ -73,6 +76,7 @@
       packages = each "packages";
       checks = each "checks";
       apps = each "apps";
+      lib = each "lib";
       devShells = each "devShells";
     };
 }
