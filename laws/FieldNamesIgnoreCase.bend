@@ -5,5 +5,5 @@ import ../src/http.bend as Http
 law head_hit_ignores_case:
   for +h: String
   for +name: String
-  {Http.head.hit(h, name)
+  {Http.head.opens(name ++ ":", h)
     == String.starts_with(String.to_lower(h), name ++ ":") : Bool}

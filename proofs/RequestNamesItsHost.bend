@@ -103,7 +103,7 @@ law host_refuses:
 
 def host_refuses(start, ls, e):
   +v = Http.version.of(start)
-  +te = Http.coding.fault(String.eq(v, "HTTP/1.0"), ls)
+  +te = Http.head.fault.more(String.split(start, ' '), v, ls)
   Ref.refused_or(Http.fault.when(Http.head.spaced(ls),
     "a header name has whitespace before its colon"),
     Http.fault.or(Http.host.fault(v, Http.head.values(ls, "host")), _v => te),
@@ -176,15 +176,44 @@ def no_coding(old, ls, e):
         == None{} : Maybe<&2, String>}
       {==}
 
-def Laws.lines_sound(start, ls, es, eh, et):
+# nor is there more wrong with a head of three words and one coding at most
+law no_more:
+  for +start: String
+  for +v: String
+  for +ls: List<&2, String>
+  for et: {False{} == Bool.and(String.eq(v, "HTTP/1.0"),
+    Http.coding.any(Http.head.coding(ls))) : Bool}
+  for el: {True{} == Http.line.ok(start) : Bool}
+  for ec: {False{} == Nat.is_lt(1n, Http.coding.count(Http.head.values(ls,
+    "transfer-encoding"))) : Bool}
+  {Http.head.fault.more(String.split(start, ' '), v, ls) == None{} : Maybe<&2, String>}
+
+def no_more(start, v, ls, et, el, ec):
+  +many = {Nat.is_lt(1n, Http.coding.count(Http.head.values(ls,
+    "transfer-encoding"))) : Bool}
+  +words = {"the request line is not a method, a target and an HTTP/1 version"
+    : String}
+  +beside = {"Transfer-Encoding has a coding beside chunked" : String}
+  +old = Http.coding.fault(String.eq(v, "HTTP/1.0"), ls)
+  %Equal.sym(Maybe<&2, String>, old, None{},
+    no_coding(String.eq(v, "HTTP/1.0"), ls, et)) :
+    {Http.fault.or(_, _u => Http.fault.or(Http.fault.when(
+      Bool.not(Http.line.ok(start)), words), _v => Http.fault.when(many,
+      beside))) == None{} : Maybe<&2, String>}
+  %el : {Http.fault.or(Http.fault.when(Bool.not(_), words),
+    _v => Http.fault.when(many, beside)) == None{} : Maybe<&2, String>}
+  %ec : {Http.fault.when(_, beside) == None{} : Maybe<&2, String>}
+  {==}
+
+def Laws.lines_sound(start, ls, es, eh, et, el, ec):
   +v = Http.version.of(start)
-  +te = Http.coding.fault(String.eq(v, "HTTP/1.0"), ls)
+  +te = Http.head.fault.more(String.split(start, ' '), v, ls)
   %es : {Http.fault.or(Http.fault.when(_,
     "a header name has whitespace before its colon"),
     _u => Http.fault.or(Http.host.fault(v, Http.head.values(ls, "host")),
       _v => te)) == None{} : Maybe<&2, String>}
   %eh : {Http.fault.or(_, _v => te) == None{} : Maybe<&2, String>}
-  no_coding(String.eq(v, "HTTP/1.0"), ls, et)
+  no_more(start, v, ls, et, el, ec)
 
 # --- which characters are which ---
 
