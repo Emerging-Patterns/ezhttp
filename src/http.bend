@@ -688,9 +688,29 @@ def head.from_cut(c: Cut) -> Maybe<&2, Header>:
     case Cut{before, after}:
       head.from_kept(before, after)
 
+# `t` divided at its first colon, or at the character c before it when that is
+# the colon; `hit` says whether it is
+def colon.go(t: String, c: Char, hit: Bool) -> Cut:
+  match t hit:
+    case _ True{}:
+      Cut{"", t}
+    case SNil{} False{}:
+      NoCut{}
+    case SCon{Chr{+d}, u} False{}:
+      divide.push(c, colon.go(u, Chr{d}, U32.is_eq(d, 58)))
+
+# divide(s, ":") comparing codes, with nothing built to compare them
+# (laws/HeaderLineCutAtItsColon.bend)
+def colon.cut(s: String) -> Cut:
+  match s:
+    case SNil{}:
+      NoCut{}
+    case SCon{Chr{+c}, t}:
+      colon.go(t, Chr{c}, U32.is_eq(c, 58))
+
 # one header line as a Header, or none when it has no colon
 def head.line(h: String) -> Maybe<&2, Header>:
-  head.from_cut(divide(h, ":"))
+  head.from_cut(colon.cut(h))
 
 # prepend a parsed header when present
 def head.cons(m: Maybe<&2, Header>, rest: List<&2, Header>) -> List<&2, Header>:
@@ -1830,6 +1850,38 @@ def head.folded(s: String, first: Bool) -> Bool:
       search.step(Bool.and(first, blank(h)),
         _u => head.folded(t, Char.is_eq(h, '\n')))
 
+# head.stray walking the codes, with no closure and no Char made for a
+# character; `found` says whether one has been seen
+# (laws/HeadWalkedAsSpecified.bend)
+def head.stray.go(s: String, cr: Bool, found: Bool) -> Bool:
+  match s found:
+    case _ True{}:
+      True{}
+    case SNil{} False{}:
+      cr
+    case SCon{Chr{+c}, t} False{}:
+      head.stray.go(t, U32.is_eq(c, 13),
+        Bool.or(U32.is_eq(c, 0), Bool.and(cr, U32.is_ne(c, 10))))
+
+# head.stray, sooner
+def head.stray.quick(s: String, cr: Bool) -> Bool:
+  head.stray.go(s, cr, False{})
+
+# head.folded walked the same way
+def head.folded.go(s: String, first: Bool, found: Bool) -> Bool:
+  match s found:
+    case _ True{}:
+      True{}
+    case SNil{} False{}:
+      False{}
+    case SCon{Chr{+c}, t} False{}:
+      head.folded.go(t, U32.is_eq(c, 10),
+        Bool.and(first, Bool.or(U32.is_eq(c, 32), U32.is_eq(c, 9))))
+
+# head.folded, sooner
+def head.folded.quick(s: String, first: Bool) -> Bool:
+  head.folded.go(s, first, False{})
+
 # the third of a request line's words
 def third(ps: List<&2, String>) -> String:
   match ps:
@@ -2096,6 +2148,15 @@ def head.fault.of(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
   fault.or(fault.when(head.stray(before, False{}),
     "the request head has a CR without an LF, or a NUL"),
     _u => fault.or(fault.when(head.folded(before, False{}),
+      "a header line starts with whitespace"),
+      _v => head.fault.lines(ls)))
+
+# head.fault.of with the quick walks, which a server uses
+# (laws/HeadWalkedAsSpecified.bend)
+def head.fault.quick(+before: String, ls: List<&2, String>) -> Maybe<&2, String>:
+  fault.or(fault.when(head.stray.quick(before, False{}),
+    "the request head has a CR without an LF, or a NUL"),
+    _u => fault.or(fault.when(head.folded.quick(before, False{}),
       "a header line starts with whitespace"),
       _v => head.fault.lines(ls)))
 

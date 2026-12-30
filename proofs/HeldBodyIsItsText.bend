@@ -5,63 +5,13 @@ import ../src/held.bend as Held
 import ../src/qs.bend as Qs
 import ../laws/HeldBodyIsItsText.bend as Laws
 import ./lemmas/BaseEqualities.bend as M1
+import ./lemmas/PlainText.bend as Plain
 import ./lemmas/HeldWords.bend as M2
-
-# whether every character is an octet of ASCII
-def plain(s: String) -> Bool:
-  match s:
-    case SNil{}:
-      True{}
-    case SCon{Chr{c}, t}:
-      Bool.and(U32.is_lt(c, 128), plain(t))
-
-# --- ASCII octets are their own text ---
-
-# one that is ASCII is a character between characters
-law plain_step:
-  for +c: U32
-  for +t: String
-  for +so_far: String
-  for low: Bool
-  for +e: {low == U32.is_lt(c, 128) : Bool}
-  for h: {low == True{} : Bool}
-  {Qs.octets.text.go(t, Qs.Idle{}, SCon{Chr{c}, so_far})
-    == Qs.octets.text.go(SCon{Chr{c}, t}, Qs.Idle{}, so_far) : String}
-
-def plain_step(c, t, so_far, low, e, h):
-  match low:
-    case False{}:
-      M1.eq.bit.absurd(&2, {Qs.octets.text.go(t, Qs.Idle{},
-        SCon{Chr{c}, so_far})
-        == Qs.octets.text.go(SCon{Chr{c}, t}, Qs.Idle{}, so_far) : String}, h)
-    case True{}:
-      %e : {Qs.octets.text.go(t, Qs.Idle{}, SCon{Chr{c}, so_far})
-        == Qs.text.lead(c, so_far, st => s => Qs.octets.text.go(t, st, s),
-          Qs.lead.ascii(c, _)) : String}
-      {==}
-
-law plain_go:
-  for s: String
-  for +so_far: String
-  for +h: {plain(s) == True{} : Bool}
-  {Qs.octets.text.go(s, Qs.Idle{}, so_far) == String.reverse.go(so_far, s)
-    : String}
-
-def plain_go(s, so_far, h):
-  match s:
-    case SNil{}:
-      {==}
-    case SCon{Chr{+c}, +t}:
-      %plain_step(c, t, so_far, U32.is_lt(c, 128), {==},
-        M1.eq.and.left(U32.is_lt(c, 128), plain(t), h)) :
-        {_ == String.reverse.go(SCon{Chr{c}, so_far}, t) : String}
-      plain_go(t, SCon{Chr{c}, so_far},
-        M1.eq.and.right(U32.is_lt(c, 128), plain(t), h))
 
 law decoded_same:
   for +s: String
   for ascii: Bool
-  for h: {plain(s) == ascii : Bool}
+  for h: {Plain.plain(s) == ascii : Bool}
   {Held.held.decoded(s, ascii) == Qs.octets.text(s) : String}
 
 def decoded_same(s, ascii, h):
@@ -69,7 +19,7 @@ def decoded_same(s, ascii, h):
     case False{}:
       {==}
     case True{}:
-      Equal.sym(String, Qs.octets.text(s), s, plain_go(s, "", h))
+      Equal.sym(String, Qs.octets.text(s), s, Plain.go(s, "", h))
 
 # --- the octets one after another, from the last ---
 
@@ -78,9 +28,9 @@ law chars_same:
   for n: Nat
   for +i: U32
   for +acc: String
-  {Held.held.chars(n, (M2.held(tree), M2.octet(tree, i)), i, acc, plain(acc))
+  {Held.held.chars(n, (M2.held(tree), M2.octet(tree, i)), i, acc, Plain.plain(acc))
     == (M2.held(tree), (Bytes.to.go(n, (M2.held(tree), M2.octet(tree, i)), i,
-      acc), plain(Bytes.to.go(n, (M2.held(tree), M2.octet(tree, i)), i, acc))))
+      acc), Plain.plain(Bytes.to.go(n, (M2.held(tree), M2.octet(tree, i)), i, acc))))
     : Array<U32> & (String & Bool)}
 
 def chars_same(tree, n, i, acc):
@@ -90,9 +40,9 @@ def chars_same(tree, n, i, acc):
     case 1n+n:
       %M2.peek_same(tree, U32.sub(i, 1)) :
         {Held.held.chars(n, _, U32.sub(i, 1), SCon{Chr{M2.octet(tree, i)}, acc},
-          plain(SCon{Chr{M2.octet(tree, i)}, acc}))
+          Plain.plain(SCon{Chr{M2.octet(tree, i)}, acc}))
           == (M2.held(tree), (Bytes.to.go(n, _, U32.sub(i, 1),
-            SCon{Chr{M2.octet(tree, i)}, acc}), plain(Bytes.to.go(n, _,
+            SCon{Chr{M2.octet(tree, i)}, acc}), Plain.plain(Bytes.to.go(n, _,
               U32.sub(i, 1), SCon{Chr{M2.octet(tree, i)}, acc}))))
           : Array<U32> & (String & Bool)}
       chars_same(tree, n, U32.sub(i, 1), SCon{Chr{M2.octet(tree, i)}, acc})
@@ -120,11 +70,11 @@ def text_same(len, words, held):
   +s = Bytes.to.go(n, (M2.held(tree), M2.octet(tree, i)), i, "")
   %Equal.sym(Array<U32> & (String & Bool),
     Held.held.chars(n, (M2.held(tree), M2.octet(tree, i)), i, "", True{}),
-    (M2.held(tree), (s, plain(s))), chars_same(tree, n, i, "")) :
+    (M2.held(tree), (s, Plain.plain(s))), chars_same(tree, n, i, "")) :
     {Held.held.text.of(len, _) == (Bytes.Bytes{len, M2.held(tree)},
       Qs.octets.text(s)) : Bytes.Bytes & String}
-  %decoded_same(s, plain(s), {==}) :
-    {(Bytes.Bytes{len, M2.held(tree)}, Held.held.decoded(s, plain(s)))
+  %decoded_same(s, Plain.plain(s), {==}) :
+    {(Bytes.Bytes{len, M2.held(tree)}, Held.held.decoded(s, Plain.plain(s)))
       == (Bytes.Bytes{len, M2.held(tree)}, _) : Bytes.Bytes & String}
   {==}
 

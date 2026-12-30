@@ -548,6 +548,38 @@ def octets.text.go(o: String, st: Utf, so_far: String) -> String:
 def octets.text(o: String) -> String:
   octets.text.go(o, Idle{}, "")
 
+# whether every octet is one of ASCII; `ok` says whether each so far was
+def octets.ascii.go(s: String, ok: Bool) -> Bool:
+  match s ok:
+    case _ False{}:
+      False{}
+    case SNil{} True{}:
+      True{}
+    case SCon{Chr{c}, t} True{}:
+      octets.ascii.go(t, U32.is_lt(c, 128))
+
+# the octets themselves when they are ASCII, which are their own text
+def octets.text.or(o: String, ascii: Bool) -> String:
+  match ascii:
+    case True{}:
+      o
+    case False{}:
+      octets.text(o)
+
+# octets.text, with nothing built for octets that are all ASCII
+# (laws/AsciiTextNotDecodedAgain.bend)
+def octets.text.quick(+o: String) -> String:
+  octets.text.or(o, octets.ascii.go(o, True{}))
+
+# octets.headers, by octets.text.quick
+def octets.headers.quick(hs: List<&2, Http.Header>) -> List<&2, Http.Header>:
+  match hs:
+    case []:
+      []
+    case Http.H{name, value} <> t:
+      Http.H{octets.text.quick(name), octets.text.quick(value)}
+        <> octets.headers.quick(t)
+
 # received header fields as text, name and value each decoded
 def octets.headers(hs: List<&2, Http.Header>) -> List<&2, Http.Header>:
   match hs:

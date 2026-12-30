@@ -60,6 +60,27 @@ def held.framed(f: Http.Frame) -> Ahead:
 def held.ahead(before: String, +ls: List<&2, String>) -> Ahead:
   held.framed(Step.step.frame.lined(before, ls))
 
+# a head's text without a blank line before it, its lines, and what it is
+# refused for, if it is: the last asked once, and told to both readings that
+# need it (laws/HeadFaultReadOnce.bend)
+type Head is Data:
+  Head{before: String, lines: List<&2, String>, fault: Maybe<&2, String>}
+
+# what comes after a head, given what it is refused for
+def held.ahead.of(h: Head) -> Ahead:
+  Head{_before, +ls, fault} = h
+  held.framed(Step.step.frame.head(fault, ls))
+
+# the request of a head whose body of `size` octets starts at `at`
+def held.want(h: Head, at: U32, size: Nat) -> Want:
+  Head{before, ls, _fault} = h
+  Want{before, ls, at, size}
+
+# the request of a head with nothing to wait for, given what is after it
+def held.alone.of(h: Head, +after: String) -> Step.Heard:
+  Head{+before, +ls, fault} = h
+  Step.step.asked.of(Http.ask.sound(fault, ls, after), before, ls, after)
+
 # --- a request whose head gives its body's length ---
 
 # a request without its body

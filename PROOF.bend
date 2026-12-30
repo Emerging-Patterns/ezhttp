@@ -4,6 +4,7 @@ import Base
 import ./LAWS.bend as Laws
 import ./proofs/AbsoluteFormTargetRejected.bend as PAbsoluteFormTargetRejected
 import ./proofs/AbsoluteLocationsResolve.bend as PAbsoluteLocationsResolve
+import ./proofs/AsciiTextNotDecodedAgain.bend as PAsciiTextNotDecodedAgain
 import ./proofs/BadRequestAnswers400.bend as PBadRequestAnswers400
 import ./proofs/BadRequestShowIsMarked.bend as PBadRequestShowIsMarked
 import ./proofs/BareRepliesWriteHeadOnly.bend as PBareRepliesWriteHeadOnly
@@ -88,6 +89,9 @@ import ./proofs/ErrnoNamesAreLinux.bend as PErrnoNamesAreLinux
 import ./proofs/ExactContentLengthBodyKept.bend as PExactContentLengthBodyKept
 import ./proofs/ExchangeCarriesMethod.bend as PExchangeCarriesMethod
 import ./proofs/FailedEffectsLoseConnection.bend as PFailedEffectsLoseConnection
+import ./proofs/HeadFaultReadOnce.bend as PHeadFaultReadOnce
+import ./proofs/HeadWalkedAsSpecified.bend as PHeadWalkedAsSpecified
+import ./proofs/HeaderLineCutAtItsColon.bend as PHeaderLineCutAtItsColon
 import ./proofs/KeptConnectionIsOneServers.bend as PKeptConnectionIsOneServers
 import ./proofs/KeptGetIsAGet.bend as PKeptGetIsAGet
 import ./proofs/KeptOnlyWhenReadExactly.bend as PKeptOnlyWhenReadExactly

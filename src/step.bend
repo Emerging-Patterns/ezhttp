@@ -29,6 +29,16 @@ def step.text(req: Http.Request) -> Http.Request:
       Http.Request{Qs.octets.text(method), Qs.octets.text(target),
         Qs.octets.headers(headers), Qs.octets.text(body)}
 
+# step.text, with nothing built again for the parts that are ASCII, which a
+# server uses (laws/AsciiTextNotDecodedAgain.bend)
+def step.text.quick(req: Http.Request) -> Http.Request:
+  match req:
+    case Http.Bad{why}:
+      Http.Bad{why}
+    case Http.Request{method, target, headers, body}:
+      Http.Request{Qs.octets.text.quick(method), Qs.octets.text.quick(target),
+        Qs.octets.headers.quick(headers), Qs.octets.text.quick(body)}
+
 # a bad request is answered 400 with its reason and never reaches the
 # handler; a good one goes to the handler as it was parsed
 def step.of(req: Http.Request) -> Step:

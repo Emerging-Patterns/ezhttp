@@ -40,6 +40,7 @@
 import Base
 import ./laws/AbsoluteFormTargetRejected.bend as AbsoluteFormTargetRejected
 import ./laws/AbsoluteLocationsResolve.bend as AbsoluteLocationsResolve
+import ./laws/AsciiTextNotDecodedAgain.bend as AsciiTextNotDecodedAgain
 import ./laws/BadRequestAnswers400.bend as BadRequestAnswers400
 import ./laws/BadRequestShowIsMarked.bend as BadRequestShowIsMarked
 import ./laws/BareRepliesWriteHeadOnly.bend as BareRepliesWriteHeadOnly
@@ -124,6 +125,9 @@ import ./laws/ErrnoNamesAreLinux.bend as ErrnoNamesAreLinux
 import ./laws/ExactContentLengthBodyKept.bend as ExactContentLengthBodyKept
 import ./laws/ExchangeCarriesMethod.bend as ExchangeCarriesMethod
 import ./laws/FailedEffectsLoseConnection.bend as FailedEffectsLoseConnection
+import ./laws/HeadFaultReadOnce.bend as HeadFaultReadOnce
+import ./laws/HeadWalkedAsSpecified.bend as HeadWalkedAsSpecified
+import ./laws/HeaderLineCutAtItsColon.bend as HeaderLineCutAtItsColon
 import ./laws/KeptConnectionIsOneServers.bend as KeptConnectionIsOneServers
 import ./laws/KeptGetIsAGet.bend as KeptGetIsAGet
 import ./laws/KeptOnlyWhenReadExactly.bend as KeptOnlyWhenReadExactly

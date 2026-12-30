@@ -572,13 +572,13 @@ def server.octets.from(
 # the next one's
 def server.head.alone(
   sock: Socket,
-  +before: String,
-  +ls: List<&2, String>,
+  h: Held.Head,
   r: Bytes.Bytes & String
 ) -> IO(Socket & Held.Held):
+  Held.Head{before, +ls, fault} = h
   (_b, +after) = r
-  IO.pure(Socket & Held.Held, (sock, Held.Told{Step.step.asked.of(
-    Http.ask.lined(before, ls, after), before, ls, after), Step.step.old(ls)}))
+  IO.pure(Socket & Held.Held, (sock, Held.Told{Held.held.alone.of(
+    Held.Head{before, ls, fault}, after), Step.step.old(ls)}))
 
 # a body of the length the head gives: refused before any of it is waited for
 # when that is over the limit, else received
@@ -600,8 +600,7 @@ def server.head.sized(
 # a head that ends at `i` of `len` octets, and what comes after it
 def server.head.ahead(
   sock: Socket,
-  +before: String,
-  +ls: List<&2, String>,
+  h: Held.Head,
   +i: U32,
   b: Bytes.Bytes,
   +t: Step.Time,
@@ -610,10 +609,10 @@ def server.head.ahead(
 ) -> IO(Socket & Held.Held):
   match a:
     case Held.Alone{}:
-      server.head.alone(sock, before, ls, Packed.packed.text(b, U32.add(i, 4),
+      server.head.alone(sock, h, Packed.packed.text(b, U32.add(i, 4),
         U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
     case Held.Measured{+size}:
-      +w = {Held.Want{before, ls, U32.add(i, 4), size} : Held.Want}
+      +w = {Held.held.want(h, U32.add(i, 4), size) : Held.Want}
       server.head.sized(sock, w, b, t,
         Expect.expect.held(w, Step.step.time.octets(t)),
         Step.step.large(most, size))
@@ -631,8 +630,8 @@ def server.head.text(
   (b, text) = r
   +before = Http.head.open(text)
   +ls = String.lines(before)
-  server.head.ahead(sock, before, ls, i, b, t, Held.held.ahead(before, ls),
-    most)
+  +h = {Held.Head{before, ls, Http.head.fault.quick(before, ls)} : Held.Head}
+  server.head.ahead(sock, h, i, b, t, Held.held.ahead.of(h), most)
 
 # where the head ends in the octets that arrived first, when it does
 def server.head.at(
@@ -1140,12 +1139,12 @@ def server.conn.got(
     case Held.Held{+req, body, after, old}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Http.method.of(req), old}, body, after,
-        Step.step.of(Step.step.text(req)), more)
+        Step.step.of(Step.step.text.quick(req)), more)
     case Held.Told{Step.Asked{+req, after}, old}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Http.method.of(req), old},
         Bytes.from_string(Step.step.octets(req)), after,
-        Step.step.of(Step.step.text(Held.held.bare(req))), more)
+        Step.step.of(Step.step.text.quick(Held.held.bare(req))), more)
     case Held.Told{Step.Failed{line}, _old}:
       server.lose(sock, line)
     case Held.Told{Step.Late{reply}, _old}:
