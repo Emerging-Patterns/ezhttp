@@ -95,13 +95,14 @@ law host_none_older:
   {Http.host.fault(Http.version.of(start), Http.head.values(ls, "host"))
     == None{} : Maybe<&2, String>}
 
-# LAW: a head is refused for its names' whitespace, its Host, its
+# LAW: a head is refused for a line with no name
+# (laws/HeaderLinesHaveNames.bend), its Host, its
 # Transfer-Encoding (laws/RequestBodyNeverGuessed.bend), or its request line
 # (laws/RequestLineIsThreeWords.bend), and nothing else
 law lines_sound:
   for +start: String
   for +ls: List<&2, String>
-  for es: {False{} == Http.head.spaced(ls) : Bool}
+  for es: {False{} == Http.head.unnamed(ls) : Bool}
   for eh: {None{} == Http.host.fault(Http.version.of(start),
     Http.head.values(ls, "host")) : Maybe<&2, String>}
   for et: {False{} == Bool.and(String.eq(Http.version.of(start), "HTTP/1.0"),
