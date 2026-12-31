@@ -36,7 +36,6 @@ EZ_STOP_IS(io_park, IoWork*);
 #ifndef EZHTTP_STOP_1
 #define EZHTTP_STOP_1
 
-#include <linux/filter.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/epoll.h>
@@ -52,6 +51,7 @@ static struct {
   u32   limit;     // that limit, in ms (0: do not stop)
   u32   armed;     // the limit in force (0: not watching)
   u32   loops;     // accept loops still accepting
+  u32   taken;     // connections accepted since the signal
   int   graced;    // idle connections are being ended
   u64   since;     // when the loop first saw the signal
   ino_t* conns;    // by descriptor, the socket a stopping serve accepted there
@@ -192,18 +192,20 @@ static void ez_stop_unset(int fd) {
   }
 }
 
-// Drop new SYNs, so that accepting what is queued comes to an end. A system
-// that refuses the filter leaves the listener as it was.
-static void ez_stop_no_syn(int fd) {
-  struct sock_filter code[] = {
-    BPF_STMT(BPF_LD | BPF_B | BPF_ABS, 13),
-    BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 2, 0, 1),
-    BPF_STMT(BPF_RET | BPF_K, 0),
-    BPF_STMT(BPF_RET | BPF_K, 0xffffffff),
-  };
-  struct sock_fprog prog = { 4, code };
-  setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &prog, sizeof prog);
+// The one place where a stopping serve ends its listener: nothing more is
+// accepted by the system, and what it had queued and no accept took is reset.
+// This acts on the socket, not on this descriptor of it, so a serve whose
+// listener another process also serves must skip it and only close its own
+// descriptor.
+static void ez_stop_end_listener(int fd) {
+  shutdown(fd, SHUT_RD);
 }
+
+// the most connections taken after a signal, so that a listener that never
+// runs dry does not hold the stop up
+#ifndef EZ_STOP_TAKE_MOST
+#define EZ_STOP_TAKE_MOST 4096
+#endif
 
 #endif
 
@@ -262,21 +264,16 @@ static void __attribute__((constructor)) stop_recv_use(void) {
 // The accept of a serve that stops: it waits on the listener's set.
 static Term stop_accept_more(Env e, IoWork* w) {
   int fd = (int)w->hand;
-  if (ez_stop.asked && !w->size) {
-    ez_stop_no_syn(fd);
-    w->size = 1;
-  }
+  if (ez_stop.asked) w->size = 1;
   for (;;) {
-    // after the signal, at most 4096 more: without the filter a busy listener
-    // might never run dry
-    int full = w->size > 4096;
+    int full = ez_stop.taken >= EZ_STOP_TAKE_MOST;
     int got = full ? -1 : accept(fd, NULL, NULL);
     if (got >= 0) {
       if (fcntl(got, F_SETFL, fcntl(got, F_GETFL) | O_NONBLOCK) < 0) {
         close(got);
         continue;
       }
-      w->size += w->size != 0;
+      ez_stop.taken += w->size;
       ez_stop_note(got);
       return io_tup(e, io_hand(fd), io_done(e, io_hand(got)));
     }
@@ -284,6 +281,10 @@ static Term stop_accept_more(Env e, IoWork* w) {
     if (code == EINTR) continue;
     if (code == EAGAIN || code == EWOULDBLOCK) {
       if (w->size) {
+        // Here and now: the program closes the listener only some way further
+        // on (about 1 ms on a busy machine), and whoever connects in between
+        // is accepted by the system and then reset.
+        ez_stop_end_listener(fd);
         code = ECANCELED;
         ez_stop.loops -= 1;
         ez_stop_unset(fd);
