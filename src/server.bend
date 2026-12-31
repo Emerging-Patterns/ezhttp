@@ -82,9 +82,10 @@
 # `held.whole`'s, calls the handler only for a `Call`, with the serve's
 # context, the request `step.text` gives and its body's octets, whose text for
 # a text handler is `held.text` (laws/HeldBodyIsItsText.bend), writes the
-# reply `step.bare` shapes (a text reply as the
-# UTF-8 of `respond.for`, a packed octets reply as `respond.head.for` and its
-# octets, a streamed one as `respond.stream.with`, then each chunk the channel
+# reply `step.shape` shapes (a text reply as the
+# UTF-8 of `step.text.sent`, a packed octets reply as `respond.head.for` and its
+# octets, or `step.bare.head` alone, a streamed one as `respond.stream.with`,
+# then each chunk the channel
 # gives as `chunk.frame` writes it until the channel is closed, then
 # `chunk.end`; a send of it that fails closes the channel) with
 # bend-kit-wire's `send.words.deadline`, each text or octets
@@ -1134,7 +1135,7 @@ def server.answer(
   reply: Http.Reply
 ) -> IO(Unit):
   IO.bind(Socket & Step.Got<Unit>, Unit,
-    server.send.text(sock, wait, Http.respond.of(Http.reply.for(method, reply))),
+    server.send.text(sock, wait, Step.step.answer.sent(method, reply)),
     r => server.then(r, s => Socket.close(s)))
 
 # an octets reply once its length is known: its head, then its octets unless
@@ -1147,16 +1148,16 @@ def server.octets.go(
   +status: U32,
   headers: List<&2, Http.Header>,
   r: Bytes.Bytes & U32,
-  bare: Bool
+  +shape: Step.Shape
 ) -> IO(Socket & Step.Got<Unit>):
   (b, +n) = r
-  match bare:
-    case True{}:
-      server.send.text(sock, wait,
-        Http.respond.head.for(on, True{}, status, headers, 0n))
-    case False{}:
+  match shape:
+    case Step.Whole{}:
       server.send(sock, wait, Bytes.append(Bytes.from_string(
         Http.respond.head.for(on, False{}, status, headers, U32.to_nat(n))), b))
+    case _:
+      server.send.text(sock, wait,
+        Step.step.bare.head(on, shape, status, headers, U32.to_nat(n)))
 
 # the most chunks one streamed reply writes
 def server.chunks() -> Nat:
@@ -1361,25 +1362,28 @@ def server.reply(
   a: Answer,
   more: Socket -> String -> IO(Unit)
 ) -> IO(Unit):
-  Step.Client{+method, +old} = client
+  Step.Client{method, +old} = client
   match a:
     case TextReply{+status, +headers, body}:
       +wait = Step.step.pool.wait(pool)
-      +bare = Step.step.bare(method, status)
+      +shape = Step.step.shape(method, status)
+      +bare = Step.step.shape.bare(shape)
       IO.bind(Next.Next, Unit, server.settle(pool,
         Next.next.reply(after, bare, False{}, status, headers)),
         m => server.reply.with(sock, m, s => on => server.send.text(s, wait,
-          Http.respond.for.quick(on, bare, status, headers, body)), more))
+          Step.step.text.sent(on, shape, status, headers, body)), more))
     case OctetsReply{+status, +headers, bytes}:
       +wait = Step.step.pool.wait(pool)
-      +bare = Step.step.bare(method, status)
+      +shape = Step.step.shape(method, status)
+      +bare = Step.step.shape.bare(shape)
       IO.bind(Next.Next, Unit, server.settle(pool,
         Next.next.reply(after, bare, False{}, status, headers)),
         m => server.reply.with(sock, m, s => on => server.octets.go(s, wait, on,
-          status, headers, Bytes.length(bytes), bare), more))
+          status, headers, Bytes.length(bytes), shape), more))
     case StreamReply{+status, +headers, +chunks}:
       +wait = Step.step.pool.wait(pool)
-      +bare = Step.step.bare(method, status)
+      +shape = Step.step.shape(method, status)
+      +bare = Step.step.shape.bare(shape)
       IO.bind(Next.Next, Unit, server.settle(pool,
         Next.next.reply(after, bare, True{}, status, headers)),
         m => server.reply.with(sock, m, s => on =>

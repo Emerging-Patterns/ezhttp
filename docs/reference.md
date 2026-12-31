@@ -78,6 +78,7 @@ A connection serves one request after another (RFC 9112 §9.3). Requests sent wi
 - An idle connection is closed after 75 seconds, whatever `wait_ms` is.
 - `limit` counts connections, not requests. The last one is closed after its first reply, the others after their next reply or once they are idle.
 - With `max`, a connection goes on only while a slot is free, so that idle connections do not keep new clients out. With `max` 1 each connection carries one request.
+- A reply to `HEAD` has no body, and its `Content-Length` is that of the body the handler built. It has none where that body is empty (so a handler may build none for a `HEAD`), where the reply sets its own `Content-Length` or `Transfer-Encoding`, for a `204` or a `304`, and for a stream. A `HEAD` handled through `cors_reply` has none either, as that drops the body before the server sees it.
 
 ### The log
 

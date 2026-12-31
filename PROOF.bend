@@ -91,6 +91,7 @@ import ./proofs/ExchangeCarriesMethod.bend as PExchangeCarriesMethod
 import ./proofs/FailedEffectsLoseConnection.bend as PFailedEffectsLoseConnection
 import ./proofs/FirstLineIsNoHeader.bend as PFirstLineIsNoHeader
 import ./proofs/HeadFaultReadOnce.bend as PHeadFaultReadOnce
+import ./proofs/HeadSaysTheLength.bend as PHeadSaysTheLength
 import ./proofs/HeadWalkedAsSpecified.bend as PHeadWalkedAsSpecified
 import ./proofs/HeaderLineCutAtItsColon.bend as PHeaderLineCutAtItsColon
 import ./proofs/JavaScriptHeadsAreSmaller.bend as PJavaScriptHeadsAreSmaller
