@@ -1,5 +1,6 @@
 # colon.cut finds what divide does at a colon (src/http.bend)
 import Base
+import ./LoopsAreWalks.bend as L
 import ../../src/http.bend as Http
 
 # a text starts with "" whatever it is
@@ -45,12 +46,12 @@ def from(t, c, hit):
         Http.divide.step(U32.is_eq(d, 58), Chr{d}, u, 1n,
           _u => Http.divide.go(u, ":", 1n)), from(u, Chr{d}, U32.is_eq(d, 58)))
 
-# so the whole of a text is cut as divide cuts it
-law cut:
+# the whole of a text, as the walk cuts it
+law cut.go:
   for s: String
-  {Http.colon.cut(s) == Http.divide(s, ":") : Http.Cut}
+  {Http.colon.cut(s) == Http.divide.go(s, ":", 1n) : Http.Cut}
 
-def cut(s):
+def cut.go(s):
   match s:
     case SNil{}:
       {==}
@@ -61,3 +62,12 @@ def cut(s):
           == Http.divide.step(_, Chr{c}, t, 1n,
             _u => Http.divide.go(t, ":", 1n)) : Http.Cut}
       from(t, Chr{c}, U32.is_eq(c, 58))
+
+# so the whole of a text is cut as divide cuts it
+law cut:
+  for +s: String
+  {Http.colon.cut(s) == Http.divide(s, ":") : Http.Cut}
+
+def cut(s):
+  Equal.trans(Http.Cut, Http.colon.cut(s), Http.divide.go(s, ":", 1n),
+    Http.divide(s, ":"), cut.go(s), L.walk(s, ":"))

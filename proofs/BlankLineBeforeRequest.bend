@@ -4,6 +4,7 @@ import ../src/http.bend as Http
 import ../src/step.bend as Step
 import ../laws/BlankLineBeforeRequest.bend as Laws
 import ./lemmas/CutBackTogether.bend as Cut
+import ./lemmas/LoopsAreWalks.bend as L
 
 # a head starts with a blank line only when the text it was cut from does
 law head_clear.at:
@@ -114,17 +115,28 @@ def open_same(raw, c, ec, e):
               Cut.whole(raw, "\r\n\r\n", before, after, ec), e))))
 
 def Laws.blank_passed(raw, e):
-  +c = Http.divide(raw, "\r\n\r\n")
-  Equal.trans(Step.Heard, Step.step.asked("\r\n" ++ raw),
+  +c = Http.divide.go(raw, "\r\n\r\n", 4n)
+  %L.walk("\r\n" ++ raw, "\r\n\r\n")
+    : {Step.step.asked.cut(Http.ask.open(_)) == Step.step.asked(raw)
+      : Step.Heard}
+  %L.walk(raw, "\r\n\r\n")
+    : {Step.step.asked.cut(Http.ask.open(Http.divide.go("\r\n" ++ raw,
+      "\r\n\r\n", 4n))) == Step.step.asked.cut(Http.ask.open(_))
+      : Step.Heard}
+  Equal.trans(Step.Heard,
+    Step.step.asked.cut(Http.ask.open(Http.divide.go("\r\n" ++ raw,
+      "\r\n\r\n", 4n))),
     Step.step.asked.cut(Http.ask.open(Http.divide.push('\r',
-      Http.divide.push('\n', c)))), Step.step.asked(raw),
+      Http.divide.push('\n', c)))),
+    Step.step.asked.cut(Http.ask.open(c)),
     Equal.cong(Bool, Step.Heard, b => Step.step.asked.cut(Http.ask.open(
       Http.divide.step(b, '\r', SCon{'\n', raw}, 4n,
         _u => Http.divide.go(SCon{'\n', raw}, "\r\n\r\n", 4n)))),
       String.starts_with(raw, "\r\n"), False{}, e),
     Equal.cong(Http.Cut, Step.Heard, x => Step.step.asked.cut(x),
       Http.ask.open(Http.divide.push('\r', Http.divide.push('\n', c))),
-      Http.ask.open(c), open_same(raw, c, {==}, e)))
+      Http.ask.open(c), open_same(raw, c,
+        L.walk(raw, "\r\n\r\n"), e)))
 
 def Laws.two_refused(raw):
   {==}

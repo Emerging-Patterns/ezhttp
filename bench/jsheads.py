@@ -1,5 +1,5 @@
-# Heads that ended a JavaScript server, and those at the sizes it takes, sent
-# to one serving on 127.0.0.1:3000. It must answer each with the status named
+# Heads and chunked bodies that ended a JavaScript server, and heads at the
+# sizes it takes, sent to one serving on 127.0.0.1:3000. It must answer each with the status named
 # and still be there for the next.
 import socket
 import sys
@@ -27,7 +27,14 @@ def fields(name, unit, head):
     return base + rep(unit, head - len(base) - 4) + b"\r\n\r\n"
 
 
+def chunked(chunks):
+    head = b"POST /c HTTP/1.1\r\n" + END + b"Transfer-Encoding: chunked\r\n\r\n"
+    return head + chunks + b"0\r\n\r\n"
+
+
 CASES = [
+    ("very many chunks", chunked(b"1\r\nx\r\n" * 10000), 200),
+    ("a long chunk extension", chunked(b"1;" + b"a" * 60000 + b"\r\nx\r\n"), 200),
     ("a long segment", filled(target(b"/", b"a")), 200),
     ("escapes in the path", filled(target(b"/", b"%41")), 200),
     ("escapes in the query", filled(target(b"/x?q=", b"%C3%A9")), 200),

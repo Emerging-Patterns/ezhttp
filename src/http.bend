@@ -27,6 +27,37 @@ def first(ps: List<&2, String>) -> String:
     case h <> t:
       h
 
+# the characters of `out`, last first, put in front of `tail`
+def rev.onto(out: String, tail: String) -> String:
+  match out:
+    case SNil{}:
+      tail
+    case SCon{c, r}:
+      rev.onto(r, SCon{c, tail})
+
+# the text before the first `sep`, all of it when there is none: the first
+# piece of `String.split`, which holds a call for every character
+# (proofs/LongWalksAreLoops.bend proves them the same)
+def upto.on(
+  here: Bool,
+  h: Char,
+  before: String,
+  rest: String -> String
+) -> String:
+  match here:
+    case True{}:
+      rev.onto(before, "")
+    case False{}:
+      rest(SCon{h, before})
+
+# the walk, from where `before` has been passed
+def upto.loop(s: String, +sep: Char, before: String) -> String:
+  match s:
+    case SNil{}:
+      rev.onto(before, "")
+    case SCon{+h, t}:
+      upto.on(Char.is_eq(h, sep), h, before, b => upto.loop(t, sep, b))
+
 # the second of a list of pieces, "" when there is no second
 def second(ps: List<&2, String>) -> String:
   match ps:
@@ -66,9 +97,36 @@ def divide.go(s: String, +pat: String, +n: Nat) -> Cut:
       divide.step(String.starts_with(SCon{h, t}, pat), h, t, n,
         _u => divide.go(t, pat, n))
 
+# `divide.go` holds a call for every character before the hit, and a
+# JavaScript build runs out of stack some thousands of them in; `divide` is
+# the same walk as a loop (proofs/LongWalksAreLoops.bend proves it gives what
+# `divide.go` gives), holding the characters passed, the last first
+def divide.on(
+  here: Bool,
+  +h: Char,
+  t: String,
+  n: Nat,
+  before: String,
+  rest: String -> Cut
+) -> Cut:
+  match here:
+    case True{}:
+      Cut{rev.onto(before, ""), String.drop(SCon{h, t}, n)}
+    case False{}:
+      rest(SCon{h, before})
+
+# the walk, from where `before` has been passed
+def divide.loop(s: String, +pat: String, +n: Nat, before: String) -> Cut:
+  match s:
+    case SNil{}:
+      NoCut{}
+    case SCon{+h, +t}:
+      divide.on(String.starts_with(SCon{h, t}, pat), h, t, n, before,
+        b => divide.loop(t, pat, n, b))
+
 # a string in two halves around the first occurrence of a pattern
 def divide(s: String, +pat: String) -> Cut:
-  divide.go(s, pat, String.length(pat))
+  divide.loop(s, pat, String.length(pat), "")
 
 # the value of one hex digit's code point, or 16 when it is not one
 def hex.of(+u: U32) -> U32:
@@ -101,7 +159,7 @@ def hex.go(s: String, +acc: Nat) -> Nat:
 
 # chunk-size from a chunk header (RFC 9112 §7.1); extensions after `;` ignored
 def hexlen(s: String) -> Nat:
-  hex.go(String.trim(first(String.split(s, ';'))), 0n)
+  hex.go(String.trim(upto.loop(s, ';', "")), 0n)
 
 # whether a character is a hex digit
 def hex.digit(c: Char) -> Bool:
@@ -158,7 +216,7 @@ def hex.well(+token: String) -> Bool:
 
 # the chunk-size token, extensions after `;` removed
 def chunks.token(before: String) -> String:
-  String.trim(first(String.split(before, ';')))
+  String.trim(upto.loop(before, ';', ""))
 
 # octets one code point takes in UTF-8, for a text written onto the wire
 # (RFC 3629 §3). Content-Length counts octets (RFC 9110 §8.6); a Bend String
@@ -452,9 +510,47 @@ def chunks(fuel: Nat, c: Cut) -> String:
         _u => chunks(f, divide(octs.drop(after, Nat.add(n, 2n)), "\r\n")),
         Nat.is_eq(n, 0n))
 
+# `chunks` holds a call for every chunk, and a JavaScript build runs out of
+# stack some thousands of them in; `chunks.loop` keeps the chunks read, the
+# last first, and puts them together at the end
+# (proofs/LongWalksAreLoops.bend proves it gives what `chunks` gives)
+def chunks.join(read: List<&2, String>, tail: String) -> String:
+  match read:
+    case []:
+      tail
+    case chunk <> before:
+      chunks.join(before, chunk ++ tail)
+
+# one chunk header: the 0 chunk ends the body
+def chunks.on(
+  +after: String,
+  +n: Nat,
+  read: List<&2, String>,
+  zero: Bool,
+  rest: List<&2, String> -> String
+) -> String:
+  match zero:
+    case True{}:
+      chunks.join(read, "")
+    case False{}:
+      rest(octs.take(after, n) <> read)
+
+# the walk of `chunks`, from where `read` has been
+def chunks.loop(fuel: Nat, c: Cut, read: List<&2, String>) -> String:
+  match fuel c:
+    case 0n _:
+      chunks.join(read, "")
+    case 1n+f NoCut{}:
+      chunks.join(read, "")
+    case 1n+f Cut{before, +after}:
+      +n = hexlen(before)
+      chunks.on(after, n, read, Nat.is_eq(n, 0n),
+        r => chunks.loop(f, divide(octs.drop(after, Nat.add(n, 2n)), "\r\n"),
+          r))
+
 # a Transfer-Encoding: chunked body as the octets it stands for
 def dechunk(+s: String) -> String:
-  chunks(String.length(s), divide(s, "\r\n"))
+  chunks.loop(String.length(s), divide(s, "\r\n"), [])
 
 # whether a line starts with a prefix, once in lower case: a head line names a
 # header when it starts with the name and a colon (field names are

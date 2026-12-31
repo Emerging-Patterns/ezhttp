@@ -1,5 +1,6 @@
 # proofs of laws/HeadInPiecesSearchedOnce.bend
 import Base
+import ./lemmas/LoopsAreWalks.bend as L
 import ../src/expect.bend as Expect
 import ../src/http.bend as Http
 import ../src/step.bend as Step
@@ -51,6 +52,39 @@ def pushed(_h, r, e):
 
 # a text of four characters or more with no blank line: there is none at its
 # start, and none with more text after it unless the rest then has one
+law passed.go:
+  for +h: Char
+  for +t: String
+  for +b: String
+  for c: Bool
+  for +ec: {c == String.starts_with(SCon{h, t}, "\r\n\r\n") : Bool}
+  for +long: {False{} == Nat.is_lt(1n+String.length(t), 4n) : Bool}
+  for +open: {Http.NoCut{} == Http.divide.step(c, h, t, 4n,
+    _u => Http.divide.go(t, "\r\n\r\n", 4n)) : Http.Cut}
+  for ih: @e: {Http.NoCut{} == Http.divide.go(t, "\r\n\r\n", 4n) : Http.Cut} ->
+    {Http.NoCut{} == Http.divide.go(t ++ b, "\r\n\r\n", 4n) : Http.Cut}
+  {Http.NoCut{} == Http.divide.go(SCon{h, t ++ b}, "\r\n\r\n", 4n) : Http.Cut}
+
+def passed.go(h, t, b, c, ec, long, open, ih):
+  match c:
+    case True{}:
+      M1.eq.bit.absurd(&2, {Http.NoCut{}
+        == Http.divide.go(SCon{h, t ++ b}, "\r\n\r\n", 4n) : Http.Cut},
+        clash(Http.NoCut{},
+          Http.Cut{"", String.drop(SCon{h, t}, 4n)}, open))
+    case False{}:
+      +same = Equal.trans(Bool, String.starts_with(SCon{h, t} ++ b, "\r\n\r\n"),
+        String.starts_with(SCon{h, t}, "\r\n\r\n"), False{},
+        W.sw_long(SCon{h, t}, "\r\n\r\n", b, long),
+        Equal.sym(Bool, False{}, String.starts_with(SCon{h, t}, "\r\n\r\n"), ec))
+      +rest = ih(pushed(h, Http.divide.go(t, "\r\n\r\n", 4n), open))
+      %Equal.sym(Bool, String.starts_with(SCon{h, t} ++ b, "\r\n\r\n"), False{},
+        same)
+        : {Http.NoCut{} == Http.divide.step(_, h, t ++ b, 4n,
+          _u => Http.divide.go(t ++ b, "\r\n\r\n", 4n)) : Http.Cut}
+      Equal.cong(Http.Cut, Http.Cut, x => Http.divide.push(h, x), Http.NoCut{},
+        Http.divide.go(t ++ b, "\r\n\r\n", 4n), rest)
+
 law passed:
   for +h: Char
   for +t: String
@@ -65,24 +99,16 @@ law passed:
   {Http.NoCut{} == Http.divide(SCon{h, t ++ b}, "\r\n\r\n") : Http.Cut}
 
 def passed(h, t, b, c, ec, long, open, ih):
-  match c:
-    case True{}:
-      M1.eq.bit.absurd(&2, {Http.NoCut{}
-        == Http.divide(SCon{h, t ++ b}, "\r\n\r\n") : Http.Cut},
-        clash(Http.NoCut{},
-          Http.Cut{"", String.drop(SCon{h, t}, 4n)}, open))
-    case False{}:
-      +same = Equal.trans(Bool, String.starts_with(SCon{h, t} ++ b, "\r\n\r\n"),
-        String.starts_with(SCon{h, t}, "\r\n\r\n"), False{},
-        W.sw_long(SCon{h, t}, "\r\n\r\n", b, long),
-        Equal.sym(Bool, False{}, String.starts_with(SCon{h, t}, "\r\n\r\n"), ec))
-      +rest = ih(pushed(h, Http.divide.go(t, "\r\n\r\n", 4n), open))
-      %Equal.sym(Bool, String.starts_with(SCon{h, t} ++ b, "\r\n\r\n"), False{},
-        same)
-        : {Http.NoCut{} == Http.divide.step(_, h, t ++ b, 4n,
-          _u => Http.divide.go(t ++ b, "\r\n\r\n", 4n)) : Http.Cut}
-      Equal.cong(Http.Cut, Http.Cut, x => Http.divide.push(h, x), Http.NoCut{},
-        Http.divide(t ++ b, "\r\n\r\n"), rest)
+  +x = {SCon{h, t ++ b} : String}
+  %L.walk(x, "\r\n\r\n") : {Http.NoCut{} == _ : Http.Cut}
+  passed.go(h, t, b, c, ec, long, open,
+    e => Equal.trans(Http.Cut, Http.NoCut{},
+      Http.divide(t ++ b, "\r\n\r\n"),
+      Http.divide.go(t ++ b, "\r\n\r\n", 4n),
+      ih(Equal.trans(Http.Cut, Http.NoCut{},
+        Http.divide.go(t, "\r\n\r\n", 4n), Http.divide(t, "\r\n\r\n"),
+        e, L.walk(t, "\r\n\r\n"))),
+      L.divide(t ++ b, "\r\n\r\n")))
 
 # the end of a text of four characters or more is the end of what follows its
 # first
@@ -104,15 +130,15 @@ def tail_step(h, i, j, k, x):
 
 # a blank line that is in neither a text nor its end with more after it is not
 # in the two together
-law unended:
+law unended.go:
   for s: String
   for +b: String
-  for +open: {Http.NoCut{} == Http.divide(s, "\r\n\r\n") : Http.Cut}
-  for +end: {Http.NoCut{} == Http.divide(Step.step.tail(s) ++ b, "\r\n\r\n")
+  for +open: {Http.NoCut{} == Http.divide.go(s, "\r\n\r\n", 4n) : Http.Cut}
+  for +end: {Http.NoCut{} == Http.divide.go(Step.step.tail(s) ++ b, "\r\n\r\n", 4n)
     : Http.Cut}
-  {Http.NoCut{} == Http.divide(s ++ b, "\r\n\r\n") : Http.Cut}
+  {Http.NoCut{} == Http.divide.go(s ++ b, "\r\n\r\n", 4n) : Http.Cut}
 
-def unended(s, b, open, end):
+def unended.go(s, b, open, end):
   match s:
     case SNil{}:
       end
@@ -131,19 +157,38 @@ def unended(s, b, open, end):
                 case SCon{+k, +x}:
                   +r = {SCon{i, SCon{j, SCon{k, x}}} : String}
                   +near = {Equal.trans(Http.Cut, Http.NoCut{},
-                    Http.divide(Step.step.tail(SCon{h, r}) ++ b, "\r\n\r\n"),
-                    Http.divide(Step.step.tail(r) ++ b, "\r\n\r\n"), end,
+                    Http.divide.go(Step.step.tail(SCon{h, r}) ++ b, "\r\n\r\n", 4n),
+                    Http.divide.go(Step.step.tail(r) ++ b, "\r\n\r\n", 4n), end,
                     Equal.cong(String, Http.Cut,
-                      y => Http.divide(y ++ b, "\r\n\r\n"),
+                      y => Http.divide.go(y ++ b, "\r\n\r\n", 4n),
                       Step.step.tail(SCon{h, r}), Step.step.tail(r),
                       tail_step(h, i, j, k, x)))
                     : {Http.NoCut{}
-                      == Http.divide(Step.step.tail(r) ++ b, "\r\n\r\n")
+                      == Http.divide.go(Step.step.tail(r) ++ b, "\r\n\r\n", 4n)
                       : Http.Cut}}
-                  passed(h, r, b, String.starts_with(SCon{h, r}, "\r\n\r\n"),
+                  passed.go(h, r, b, String.starts_with(SCon{h, r}, "\r\n\r\n"),
                     {==}, Equal.sym(Bool, Nat.is_lt(String.length(x), 0n),
                       False{}, M3.lt_zero(String.length(x))), open,
-                    e => unended(t, b, e, near))
+                    e => unended.go(t, b, e, near))
+
+law unended:
+  for +s: String
+  for +b: String
+  for +open: {Http.NoCut{} == Http.divide(s, "\r\n\r\n") : Http.Cut}
+  for +end: {Http.NoCut{} == Http.divide(Step.step.tail(s) ++ b, "\r\n\r\n")
+    : Http.Cut}
+  {Http.NoCut{} == Http.divide(s ++ b, "\r\n\r\n") : Http.Cut}
+
+def unended(s, b, open, end):
+  %L.walk(s ++ b, "\r\n\r\n") : {Http.NoCut{} == _ : Http.Cut}
+  unended.go(s, b,
+    Equal.trans(Http.Cut, Http.NoCut{}, Http.divide(s, "\r\n\r\n"),
+      Http.divide.go(s, "\r\n\r\n", 4n), open,
+      L.divide(s, "\r\n\r\n")),
+    Equal.trans(Http.Cut, Http.NoCut{},
+      Http.divide(Step.step.tail(s) ++ b, "\r\n\r\n"),
+      Http.divide.go(Step.step.tail(s) ++ b, "\r\n\r\n", 4n), end,
+      L.divide(Step.step.tail(s) ++ b, "\r\n\r\n")))
 
 # the end of a text's end and more is the end of the two together
 law tail_app:

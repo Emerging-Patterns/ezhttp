@@ -1,5 +1,6 @@
 # proofs of laws/RequestReadUntilWhole.bend
 import Base
+import ./lemmas/LoopsAreWalks.bend as L
 import ../src/http.bend as Http
 import ../src/step.bend as Step
 import ../laws/RequestReadUntilWhole.bend as Laws
@@ -96,7 +97,16 @@ def chunks_told(method, target, hs, body):
     told(method, target, hs, Settled.both(Http.chunks.scan(k, c),
       Http.chunks(k, c))),
     told(method, target, hs, Settled.read(k, c)),
-    chunks_told.of(method, target, hs, body, Http.chunks.scan(k, c)),
+    Equal.trans(Http.Request, Http.ask.chunks(method, target, hs, body),
+      told(method, target, hs, Settled.both(Http.chunks.scan(k, c),
+        Http.dechunk(body))),
+      told(method, target, hs, Settled.both(Http.chunks.scan(k, c),
+        Http.chunks(k, c))),
+      chunks_told.of(method, target, hs, body, Http.chunks.scan(k, c)),
+      Equal.cong(String, Http.Request,
+        x => told(method, target, hs,
+          Settled.both(Http.chunks.scan(k, c), x)),
+        Http.dechunk(body), Http.chunks(k, c), L.dechunk(body))),
     Equal.cong(Settled.Read, Http.Request, r => told(method, target, hs, r),
       Settled.both(Http.chunks.scan(k, c), Http.chunks(k, c)),
       Settled.read(k, c), Settled.read_is(k, c)))

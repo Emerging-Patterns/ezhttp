@@ -1,6 +1,7 @@
 # a text cut at a pattern: the two halves around the pattern are the text,
 # and the cut is at the same place whatever comes after it
 import Base
+import ./LoopsAreWalks.bend as L
 import ../../src/http.bend as Http
 import ../JoinedPiecesAreText.bend as J
 import ./DropNothing.bend as Drop
@@ -144,20 +145,33 @@ def cut_back.arm(h, t, p, c, ec, e, ih):
 
 # a text cut at a pattern is what stands before it, the pattern, and what
 # stands after it
-law cut_back:
+law cut_back.go:
   for s: String
   for +p: String
   for e: {True{} == W.cut.is(Http.divide.go(s, p, String.length(p))) : Bool}
   {back(Http.divide.go(s, p, String.length(p)), p) == s : String}
 
-def cut_back(s, p, e):
+def cut_back.go(s, p, e):
   match s:
     case SNil{}:
       M1.eq.bit.absurd(&2, {"" == "" : String},
         Equal.sym(Bool, True{}, False{}, e))
     case SCon{+h, +t}:
       cut_back.arm(h, t, p, String.starts_with(SCon{h, t}, p), {==}, e,
-        e2 => cut_back(t, p, e2))
+        e2 => cut_back.go(t, p, e2))
+
+law cut_back:
+  for +s: String
+  for +p: String
+  for e: {True{} == W.cut.is(Http.divide(s, p)) : Bool}
+  {back(Http.divide(s, p), p) == s : String}
+
+def cut_back(s, p, e):
+  %L.walk(s, p) : {back(_, p) == s : String}
+  cut_back.go(s, p, Equal.trans(Bool, True{}, W.cut.is(Http.divide(s, p)),
+    W.cut.is(Http.divide.go(s, p, String.length(p))), e,
+    Equal.cong(Http.Cut, Bool, c => W.cut.is(c), Http.divide(s, p),
+      Http.divide.go(s, p, String.length(p)), L.divide(s, p))))
 
 # --- the cut is there whatever comes after it ---
 
@@ -230,7 +244,7 @@ def cut_here.push(h, t, p, z, r, er, ec, e, ih):
       +whole = Equal.trans(String, b ++ (p ++ a), back(Http.divide.go(t, p, n), p),
         t, Equal.cong(Http.Cut, String, c => back(c, p), Http.Cut{b, a},
           Http.divide.go(t, p, n), er),
-        cut_back(t, p, Equal.cong(Http.Cut, Bool, c => W.cut.is(c),
+        cut_back.go(t, p, Equal.cong(Http.Cut, Bool, c => W.cut.is(c),
           Http.Cut{b, a}, Http.divide.go(t, p, n), er)))
       +no = Equal.trans(Bool, False{}, String.starts_with(SCon{h, t}, p),
         String.starts_with(SCon{h, b ++ (p ++ a)}, p), ec,
@@ -276,7 +290,7 @@ def cut_here.arm(h, t, p0, pt, z, c, ec, e, ih):
         Http.divide.go(t, SCon{p0, pt}, 1n+String.length(pt)), {==}, ec, e, ih)
 
 # a text cut at a pattern is cut there with anything after the pattern
-law cut_here:
+law cut_here.go:
   for s: String
   for +p0: Char
   for +pt: String
@@ -288,7 +302,7 @@ law cut_here:
     1n+String.length(pt)) == Http.Cut{before(Http.divide.go(s, SCon{p0, pt},
     1n+String.length(pt))), z} : Http.Cut}
 
-def cut_here(s, p0, pt, z, e):
+def cut_here.go(s, p0, pt, z, e):
   match s:
     case SNil{}:
       M1.eq.bit.absurd(&2, {Http.divide.go("" ++ (SCon{p0, pt} ++ z),
@@ -296,7 +310,31 @@ def cut_here(s, p0, pt, z, e):
         Equal.sym(Bool, True{}, False{}, e))
     case SCon{+h, +t}:
       cut_here.arm(h, t, p0, pt, z, String.starts_with(SCon{h, t}, SCon{p0, pt}),
-        {==}, e, e2 => cut_here(t, p0, pt, z, e2))
+        {==}, e, e2 => cut_here.go(t, p0, pt, z, e2))
+
+law cut_here:
+  for +s: String
+  for +p0: Char
+  for +pt: String
+  for +z: String
+  for e: {True{} == W.cut.is(Http.divide(s, SCon{p0, pt})) : Bool}
+  {Http.divide(before(Http.divide(s, SCon{p0, pt})) ++ (SCon{p0, pt} ++ z),
+    SCon{p0, pt})
+    == Http.Cut{before(Http.divide(s, SCon{p0, pt})), z} : Http.Cut}
+
+def cut_here(s, p0, pt, z, e):
+  +p = {SCon{p0, pt} : String}
+  %L.walk(s, p)
+    : {Http.divide(before(_) ++ (p ++ z), p) == Http.Cut{before(_), z}
+      : Http.Cut}
+  %L.walk(before(Http.divide.go(s, p, String.length(p))) ++ (p ++ z), p)
+    : {_ == Http.Cut{before(Http.divide.go(s, p, String.length(p))), z}
+      : Http.Cut}
+  cut_here.go(s, p0, pt, z, Equal.trans(Bool, True{},
+    W.cut.is(Http.divide(s, p)),
+    W.cut.is(Http.divide.go(s, p, String.length(p))), e,
+    Equal.cong(Http.Cut, Bool, c => W.cut.is(c), Http.divide(s, p),
+      Http.divide.go(s, p, String.length(p)), L.divide(s, p))))
 
 # --- the same, for the two halves by name ---
 

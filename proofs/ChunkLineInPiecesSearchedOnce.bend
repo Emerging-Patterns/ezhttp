@@ -1,5 +1,6 @@
 # proofs of laws/ChunkLineInPiecesSearchedOnce.bend
 import Base
+import ./lemmas/LoopsAreWalks.bend as L
 import ../src/http.bend as Http
 import ../src/step.bend as Step
 import ../src/wirespec.bend as Spec
@@ -559,7 +560,9 @@ def join_one(s):
 # --- the laws ---
 
 def Laws.size_kept(rest, fuel, cap, most, open):
-  +none = without(rest, "\r\n", 2n, {==}, open)
+  +none = without(rest, "\r\n", 2n, {==},
+    Equal.trans(Http.Cut, Http.NoCut{}, Http.divide(rest, "\r\n"),
+      Http.divide.go(rest, "\r\n", 2n), open, L.divide(rest, "\r\n")))
   +kept = {Equal.cong(String, Step.Stand,
     x => Step.Unline{"\r\n", Step.step.tail(x), String.length(x), fuel, [rest],
       cap, most},
@@ -605,7 +608,9 @@ def Laws.size_stands(line, b, fuel, cap, most, octets, open, quiet):
     65536n), large, found, quiet)
   +on = size_open(s, b, open, none)
   +walks = line_walks(Nat.add(fuel, String.length(b)), s ++ b,
-    uncut(s ++ b, "\r\n", 2n, on))
+    Equal.trans(Http.Cut, Http.NoCut{},
+      Http.divide.go(s ++ b, "\r\n", 2n), Http.divide(s ++ b, "\r\n"),
+      uncut(s ++ b, "\r\n", 2n, on), L.walk(s ++ b, "\r\n")))
   %join_more(line, b) : {Step.step.read.more(Laws.holds(s, fuel, cap, most), b,
       octets)
     == Laws.holds(_, Nat.add(String.length(b), fuel), cap, most)

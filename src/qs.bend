@@ -337,14 +337,6 @@ type Read is Data:
 type Walk is Data:
   Walk{esc: Esc, read: Read}
 
-# the characters of `out`, last first, put in front of `tail`
-def rev.onto(out: String, tail: String) -> String:
-  match out:
-    case SNil{}:
-      tail
-    case SCon{c, r}:
-      rev.onto(r, SCon{c, tail})
-
 # `utf.lead`, onto the text so far
 def put.lead(+b: U32, out: String, l: Lead) -> Read:
   match l:
@@ -462,7 +454,7 @@ def feed(plus: Bool, +c: Char, w: Walk) -> Walk:
 # the text read, the right way round, a sequence left open marked
 def read.end(r: Read) -> String:
   Read{utf, out} = r
-  rev.onto(out, utf.end(utf))
+  Http.rev.onto(out, utf.end(utf))
 
 # what is left open of an escape is read as it stands (`tok.end`)
 def unquote.end(w: Walk) -> String:

@@ -1,5 +1,6 @@
 # proofs of laws/ReasonPhraseFromFinalHead.bend
 import Base
+import ./lemmas/LoopsAreWalks.bend as L
 import ../src/http.bend as Http
 import ../laws/ReasonPhraseFromFinalHead.bend as Laws
 import ../laws/defs/CharacterAbsent.bend as D1
@@ -164,6 +165,28 @@ def chop.cr(r, e):
       chop.step(h, t, String.append(t, "\r"), avoids.head(h, t, '\r', e),
         chop.cr(t, avoids.tail(h, t, '\r', e)))
 
+# the same two, of the divide
+law sp_cut.at:
+  for +a: String
+  for +b: String
+  for +e: {True{} == D1.avoids(a, ' ') : Bool}
+  {Http.divide(String.append(a, SCon{' ', b}), " ") == Http.Cut{a, b}
+    : Http.Cut}
+
+def sp_cut.at(a, b, e):
+  %L.walk(String.append(a, SCon{' ', b}), " ") : {_ == Http.Cut{a, b}
+    : Http.Cut}
+  sp_cut(a, b, e)
+
+law sp_none.at:
+  for +a: String
+  for +e: {True{} == D1.avoids(a, ' ') : Bool}
+  {Http.divide(a, " ") == Http.NoCut{} : Http.Cut}
+
+def sp_none.at(a, e):
+  %L.walk(a, " ") : {_ == Http.NoCut{} : Http.Cut}
+  sp_none(a, e)
+
 def Laws.phrase_line(v, c, r, e1, e2, e3):
   Equal.trans(String,
     Http.phrase.line(String.append(v, SCon{' ', String.append(c, SCon{' ', r})})),
@@ -174,12 +197,12 @@ def Laws.phrase_line(v, c, r, e1, e2, e3):
       Http.phrase.after(Http.Cut{v, String.append(c, SCon{' ', r})}),
       Http.phrase.code(Http.Cut{c, r}),
       Equal.cong(Http.Cut, String, k => Http.phrase.after(k),
-        Http.divide.go(String.append(v, SCon{' ', String.append(c, SCon{' ', r})}), " ", 1n),
+        Http.divide(String.append(v, SCon{' ', String.append(c, SCon{' ', r})}), " "),
         Http.Cut{v, String.append(c, SCon{' ', r})},
-        sp_cut(v, String.append(c, SCon{' ', r}), e1)),
+        sp_cut.at(v, String.append(c, SCon{' ', r}), e1)),
       Equal.cong(Http.Cut, String, k => Http.phrase.code(k),
-        Http.divide.go(String.append(c, SCon{' ', r}), " ", 1n),
-        Http.Cut{c, r}, sp_cut(c, r, e2))),
+        Http.divide(String.append(c, SCon{' ', r}), " "),
+        Http.Cut{c, r}, sp_cut.at(c, r, e2))),
     chop.keep(r, e3))
 
 def Laws.phrase_line_cr(v, c, r, e1, e2, e3):
@@ -195,15 +218,15 @@ def Laws.phrase_line_cr(v, c, r, e1, e2, e3):
         SCon{' ', String.append(r, "\r")})}),
       Http.phrase.code(Http.Cut{c, String.append(r, "\r")}),
       Equal.cong(Http.Cut, String, k => Http.phrase.after(k),
-        Http.divide.go(String.append(v, SCon{' ', String.append(c,
-          SCon{' ', String.append(r, "\r")})}), " ", 1n),
+        Http.divide(String.append(v, SCon{' ', String.append(c,
+          SCon{' ', String.append(r, "\r")})}), " "),
         Http.Cut{v, String.append(c, SCon{' ', String.append(r, "\r")})},
-        sp_cut(v, String.append(c, SCon{' ', String.append(r, "\r")}), e1)),
+        sp_cut.at(v, String.append(c, SCon{' ', String.append(r, "\r")}), e1)),
       Equal.cong(Http.Cut, String, k => Http.phrase.code(k),
-        Http.divide.go(String.append(c, SCon{' ', String.append(r, "\r")}),
-          " ", 1n),
+        Http.divide(String.append(c, SCon{' ', String.append(r, "\r")}),
+          " "),
         Http.Cut{c, String.append(r, "\r")},
-        sp_cut(c, String.append(r, "\r"), e2))),
+        sp_cut.at(c, String.append(r, "\r"), e2))),
     chop.cr(r, e3))
 
 def Laws.phrase_line_one(v, c, e1, e2):
@@ -212,14 +235,14 @@ def Laws.phrase_line_one(v, c, e1, e2):
     Http.phrase.after(Http.Cut{v, c}),
     "",
     Equal.cong(Http.Cut, String, k => Http.phrase.after(k),
-      Http.divide.go(String.append(v, SCon{' ', c}), " ", 1n),
-      Http.Cut{v, c}, sp_cut(v, c, e1)),
+      Http.divide(String.append(v, SCon{' ', c}), " "),
+      Http.Cut{v, c}, sp_cut.at(v, c, e1)),
     Equal.cong(Http.Cut, String, k => Http.phrase.code(k),
-      Http.divide.go(c, " ", 1n), Http.NoCut{}, sp_none(c, e2)))
+      Http.divide(c, " "), Http.NoCut{}, sp_none.at(c, e2)))
 
 def Laws.phrase_line_none(v, e):
   Equal.cong(Http.Cut, String, k => Http.phrase.after(k),
-    Http.divide.go(v, " ", 1n), Http.NoCut{}, sp_none(v, e))
+    Http.divide(v, " "), Http.NoCut{}, sp_none.at(v, e))
 
 def Laws.phrase_heard(text):
   dz = Equal.sym(String, String.drop(text, 0n), text, M2.eq.drop_zero(text))
