@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.52.0...v0.53.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a log line that cannot be written is dropped, not the end of the server ([#149](https://github.com/Emerging-Patterns/ezhttp/issues/149)) ([2bb51a5](https://github.com/Emerging-Patterns/ezhttp/commit/2bb51a5a8bbbcebcd7d9a7433bbf8d7a02aa3919))
+
 ## [0.52.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.51.0...v0.52.0) (2026-12-31)
 
 

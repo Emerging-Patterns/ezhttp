@@ -21,7 +21,7 @@
       outputsFor = system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          version = "0.52.0"; # x-release-please-version
+          version = "0.53.0"; # x-release-please-version
           ez = inputs.ez.lib.${system};
           ezBin = inputs.ez.packages.${system}.default;
           bend = inputs.bend.packages.${system}.default;
