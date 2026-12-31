@@ -209,6 +209,7 @@ import ./laws/ReadsJudgedByCount.bend as ReadsJudgedByCount
 import ./laws/ReasonPhraseFromFinalHead.bend as ReasonPhraseFromFinalHead
 import ./laws/ReasonPhrasesFollowRfc.bend as ReasonPhrasesFollowRfc
 import ./laws/RedirectsFollowLocation.bend as RedirectsFollowLocation
+import ./laws/ReplyIsNotCut.bend as ReplyIsNotCut
 import ./laws/RefusedHeadHasNoBody.bend as RefusedHeadHasNoBody
 import ./laws/RelativeLocationsMerge.bend as RelativeLocationsMerge
 import ./laws/ReplyFieldsKeepTheirLine.bend as ReplyFieldsKeepTheirLine
