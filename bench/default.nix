@@ -201,6 +201,64 @@ let
     touch $out
   '';
 
+  # A connection's end (laws/ReplyIsNotCut.bend): a running server is asked
+  # that its last reply arrives whole and that it does not wait for long.
+  cut = pkgs.runCommand "ezhttp-cut" {
+    nativeBuildInputs = [ bend llvm.clang pkgs.bun py ];
+  } ''
+    cp ${self}/main.bend .
+    cp -r ${self}/src src
+    cat > server.bend <<'EOF'
+    import Base
+    import ./main.bend as Http
+    import ./src/server.bend as Server
+
+    def lit(n: Nat, acc: String) -> String:
+      match n:
+        case 0n:
+          acc
+        case 1n+k:
+          lit(k, SCon{'x', acc})
+
+    def reply(path: String) -> IO(Server.Answer):
+      match path:
+        case "/big":
+          IO.pure(Server.Answer, Http.text_reply(200, [], lit(4000000n, "")))
+        case _:
+          IO.pure(Server.Answer, Http.text_reply(200, [], "ok"))
+
+    def handle(_state: Unit, req: Server.Raw) -> IO(Server.Answer):
+      Server.Raw{_method, target, _headers, _body} = req
+      reply(target)
+
+    # serve <max> <wait_ms>, or limit <connections>
+    @unsafe def mode(args: List<String>) -> IO(Unit):
+      match args:
+        case _ <> "limit" <> n <> []:
+          Http.http.serve_octets(~Unit, ~handle, Unit{}, "127.0.0.1", 3000,
+            Maybe.default(&2, U32, U32.read(n), 1), 0, 60000)
+        case _ <> "serve" <> max <> wait <> []:
+          Http.http.serve_forever_octets(~Unit, ~handle, Unit{}, "127.0.0.1", 3000,
+            Maybe.default(&2, U32, U32.read(max), 0),
+            Maybe.default(&2, U32, U32.read(wait), 60000))
+        case _:
+          IO.print("usage: serve <max> <wait_ms> | limit <connections>")
+
+    @unsafe def main() -> IO(Unit):
+      do IO<Unit>:
+        args : List<String> <- IO.args()
+        mode(args)
+    EOF
+    export BEND_LIB=${bendLib}
+    export BEND_NO_TELEMETRY=1
+    export HOME=$TMPDIR CC=${llvm.clang}/bin/clang
+    bend server.bend -o server
+    bend server.bend -o server.js
+    python ${./cut.py} ./server
+    python ${./cut.py} bun server.js
+    touch $out
+  '';
+
   # A server told to stop (laws/StopsAreBounded.bend). The laws end at what is
   # to be done; this asks a running server that it is.
   stops = pkgs.runCommand "ezhttp-stops" {
@@ -347,5 +405,6 @@ in
     js-heads = jsHeads;
   } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
     stops = stops;
+    cut = cut;
   };
 }

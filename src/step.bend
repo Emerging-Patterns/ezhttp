@@ -81,6 +81,11 @@ def step.sent(
 type Client is Data:
   Client{method: String, old: Bool}
 
+# whether the client speaks HTTP/1.0
+def step.client.old(c: Client) -> Bool:
+  Client{method, old} = c
+  old
+
 # the method, which shapes every reply
 def step.client.method(c: Client) -> String:
   Client{method, old} = c
@@ -1547,6 +1552,27 @@ def step.stand.most(s: Stand) -> Nat:
 # has read it out for `spent` ms; 0 when it is time to close
 def step.linger.ms(spent: Nat) -> Nat:
   Nat.min(1000n, Nat.sub(5000n, spent))
+
+# whether a client has said it sends nothing after this request: what
+# `next.asked` says of its version and Connection fields is no
+# (laws/ReplyIsNotCut.bend)
+def step.done(old: Bool, req: Http.Request) -> Bool:
+  match req:
+    case Http.Bad{_why}:
+      False{}
+    case Http.Request{_method, _target, headers, _body}:
+      Bool.not(Next.next.asked(Bool.pick(String, old, "HTTP/1.0", "HTTP/1.1"),
+        Next.next.values(headers, "connection")))
+
+# whether a reply's text is short: it has under 65536 characters. It walks no
+# further than that
+def step.short(body: String) -> Bool:
+  Maybe.is_none(&2, String, Next.next.skip(65536n, body))
+
+# whether a connection's end reads the client out: not when the client has said
+# it sends no more, the reply is short and nothing of the client's waits
+def step.lingers(done: Bool, short: Bool, waits: Bool) -> Bool:
+  Bool.or(waits, Bool.not(Bool.and(done, short)))
 
 # --- between two requests (laws/IdleConnectionIsClosed.bend) ---
 
