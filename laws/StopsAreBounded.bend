@@ -9,7 +9,8 @@
 # nothing is different.
 #
 # Trusted, not proved: the effects of src/stop.bend (catching the signal,
-# accepting what is queued and no more, finding the connections that wait,
+# accepting what is queued until the queue is once empty and then ending the
+# listener, finding the connections that wait,
 # shutting, the timer that ends a process still running 1 s after the limit),
 # and what src/server.bend does with them: that it does what each verdict
 # says, asks for the flag before each reply of a serve with no end, accepts

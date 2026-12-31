@@ -15,7 +15,8 @@ def stop.limit(ms: U32) -> IO(Unit):
   import "./stop.c"
   import "./stop.js"
 
-# the next connection, or ECANCELED once a stop is asked and none is queued
+# the next connection, or ECANCELED once a stop is asked and none is queued;
+# the listener is ended with that answer (ez_stop_end_listener in stop.c)
 def stop.accept(
   listener: Listener
 ) -> IO(Listener & Result<&1, &1, U32 & String, Socket>):

@@ -1,6 +1,7 @@
 # A server told to stop, as laws/StopsAreBounded.bend's trusted half has it:
 # the effects of src/stop.c and what src/server.bend does with their answers.
-# Takes the server (native), then the command that serves it from JavaScript.
+# Takes the server (native), the same built to take at most 2 connections after
+# a signal, then the command that serves it from JavaScript.
 # Times are bounds a slow machine keeps; each case is a second or a few.
 import signal
 import socket
@@ -9,7 +10,7 @@ import sys
 import threading
 import time
 
-NATIVE, JS = sys.argv[1], sys.argv[2:]
+NATIVE, FEW, JS = sys.argv[1], sys.argv[2], sys.argv[3:]
 HEAD = (b"POST / HTTP/1.1\r\nHost: a\r\nContent-Type: text/plain\r\n"
         b"Content-Length: 4\r\n\r\n")
 failed = []
@@ -215,11 +216,35 @@ def busy(run):
     done.set()
     for thread in threads:
         thread.join(60)
-    # A connection still in its handshake as the listener closes is reset,
-    # the more often when the socket filter is refused: a run has shown 1.
+    # What is promised: every request is answered but for those of the
+    # connections that finish being set up in the instant the listener ends,
+    # which are reset with nothing of theirs read. How many that is depends on
+    # the machine; rarely more than 1 has been seen. A server that ends its
+    # listener any later loses those that connect meanwhile, up to 34 of these
+    # 50 when it was 1 ms later. A client refused is not counted, as it knows
+    # that it sent nothing.
     check(f"50 busy clients, run {run}",
           status == 0 and seen["kept"] == 0 and seen["new"] <= 5,
           (status, took, seen))
+
+
+def queued():
+    """Connections that wait in the queue at the signal, as the one thread is
+    busy: each is taken and answered, up to as many as a stop takes."""
+    for command, answered in ((NATIVE, 5), (FEW, 2)):
+        server = start(command=[command])
+        first = connect()
+        get(first, b"/busy")
+        time.sleep(0.1)
+        socks = [connect() for _ in range(5)]
+        for sock in socks:
+            get(sock)
+        server.send_signal(signal.SIGTERM)
+        answers = [reply(sock) is not None for sock in socks]
+        status, took, _, _ = end(server)
+        check(f"queued connections, {answered} taken",
+              status == 0 and answers == [i < answered for i in range(5)],
+              (status, took, answers))
 
 
 def javascript():
@@ -237,8 +262,9 @@ def javascript():
 
 
 for case in (idle, kept_alive, half_a_request, stuck_handler, term_twice,
-             two_serves, turned_off, javascript):
+             two_serves, turned_off, queued,
+             javascript):
     case()
-for run in range(3):
+for run in range(10):
     busy(run)
 sys.exit(1 if failed else 0)

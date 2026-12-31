@@ -201,8 +201,20 @@ let
       IO.bind(Unit, Server.Answer, IO.sleep(ms),
         _u => IO.pure(Server.Answer, Http.text_reply(200, [], "slept")))
 
+    @unsafe def work(done: Bool, +n: U32, +seen: U32) -> U32:
+      match done:
+        case True{}:
+          seen
+        case False{}:
+          work(U32.is_eq(n, 1), U32.sub(n, 1),
+            U32.xor(U32.add(U32.mul(seen, 1103515245), n),
+              U32.shrn(seen, 3n)))
+
     @unsafe def route(path: String) -> IO(Server.Answer):
       match path:
+        case "/busy":
+          IO.pure(Server.Answer,
+            Http.text_reply(200, [], U32.show(work(False{}, 500000000, 1))))
         case "/short":
           later(1000)
         case "/long":
@@ -250,7 +262,11 @@ let
     export HOME=$TMPDIR CC=${llvm.clang}/bin/clang
     bend server.bend -o server
     bend server.bend -o server.js
-    python ${./stops.py} ./server bun server.js
+    printf '#!%s\nexec %s -DEZ_STOP_TAKE_MOST=2 "$@"\n' ${pkgs.runtimeShell} \
+      ${llvm.clang}/bin/clang > few-cc
+    chmod +x few-cc
+    CC=$PWD/few-cc bend server.bend -o server-few
+    python ${./stops.py} ./server ./server-few bun server.js
     touch $out
   '';
 
