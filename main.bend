@@ -13,6 +13,7 @@ import ./src/client.bend as Client
 import ./src/fetch.bend as Fetch
 import ./src/pool.bend as Pool
 import ./src/server.bend as Server
+import ./src/stop.bend as Stop
 import ./src/cookie.bend as Cookie
 import ./src/cache.bend as Cache
 import ./src/cors.bend as Cors
@@ -402,7 +403,17 @@ def http.serve_io(
 ) -> IO(Unit):
   Server.server.serve_io(handle, host, port, limit)
 
-# listen on host:port and serve with an IO handler until the process stops
+# how long a stop may take, for the serves with no end that start from now on:
+# on SIGTERM or SIGINT such a serve takes no new connections, answers the
+# requests it has begun, and returns once its connections have ended, or after
+# `ms`; the process ends 1 s later if it still runs. 0: signals are left alone.
+# A signal the program ignores or handles is left alone too. Linux only
+# (docs/reference.md; laws/StopsAreBounded.bend)
+def http.stop.within(ms: U32) -> IO(Unit):
+  Stop.stop.limit(ms)
+
+# listen on host:port and serve with an IO handler until the process is told
+# to stop
 @unsafe def http.serve_forever(
   ~handle: Http.Request -> IO(Http.Reply),
   host: String,

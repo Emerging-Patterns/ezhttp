@@ -204,6 +204,7 @@ import ./proofs/ShortRequestBodyIsBad.bend as PShortRequestBodyIsBad
 import ./proofs/ShowReplyOpensWithStatus.bend as PShowReplyOpensWithStatus
 import ./proofs/ShowTornIsMarked.bend as PShowTornIsMarked
 import ./proofs/SplitAtCharacter.bend as PSplitAtCharacter
+import ./proofs/StopsAreBounded.bend as PStopsAreBounded
 import ./proofs/StreamedRepliesAreChunked.bend as PStreamedRepliesAreChunked
 import ./proofs/TakeDropSplitAtOneOffset.bend as PTakeDropSplitAtOneOffset
 import ./proofs/TargetSplitsAtQuery.bend as PTargetSplitsAtQuery
