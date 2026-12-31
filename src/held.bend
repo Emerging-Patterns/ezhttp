@@ -13,10 +13,13 @@ import ./qs.bend as Qs
 # what the server has once it stops receiving: a request, its body beside it,
 # with what comes after it on its connection; or what was heard as text. `old`
 # says whether the client speaks HTTP/1.0 (step.old), and `seen` is what was
-# read of a request the server may answer itself, "" when nothing is kept of it
+# read of a request the server may answer itself, as its hook gets it, "" when
+# nothing is kept of it; the method of one that is bad is read from `line`, a text
+# that starts as the request does (laws/RefusedHeadHasNoBody.bend)
 type Held is Type:
-  Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next, old: Bool}
-  Told{heard: Step.Heard, old: Bool, seen: String}
+  Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next, old: Bool,
+    line: String}
+  Told{heard: Step.Heard, old: Bool, seen: String, line: String}
 
 # --- what a head says of what comes after it ---
 
@@ -178,17 +181,32 @@ def held.next(
 # whether the client of what is held speaks HTTP/1.0
 def held.old(h: Held) -> Bool:
   match h:
-    case Held{req, body, after, old}:
+    case Held{req, body, after, old, _line}:
       old
-    case Told{heard, old, _seen}:
+    case Told{heard, old, _seen, _line}:
       old
+
+# what is held of a request whose body has all arrived, given the text left
+# after it: a bad one keeps the head its method is read from
+def held.whole.of(
+  req: Http.Request,
+  body: Bytes.Bytes,
+  old: Bool,
+  before: String,
+  ls: List<&2, String>,
+  left: String
+) -> Held:
+  match req:
+    case Http.Bad{why}:
+      Held{Http.Bad{why}, body, Next.Ends{}, old, before}
+    case Http.Request{method, target, headers, text}:
+      Held{Http.Request{method, target, headers, text}, body,
+        held.next(False{}, before, ls, left), old, ""}
 
 # a request whose body has all arrived, given the text left after it
 def held.whole(w: Want, body: Bytes.Bytes, left: String) -> Held:
   Want{before, +ls, _at, _size} = w
-  +req = held.head(ls)
-  Held{req, body, held.next(Step.step.bad(req), before, ls, left),
-    Step.step.old(ls)}
+  held.whole.of(held.head(ls), body, Step.step.old(ls), before, ls, left)
 
 # --- a body as text (laws/HeldBodyIsItsText.bend) ---
 

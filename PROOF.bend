@@ -172,6 +172,7 @@ import ./proofs/ReadsJudgedByCount.bend as PReadsJudgedByCount
 import ./proofs/ReasonPhraseFromFinalHead.bend as PReasonPhraseFromFinalHead
 import ./proofs/ReasonPhrasesFollowRfc.bend as PReasonPhrasesFollowRfc
 import ./proofs/RedirectsFollowLocation.bend as PRedirectsFollowLocation
+import ./proofs/RefusedHeadHasNoBody.bend as PRefusedHeadHasNoBody
 import ./proofs/RelativeLocationsMerge.bend as PRelativeLocationsMerge
 import ./proofs/ReplyFieldsKeepTheirLine.bend as PReplyFieldsKeepTheirLine
 import ./proofs/ReplyHasOneLength.bend as PReplyHasOneLength

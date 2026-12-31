@@ -71,5 +71,23 @@ def Laws.old_text(raw, line, rest, e):
   %e : {Step.step.old.cut(_) == Step.step.old([line]) : Bool}
   {==}
 
-def Laws.old_held(_before, _ls, _at, _size, _body, _left):
-  {==}
+# the version is kept whether the request is bad or not
+law old_whole:
+  for req: Http.Request
+  for -body: Bytes.Bytes
+  for +old: Bool
+  for +before: String
+  for +ls: List<&2, String>
+  for +left: String
+  {Held.held.old(Held.held.whole.of(req, body, old, before, ls, left)) == old
+    : Bool}
+
+def old_whole(req, body, old, before, ls, left):
+  match req:
+    case Http.Bad{_}:
+      {==}
+    case Http.Request{_, _, _, _}:
+      {==}
+
+def Laws.old_held(before, ls, _at, _size, body, left):
+  old_whole(Held.held.head(ls), body, Step.step.old(ls), before, ls, left)
