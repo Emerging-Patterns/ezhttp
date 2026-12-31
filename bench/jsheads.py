@@ -81,7 +81,30 @@ def ask(data, step):
     return got[9:12].decode("latin1")
 
 
+# a body of 60,000 octets that arrives an octet at a time, in as many pieces
+def drip():
+    s = connect()
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    got = b""
+    try:
+        s.sendall(b"POST /d HTTP/1.1\r\n" + END + b"Content-Length: 60000\r\n\r\n")
+        for _ in range(60000):
+            s.send(b"x")
+            t = time.perf_counter()
+            while time.perf_counter() - t < 0.0001:
+                pass
+        got = s.recv(65536)
+    except OSError:
+        pass
+    s.close()
+    return got[9:12].decode("latin1")
+
+
 failed = 0
+status = drip()
+if status != "200":
+    print(f"a body an octet at a time: {status!r}, not '200'")
+    failed += 1
 for name, data, want in CASES:
     for step in (len(data), 1000):
         status = ask(data, step)

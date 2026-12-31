@@ -469,13 +469,26 @@ def server.octets.recv.first(
     IO.now(), now => Stop.stop.recv(sock, server.max(),
       U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now))))
 
+# the pieces in order, each appended to what came before it. `Bytes.concat`
+# holds a call for every piece, and a JavaScript build runs out of stack some
+# tens of thousands of calls in: a body sent an octet at a time ended it
+def server.octets.joined(
+  parts: List<&1, Bytes.Bytes>,
+  so_far: Bytes.Bytes
+) -> Bytes.Bytes:
+  match parts:
+    case Nil{}:
+      so_far
+    case Con{b, t}:
+      server.octets.joined(t, Bytes.append(so_far, b))
+
 # the pieces that arrived, the last one first, as one
 def server.octets.join(parts: List<&1, Bytes.Bytes>) -> Bytes.Bytes:
   match parts:
     case Con{b, Nil{}}:
       b
     case parts:
-      Bytes.concat(List.reverse(&1, Bytes.Bytes, parts))
+      server.octets.joined(List.reverse(&1, Bytes.Bytes, parts), Bytes.new(0))
 
 # a request that ends before its body does, read as the text there is of it;
 # none when nothing of it arrived
