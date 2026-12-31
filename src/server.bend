@@ -1976,7 +1976,9 @@ def server.raw(req: Http.Request, bytes: Bytes.Bytes) -> Raw:
 # answer now, or call the handler, for a request as it arrived: step.bend
 # decides which
 # (laws/BadRequestAnswers400.bend, laws/HandlerGetsRequestText.bend,
-# laws/WithServesGetOctetsAndContext.bend)
+# laws/WithServesGetOctetsAndContext.bend). Of the request only its fields are
+# held on to while the handler has it, as step.done reads nothing else of it
+# (laws/ReplyIsNotCut.bend)
 def server.step(
   call: Raw -> IO(Answer),
   sock: Socket,
@@ -1991,10 +1993,15 @@ def server.step(
     case Step.Answer{reply}:
       server.refuse(sock, Step.step.pool.wait(pool),
         Step.step.client.method(client), reply)
-    case Step.Call{+req}:
-      IO.bind(Answer, Unit, call(server.raw(req, body)),
+    case Step.Call{Http.Bad{why}}:
+      IO.bind(Answer, Unit, call(server.raw(Http.Bad{why}, body)),
+        a => server.reply(sock, pool, client, after, _u => False{}, a, more))
+    case Step.Call{Http.Request{method, target, +headers, text}}:
+      IO.bind(Answer, Unit,
+        call(server.raw(Http.Request{method, target, headers, text}, body)),
         a => server.reply(sock, pool, client, after,
-          _u => Step.step.done(Step.step.client.old(client), req), a, more))
+          _u => Step.step.done(Step.step.client.old(client),
+            Http.Request{"", "", headers, ""}), a, more))
 
 # after the read: a request to step, its body beside it or, read as text, in
 # it; a lost connection, a client out of time, or a connection that was idle

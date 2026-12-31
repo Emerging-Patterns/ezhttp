@@ -35,6 +35,9 @@ def min_right(a, b):
 def Laws.done_as_asked(old, method, target, headers, body):
   {==}
 
+def Laws.done_by_fields(old, method, target, headers, body):
+  {==}
+
 def Laws.lingers_unless_quiet(done, short, waits):
   {==}
 

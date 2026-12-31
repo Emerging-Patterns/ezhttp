@@ -44,6 +44,17 @@ law done_as_asked:
     == Bool.not(Next.next.asked(Bool.pick(String, old, "HTTP/1.0", "HTTP/1.1"),
       Next.next.values(headers, "connection"))) : Bool}
 
+# LAW: that is read off the fields alone, which is all the server keeps of a
+# request once the handler has it
+law done_by_fields:
+  for old: Bool
+  for method: String
+  for target: String
+  for headers: List<&2, Http.Header>
+  for body: String
+  {Step.step.done(old, Http.Request{method, target, headers, body})
+    == Step.step.done(old, Http.Request{"", "", headers, ""}) : Bool}
+
 # LAW: an end is closed at once exactly when the client is done, the reply is
 # short and nothing waits; every other is read out
 law lingers_unless_quiet:
