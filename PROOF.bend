@@ -117,6 +117,7 @@ import ./proofs/HeldRequestIsTheRequest.bend as PHeldRequestIsTheRequest
 import ./proofs/HeadAndNoContentHaveNoBody.bend as PHeadAndNoContentHaveNoBody
 import ./proofs/HeadInPiecesSearchedOnce.bend as PHeadInPiecesSearchedOnce
 import ./proofs/HeadPlannedBeforeBody.bend as PHeadPlannedBeforeBody
+import ./proofs/HeadSearchedInItsOctets.bend as PHeadSearchedInItsOctets
 import ./proofs/HeadRequestLine.bend as PHeadRequestLine
 import ./proofs/HeaderLinesHaveNames.bend as PHeaderLinesHaveNames
 import ./proofs/HtmlEscapeCharByChar.bend as PHtmlEscapeCharByChar

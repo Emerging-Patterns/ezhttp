@@ -35,7 +35,12 @@
 # line, the octets after it that the length counts, and those after them,
 # which is the request laws/HeldRequestIsTheRequest.bend is about; the server
 # stops receiving for it at `held.there`. Every other request is followed as
-# text, one character for each octet.
+# text, one character for each octet, but for a head that has not ended and is
+# within its limit: that is kept in the pieces it came in, each searched with
+# `find` and read at its first 3 and last 3 octets
+# (laws/HeadSearchedInItsOctets.bend). Once it ends they are put together and
+# the request is one whose head arrived whole, as is one that starts with what
+# the request before it left (`from_string` keeps each character's octet).
 #
 # Trusted, not proved: Base's `Chan.try_send` and `Chan.try_recv` with a
 # timeout of 0 answer at once, the first with `Ready` when the channel has
@@ -639,11 +644,58 @@ def server.head.text(
   +h = {Held.Head{before, ls, Http.head.fault.quick(before, ls)} : Held.Head}
   server.head.ahead(sock, h, i, b, t, Held.held.ahead.of(h), most)
 
-# where the head ends in the octets that arrived first, when it does
-def server.head.at(
+# --- a head that has not ended, kept in its octets ---
+
+# what is kept beside its pieces: the end of their text, the client's time and
+# the limit on its body
+type Unended is Data:  # noqa: L001 this module holds foreign code, which no law loads
+  Unended{tail: String, time: Step.Time, most: Nat}
+
+# the client's time of what is kept
+def server.unended.time(u: Unended) -> Step.Time:
+  Unended{_tail, time, _most} = u
+  time
+
+# the pieces of a head as text, the last one first as they were kept
+def server.unended.texts(parts: List<&1, Bytes.Bytes>) -> List<&2, String>:
+  match parts:
+    case Nil{}:
+      []
+    case Con{b, rest}:
+      Bytes.to_string(b) <> server.unended.texts(rest)
+
+# the octets of a piece that a search for the blank line looks at, at most 3
+def server.unended.few(n: U32) -> U32:
+  U32.min(n, 3)
+
+# the last octets of a piece of `n`, as text
+def server.unended.end(b: Bytes.Bytes, +n: U32) -> Bytes.Bytes & String:
+  Packed.packed.text(b, U32.sub(n, server.unended.few(n)),
+    server.unended.few(n))
+
+# a head's blank line `i` octets in: the head is read, unless it ends too far in
+# (laws/HeadSearchedInItsOctets.bend), when all of it is read as text and
+# refused
+def server.head.found(
   sock: Socket,
+  +i: U32,
   t: Step.Time,
+  b: Bytes.Bytes,
+  most: Nat,
+  past: Bool
+) -> IO(Socket & Held.Held):
+  match past:
+    case True{}:
+      server.text.go(sock, Bytes.to_string(b), t, most)
+    case False{}:
+      server.head.text(sock, i, t, Packed.packed.text(b, 0, i), most)
+
+# the pieces put together, their head seen to as one that arrived whole is, or
+# followed as text when no blank line is in them
+def server.unended.ended(
+  sock: Socket,
   r: Bytes.Bytes & Maybe<&2, U32>,
+  t: Step.Time,
   most: Nat
 ) -> IO(Socket & Held.Held):
   (b, at) = r
@@ -651,7 +703,154 @@ def server.head.at(
     case None{}:
       server.text.go(sock, Bytes.to_string(b), t, most)
     case Some{+i}:
-      server.head.text(sock, i, t, Packed.packed.text(b, 0, i), most)
+      server.head.found(sock, i, t, b, most,
+        Step.step.head.past(U32.to_nat(i)))
+
+# a piece that leaves the head open is kept as it came; with any other the
+# head has ended, or is too large
+def server.unended.judge(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  r: Bytes.Bytes & String,
+  u: Unended,
+  quiet: Bool,
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  (b, +end) = r
+  Unended{+tail, +t, +most} = u
+  match quiet:
+    case True{}:
+      keep(sock)(b <> parts)(Unended{Step.step.tail(tail ++ end), t, most})
+    case False{}:
+      server.unended.ended(sock,
+        Bytes.find(server.octets.join(b <> parts), "\r\n\r\n"), t, most)
+
+# a piece whose first octets and search have been read
+def server.unended.looked(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  r: Bytes.Bytes & String,
+  found: Bool,
+  u: Unended,
+  n: U32,
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  (b, head) = r
+  Unended{+tail, +t, +most} = u
+  server.unended.judge(sock, parts, server.unended.end(b, n),
+    Unended{tail, t, most},
+    Step.step.open.quiet(tail, head, found, Step.step.time.octets(t)), keep)
+
+# a piece searched for a blank line of its own
+def server.unended.searched(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  r: Bytes.Bytes & Maybe<&2, U32>,
+  u: Unended,
+  +n: U32,
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  (b, at) = r
+  server.unended.looked(sock, parts,
+    Packed.packed.text(b, 0, server.unended.few(n)), Maybe.is_some(&2, U32, at),
+    u, n, keep)
+
+# octets that arrived, or none once the peer has closed
+def server.unended.some(
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  u: Unended,
+  +n: U32,
+  words: Array<U32>,
+  closed: Bool,
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  Unended{tail, +t, most} = u
+  match closed:
+    case True{}:
+      server.read.done(sock, server.unended.texts(parts), t, most)
+    case False{}:
+      server.unended.searched(sock, parts,
+        Bytes.find(Bytes.Bytes{n, words}, "\r\n\r\n"),
+        Unended{tail, Step.step.time.heard(t, U32.to_nat(n)), most}, n, keep)
+
+# a receive's answer, as server.read.got judges it
+def server.unended.got(
+  parts: List<&1, Bytes.Bytes>,
+  u: Unended,
+  r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  (sock, res) = r
+  match res:
+    case Fail{(code, why)}:
+      server.told((sock, Step.step.heard(code, why, server.unended.time(u))),
+        Spec.wire.join(server.unended.texts(parts)))
+    case Done{(+n, words)}:
+      server.unended.some(sock, parts, u, n, words, U32.is_eq(n, 0), keep)
+
+# receive for as long as the head stays open: `parts` are its pieces, the last
+# one first
+def server.unended.go(
+  +fuel: Nat,
+  sock: Socket,
+  parts: List<&1, Bytes.Bytes>,
+  u: Unended
+) -> IO(Socket & Held.Held):
+  match fuel:
+    case 0n:
+      Unended{_tail, t, most} = u
+      server.read.done(sock, server.unended.texts(parts), t, most)
+    case 1n+f:
+      Unended{+tail, +t, +most} = u
+      IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+        Socket & Held.Held,
+        server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+          server.octets.recv(sock, t)),
+        r => server.unended.got(parts, Unended{tail, t, most}, r,
+          s => b => k => server.unended.go(f, s, b, k)))
+
+# a first piece kept, with the end of its text
+def server.unended.from(
+  sock: Socket,
+  r: Bytes.Bytes & String,
+  t: Step.Time,
+  most: Nat
+) -> IO(Socket & Held.Held):
+  (b, end) = r
+  server.unended.go(server.reads(), sock, [b], Unended{end, t, most})
+
+# a first piece with no blank line: kept in its octets while it is within a
+# head's limit, else read as text
+def server.unended.first(
+  sock: Socket,
+  b: Bytes.Bytes,
+  +t: Step.Time,
+  most: Nat,
+  open: Bool
+) -> IO(Socket & Held.Held):
+  match open:
+    case False{}:
+      server.text.go(sock, Bytes.to_string(b), t, most)
+    case True{}:
+      server.unended.from(sock,
+        server.unended.end(b, U32.from_nat(Step.step.time.octets(t))), t, most)
+
+# where the head ends in the octets that arrived first, when it does
+def server.head.at(
+  sock: Socket,
+  +t: Step.Time,
+  r: Bytes.Bytes & Maybe<&2, U32>,
+  most: Nat
+) -> IO(Socket & Held.Held):
+  (b, at) = r
+  match at:
+    case None{}:
+      server.unended.first(sock, b, t, most,
+        Nat.is_lt(Step.step.time.octets(t), Step.step.head.most()))
+    case Some{+i}:
+      server.head.found(sock, i, t, b, most,
+        Step.step.head.past(U32.to_nat(i)))
 
 # a request whose first octets have arrived, all that `t` counts
 def server.begin(
@@ -1281,9 +1480,9 @@ def server.next(
     case False{}:
       server.turn(Socket & Held.Held,
         IO.bind(Nat, Socket & Held.Held, IO.now(),
-          now => server.text.go(sock, left, Step.step.time.more(
-            Step.Time{Step.step.pool.wait(pool), now, 0n}, left),
-            Step.step.pool.most(pool))))
+          now => server.begin(sock, Bytes.from_string(left),
+            Step.step.time.more(Step.Time{Step.step.pool.wait(pool), now, 0n},
+              left), Step.step.pool.most(pool))))
     case True{}:
       server.turn(Socket & Held.Held,
         IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
