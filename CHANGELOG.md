@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.60.0...v0.61.0) (2026-12-31)
+
+
+### Performance Improvements
+
+* a plain head is read in one pass ([#175](https://github.com/Emerging-Patterns/ezhttp/issues/175)) ([752c336](https://github.com/Emerging-Patterns/ezhttp/commit/752c33650d94f9d10f67fbc936a64b8ff3a0ed8d))
+
 ## [0.60.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.59.0...v0.60.0) (2026-12-31)
 
 
