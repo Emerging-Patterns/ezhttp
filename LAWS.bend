@@ -128,6 +128,7 @@ import ./laws/ExchangeCarriesMethod.bend as ExchangeCarriesMethod
 import ./laws/FailedEffectsLoseConnection.bend as FailedEffectsLoseConnection
 import ./laws/FirstLineIsNoHeader.bend as FirstLineIsNoHeader
 import ./laws/HeadFaultReadOnce.bend as HeadFaultReadOnce
+import ./laws/HeadSaysTheLength.bend as HeadSaysTheLength
 import ./laws/HeadWalkedAsSpecified.bend as HeadWalkedAsSpecified
 import ./laws/HeaderLineCutAtItsColon.bend as HeaderLineCutAtItsColon
 import ./laws/JavaScriptHeadsAreSmaller.bend as JavaScriptHeadsAreSmaller

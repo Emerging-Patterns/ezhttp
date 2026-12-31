@@ -161,6 +161,86 @@ def step.chunk.last(old: Bool) -> Maybe<&2, String>:
 def step.bare(+method: String, +status: U32) -> Bool:
   Bool.or(String.eq(method, "HEAD"), Http.status.nocontent(status))
 
+# how a reply is written: whole; its head alone, saying no length; or its head
+# alone, saying how long the body it leaves out is
+type Shape is Data:
+  Whole{}
+  Bare{}
+  Counted{}
+
+# the shape, once it is known whether the method is HEAD and the status one
+# that has no body
+def step.shape.of(head: Bool, none: Bool) -> Shape:
+  match head none:
+    case _ True{}:
+      Bare{}
+    case True{} False{}:
+      Counted{}
+    case False{} False{}:
+      Whole{}
+
+# the shape of the reply to `method`: a reply to HEAD whose GET would have a
+# body counts it (RFC 9110 §9.3.2; laws/HeadSaysTheLength.bend)
+def step.shape(method: String, status: U32) -> Shape:
+  step.shape.of(String.eq(method, "HEAD"), Http.status.nocontent(status))
+
+# whether a shape writes no body, which is `step.bare`'s answer
+def step.shape.bare(s: Shape) -> Bool:
+  match s:
+    case Whole{}:
+      False{}
+    case Bare{}:
+      True{}
+    case Counted{}:
+      True{}
+
+# whether a counted length is left out all the same: there is no octet of body
+# to count, as when a handler builds none for a HEAD, or the reply's own fields
+# say something of its length
+def step.uncounted(+n: Nat, headers: List<&2, Http.Header>) -> Bool:
+  Bool.or(Nat.is_eq(n, 0n), Next.next.says(headers))
+
+# the head of a bare reply whose body would have `n` octets
+def step.bare.head(
+  +on: Bool,
+  s: Shape,
+  status: U32,
+  +headers: List<&2, Http.Header>,
+  +n: Nat
+) -> String:
+  match s:
+    case Counted{}:
+      Http.respond.head.with.quick(on, status, headers, n,
+        step.uncounted(n, headers), "")
+    case _:
+      Http.respond.head.with.quick(on, status, headers, 0n,
+        Http.respond.unsaid(on, True{}, 0n), "")
+
+# what the server writes of a text reply of a shape: the reply, or its head
+# alone (laws/ReplyHeadWrittenOnce.bend)
+def step.text.sent(
+  on: Bool,
+  s: Shape,
+  status: U32,
+  headers: List<&2, Http.Header>,
+  body: String
+) -> String:
+  match s:
+    case Whole{}:
+      Http.respond.for.quick(on, False{}, status, headers, body)
+    case Bare{}:
+      step.bare.head(on, Bare{}, status, headers, 0n)
+    case Counted{}:
+      step.bare.head(on, Counted{}, status, headers, Http.utf8.len(body))
+
+# what the server writes of a reply of its own, after which it closes
+def step.answer.sent(method: String, reply: Http.Reply) -> String:
+  match reply:
+    case Http.Torn{why}:
+      Http.respond.of(Http.reply.for(method, Http.Torn{why}))
+    case Http.Reply{+status, headers, body}:
+      step.text.sent(False{}, step.shape(method, status), status, headers, body)
+
 # the body octets of a request, as they arrived; none for a bad one
 def step.octets(req: Http.Request) -> String:
   match req:
