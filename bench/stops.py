@@ -94,6 +94,29 @@ def idle():
               (status, took, out))
 
 
+def just_started():
+    """The signal is caught before the port is open: whoever has connected is
+    answered, however early the signal."""
+    ends = []
+    for _ in range(20):
+        server = subprocess.Popen([NATIVE], stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE)
+        since = time.monotonic()
+        while time.monotonic() - since < 30:
+            try:
+                sock = connect()
+                break
+            except OSError:
+                pass
+        else:
+            server.kill()
+            sys.exit("no server")
+        server.send_signal(signal.SIGTERM)
+        sock.close()
+        ends.append(end(server)[0])
+    check("a server just started", ends == [0] * 20, ends)
+
+
 def kept_alive():
     server = start()
     sock = connect()
@@ -261,7 +284,7 @@ def javascript():
           all(answers) and status == -signal.SIGTERM, (status, answers, err))
 
 
-for case in (idle, kept_alive, half_a_request, stuck_handler, term_twice,
+for case in (idle, just_started, kept_alive, half_a_request, stuck_handler, term_twice,
              two_serves, turned_off, queued,
              javascript):
     case()
