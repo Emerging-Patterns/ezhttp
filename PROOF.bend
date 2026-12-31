@@ -152,6 +152,7 @@ import ./proofs/OtherStatusesStopChain.bend as POtherStatusesStopChain
 import ./proofs/OtherTargetFormsRejected.bend as POtherTargetFormsRejected
 import ./proofs/OversizedBodiesAreRefused.bend as POversizedBodiesAreRefused
 import ./proofs/OversizedHeadsAreRefused.bend as POversizedHeadsAreRefused
+import ./proofs/OwnRepliesAdorned.bend as POwnRepliesAdorned
 import ./proofs/ParseQuerySplitsPairs.bend as PParseQuerySplitsPairs
 import ./proofs/PathFormKeepsSlash.bend as PPathFormKeepsSlash
 import ./proofs/PhraseTableLookup.bend as PPhraseTableLookup

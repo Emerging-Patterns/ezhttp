@@ -19,5 +19,5 @@ def heard(held: Held.Held) -> Step.Heard:
   match held:
     case Held.Held{req, body, after, old}:
       Step.Asked{with(req, Bytes.to_string(body)), after}
-    case Held.Told{heard, old}:
+    case Held.Told{heard, old, _seen}:
       heard

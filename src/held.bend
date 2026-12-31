@@ -12,10 +12,11 @@ import ./qs.bend as Qs
 
 # what the server has once it stops receiving: a request, its body beside it,
 # with what comes after it on its connection; or what was heard as text. `old`
-# says whether the client speaks HTTP/1.0 (step.old)
+# says whether the client speaks HTTP/1.0 (step.old), and `seen` is what was
+# read of a request the server may answer itself, "" when nothing is kept of it
 type Held is Type:
   Held{req: Http.Request, body: Bytes.Bytes, after: Next.Next, old: Bool}
-  Told{heard: Step.Heard, old: Bool}
+  Told{heard: Step.Heard, old: Bool, seen: String}
 
 # --- what a head says of what comes after it ---
 
@@ -75,6 +76,19 @@ def held.ahead.of(h: Head) -> Ahead:
 def held.want(h: Head, at: U32, size: Nat) -> Want:
   Head{before, ls, _fault} = h
   Want{before, ls, at, size}
+
+# the head's text a wanted body follows
+def held.read(w: Want) -> String:
+  Want{before, _lines, _at, _size} = w
+  before ++ "\r\n\r\n"
+
+# what was read of a request whose body is awaited, if its head has arrived
+def held.read.of(w: Maybe<&2, Want>) -> String:
+  match w:
+    case None{}:
+      ""
+    case Some{wanted}:
+      held.read(wanted)
 
 # the request of a head with nothing to wait for, given what is after it
 def held.alone.of(h: Head, +after: String) -> Step.Heard:
@@ -166,7 +180,7 @@ def held.old(h: Held) -> Bool:
   match h:
     case Held{req, body, after, old}:
       old
-    case Told{heard, old}:
+    case Told{heard, old, _seen}:
       old
 
 # a request whose body has all arrived, given the text left after it

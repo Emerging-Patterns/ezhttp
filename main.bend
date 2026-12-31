@@ -493,6 +493,26 @@ def http.serve_octets(
 ) -> IO(Unit):
   Server.server.serve_octets(~C, handle, ctx, host, port, limit, max, wait_ms)
 
+# the same, with `adorn` given every reply the server writes itself, a 400,
+# 408, 413 or 431, and the header fields it read of the request, none when its
+# head had not ended or nothing of it was kept. The status stays the server's,
+# and so does the framing: of the fields `adorn` gives, Content-Length,
+# Connection, Transfer-Encoding and a name that is no token are left out
+# (laws/OwnRepliesAdorned.bend). The body is `adorn`'s
+def http.serve_octets_adorned(
+  ~C: Data,
+  ~handle: C -> Server.Raw -> IO(Server.Answer),
+  ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
+  ctx: C,
+  host: String,
+  port: U32,
+  limit: U32,
+  max: U32,
+  wait_ms: U32
+) -> IO(Unit):
+  Server.server.serve_octets_adorned(~C, handle, adorn, ctx, host, port,
+    limit, max, wait_ms)
+
 # the same, a request whose body has over `body_max` octets on the wire (chunk
 # framing and trailers included) answered 413 and its connection closed: at
 # once when its Content-Length says more, else as soon as more has arrived
@@ -510,6 +530,22 @@ def http.serve_octets(
 ) -> IO(Unit):
   Server.server.serve_forever_octets_within(~C, handle, ctx, host, port, max,
     wait_ms, body_max)
+
+# the same, its own replies given to `adorn` as http.serve_octets_adorned has
+# it
+@unsafe def http.serve_forever_octets_adorned(
+  ~C: Data,
+  ~handle: C -> Server.Raw -> IO(Server.Answer),
+  ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
+  ctx: C,
+  host: String,
+  port: U32,
+  max: U32,
+  wait_ms: U32,
+  body_max: U32
+) -> IO(Unit):
+  Server.server.serve_forever_octets_adorned(~C, handle, adorn, ctx, host,
+    port, max, wait_ms, body_max)
 
 # the same with no limit on connections: it serves until the process is
 # stopped

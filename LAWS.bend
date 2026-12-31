@@ -188,6 +188,7 @@ import ./laws/OtherStatusesStopChain.bend as OtherStatusesStopChain
 import ./laws/OtherTargetFormsRejected.bend as OtherTargetFormsRejected
 import ./laws/OversizedBodiesAreRefused.bend as OversizedBodiesAreRefused
 import ./laws/OversizedHeadsAreRefused.bend as OversizedHeadsAreRefused
+import ./laws/OwnRepliesAdorned.bend as OwnRepliesAdorned
 import ./laws/ParseQuerySplitsPairs.bend as ParseQuerySplitsPairs
 import ./laws/PathFormKeepsSlash.bend as PathFormKeepsSlash
 import ./laws/PhraseTableLookup.bend as PhraseTableLookup
