@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.59.0...v0.60.0) (2026-12-31)
+
+
+### Performance Improvements
+
+* requests sent one after another cost the same however many wait ([#173](https://github.com/Emerging-Patterns/ezhttp/issues/173)) ([3fa0de7](https://github.com/Emerging-Patterns/ezhttp/commit/3fa0de7051adc5b97edc577b022ff154dc9d06ed))
+
 ## [0.59.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.58.0...v0.59.0) (2026-12-31)
 
 
