@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.50.0...v0.51.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a request line is never read as a header, and a full URL in it is taken ([#145](https://github.com/Emerging-Patterns/ezhttp/issues/145)) ([b0c475b](https://github.com/Emerging-Patterns/ezhttp/commit/b0c475b353bcfa634aa643420b8b75933173ab9c))
+
 ## [0.50.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.49.0...v0.50.0) (2026-12-30)
 
 
