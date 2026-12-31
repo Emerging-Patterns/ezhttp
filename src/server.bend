@@ -117,6 +117,7 @@
 import Base
 import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
+import ./limit.bend as Limit
 import ./log.bend as Log
 import ./nodelay.bend as Sock
 import ./held.bend as Held
@@ -690,21 +691,87 @@ def server.head.found(
     case False{}:
       server.head.text(sock, i, t, Packed.packed.text(b, 0, i), most)
 
+# the reply to a head that is over a size this build takes; nothing of it has
+# been made text
+def server.head.narrow(sock: Socket, status: U32) -> IO(Socket & Held.Held):
+  server.told((sock, Step.Refused{Step.step.narrow.reply(status)}), "")
+
+# go on with `keep`, unless this build refuses a head of these sizes
+def server.head.judged(
+  sock: Socket,
+  r: Maybe<&2, U32>,
+  keep: Socket -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  match r:
+    case Some{status}:
+      server.head.narrow(sock, status)
+    case None{}:
+      keep(sock)
+
+# the build asked for its sizes, when a head may be over one: `head` octets,
+# and `line` of them in its request line
+def server.head.judge(
+  sock: Socket,
+  head: Nat,
+  line: Nat,
+  asks: Bool,
+  keep: Socket -> IO(Socket & Held.Held)
+) -> IO(Socket & Held.Held):
+  match asks:
+    case False{}:
+      keep(sock)
+    case True{}:
+      IO.bind(U32, Socket & Held.Held, Limit.limit.narrow(0),
+        n => server.head.judged(sock,
+          Step.step.narrow(U32.is_ne(n, 0), head, line), keep))
+
+# a head that ends `i` octets in, its request line ending where `at` says: the
+# first CRLF past the one that a client may send before it
+def server.head.lined(
+  sock: Socket,
+  +i: U32,
+  +t: Step.Time,
+  r: Bytes.Bytes & Maybe<&2, U32>,
+  most: Nat
+) -> IO(Socket & Held.Held):
+  (b, at) = r
+  server.head.judge(sock, U32.to_nat(U32.add(i, 4)),
+    U32.to_nat(Maybe.default(&2, U32, at, i)), True{},
+    s => server.head.found(s, i, t, b, most,
+      Step.step.head.past(U32.to_nat(i))))
+
+# a head's blank line `i` octets in: one that this build may refuse for its size
+# is measured first, while it is in its octets
+def server.head.gate(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  b: Bytes.Bytes,
+  most: Nat,
+  asks: Bool
+) -> IO(Socket & Held.Held):
+  match asks:
+    case False{}:
+      server.head.found(sock, i, t, b, most, False{})
+    case True{}:
+      server.head.lined(sock, i, t, Bytes.find.from(b, "\r\n", 2), most)
+
 # the pieces put together, their head seen to as one that arrived whole is, or
 # followed as text when no blank line is in them
 def server.unended.ended(
   sock: Socket,
   r: Bytes.Bytes & Maybe<&2, U32>,
-  t: Step.Time,
+  +t: Step.Time,
   most: Nat
 ) -> IO(Socket & Held.Held):
   (b, at) = r
   match at:
     case None{}:
-      server.text.go(sock, Bytes.to_string(b), t, most)
+      server.head.judge(sock, Step.step.time.octets(t), 0n, True{},
+        s => server.text.go(s, Bytes.to_string(b), t, most))
     case Some{+i}:
-      server.head.found(sock, i, t, b, most,
-        Step.step.head.past(U32.to_nat(i)))
+      server.head.gate(sock, i, t, b, most,
+        Step.step.narrow.asks(U32.to_nat(i)))
 
 # a piece that leaves the head open is kept as it came; with any other the
 # head has ended, or is too large
@@ -720,7 +787,10 @@ def server.unended.judge(
   Unended{+tail, +t, +most} = u
   match quiet:
     case True{}:
-      keep(sock)(b <> parts)(Unended{Step.step.tail(tail ++ end), t, most})
+      server.head.judge(sock, Step.step.time.octets(t), 0n,
+        Nat.is_lt(8192n, Step.step.time.octets(t)),
+        s => keep(s)(b <> parts)(
+          Unended{Step.step.tail(tail ++ end), t, most}))
     case False{}:
       server.unended.ended(sock,
         Bytes.find(server.octets.join(b <> parts), "\r\n\r\n"), t, most)
@@ -846,11 +916,13 @@ def server.head.at(
   (b, at) = r
   match at:
     case None{}:
-      server.unended.first(sock, b, t, most,
-        Nat.is_lt(Step.step.time.octets(t), Step.step.head.most()))
+      server.head.judge(sock, Step.step.time.octets(t), 0n,
+        Nat.is_lt(8192n, Step.step.time.octets(t)),
+        s => server.unended.first(s, b, t, most,
+          Nat.is_lt(Step.step.time.octets(t), Step.step.head.most())))
     case Some{+i}:
-      server.head.found(sock, i, t, b, most,
-        Step.step.head.past(U32.to_nat(i)))
+      server.head.gate(sock, i, t, b, most,
+        Step.step.narrow.asks(U32.to_nat(i)))
 
 # a request whose first octets have arrived, all that `t` counts
 def server.begin(

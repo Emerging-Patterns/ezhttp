@@ -137,6 +137,41 @@ let
     touch $out
   '';
 
+  # A JavaScript build answers a head it cannot take and goes on
+  # (laws/JavaScriptHeadsAreSmaller.bend). The sizes it takes rest on how much
+  # stack Bun has, which no law reaches: this sends heads of those sizes.
+  jsHeads = pkgs.runCommand "ezhttp-js-heads" {
+    nativeBuildInputs = [ bend pkgs.bun py ];
+    __darwinAllowLocalNetworking = true;
+  } ''
+    cp ${self}/main.bend ${./jsheads.py} .
+    cp -r ${self}/src src
+    mv *jsheads.py heads.py
+    cat > server.bend <<'EOF'
+    import Base
+    import ./main.bend as Http
+    import ./src/http.bend as Msg
+    import ./src/qs.bend as Qs
+    import ./src/server.bend as Server
+
+    def handle(_state: Unit, req: Server.Raw) -> IO(Server.Answer):
+      Server.Raw{_method, target, _headers, _body} = req
+      Server.server.text(Msg.Reply{200, [], Qs.unquote(target)})
+
+    def main() -> IO(Unit):
+      Http.http.serve_forever_octets_within(~Unit, ~handle, Unit{}, "127.0.0.1",
+        3000, 0, 60000, 65536)
+    EOF
+    export BEND_LIB=${bendLib}
+    export BEND_NO_TELEMETRY=1
+    export HOME=$TMPDIR
+    bend server.bend -o server.js
+    bun server.js &
+    python heads.py
+    kill $!
+    touch $out
+  '';
+
   # The JSON routes of the web-frameworks benchmark (./web): the program that
   # serves them, its table in README.md, and the specifications as a check.
   web = import ./web { inherit pkgs; };
@@ -192,5 +227,6 @@ in
     web = web.check { program = webProgram; };
     two-copies = twoCopies;
     expect-continue = expectContinue;
+    js-heads = jsHeads;
   };
 }

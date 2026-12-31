@@ -93,6 +93,7 @@ import ./proofs/FirstLineIsNoHeader.bend as PFirstLineIsNoHeader
 import ./proofs/HeadFaultReadOnce.bend as PHeadFaultReadOnce
 import ./proofs/HeadWalkedAsSpecified.bend as PHeadWalkedAsSpecified
 import ./proofs/HeaderLineCutAtItsColon.bend as PHeaderLineCutAtItsColon
+import ./proofs/JavaScriptHeadsAreSmaller.bend as PJavaScriptHeadsAreSmaller
 import ./proofs/KeptConnectionIsOneServers.bend as PKeptConnectionIsOneServers
 import ./proofs/KeptGetIsAGet.bend as PKeptGetIsAGet
 import ./proofs/KeptOnlyWhenReadExactly.bend as PKeptOnlyWhenReadExactly

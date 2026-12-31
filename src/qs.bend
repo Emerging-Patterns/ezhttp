@@ -321,13 +321,174 @@ def utf.dec(ts: List<&2, Tok>, st: Utf) -> String:
 # --- the decoders ---
 # laws/UnquoteReadsEscapes.bend, laws/UnquotePlusReadsSpaces.bend
 
+# --- the same reading in one loop, holding no continuation ---
+#
+# `toks` and `utf.dec` above say what is read; each holds a continuation for
+# every character, and a JavaScript build runs out of stack a few thousand
+# characters in. `unquote.go` reads a character, puts what it completes onto
+# the text so far, kept last character first, and goes on
+# (proofs/UnquoteReadsEscapes.bend proves it gives what they give)
+
+# what has been read: where UTF-8 stands, and the characters, the last first
+type Read is Data:
+  Read{utf: Utf, out: String}
+
+# and where the escapes stand
+type Walk is Data:
+  Walk{esc: Esc, read: Read}
+
+# the characters of `out`, last first, put in front of `tail`
+def rev.onto(out: String, tail: String) -> String:
+  match out:
+    case SNil{}:
+      tail
+    case SCon{c, r}:
+      rev.onto(r, SCon{c, tail})
+
+# `utf.lead`, onto the text so far
+def put.lead(+b: U32, out: String, l: Lead) -> Read:
+  match l:
+    case Ascii{}:
+      Read{Idle{}, SCon{Chr{b}, out}}
+    case Bad{}:
+      Read{Idle{}, SCon{fffd(), out}}
+    case Opens{cp, left, lo, hi}:
+      Read{Need{cp, left, lo, hi}, out}
+
+# `utf.idle`
+def put.idle(t: Tok, out: String) -> Read:
+  match t:
+    case W{c}:
+      Read{Idle{}, SCon{c, out}}
+    case B{+b}:
+      put.lead(b, out, lead(b))
+
+# `utf.more`
+def put.more(+cp: U32, left: Nat, +b: U32, out: String) -> Read:
+  match left:
+    case 0n:
+      Read{Idle{}, SCon{Chr{utf.add(cp, b)}, out}}
+    case 1n+l:
+      Read{Need{utf.add(cp, b), l, 128, 191}, out}
+
+# `utf.byte`
+def put.byte(+cp: U32, left: Nat, +b: U32, out: String, fits: Bool) -> Read:
+  match fits:
+    case True{}:
+      put.more(cp, left, b, out)
+    case False{}:
+      put.lead(b, SCon{fffd(), out}, lead(b))
+
+# `utf.need`
+def put.need(
+  +cp: U32,
+  left: Nat,
+  +lo: U32,
+  +hi: U32,
+  t: Tok,
+  out: String
+) -> Read:
+  match t:
+    case W{c}:
+      Read{Idle{}, SCon{c, SCon{fffd(), out}}}
+    case B{+b}:
+      put.byte(cp, left, b, out, Bool.and(U32.is_le(lo, b), U32.is_le(b, hi)))
+
+# `utf.step`
+def put.step(st: Utf, t: Tok, out: String) -> Read:
+  match st:
+    case Idle{}:
+      put.idle(t, out)
+    case Need{cp, left, lo, hi}:
+      put.need(cp, left, lo, hi, t, out)
+
+# one byte or character read
+def put(t: Tok, r: Read) -> Read:
+  Read{utf, out} = r
+  put.step(utf, t, out)
+
+# `tok.ascii`
+def feed.ascii(plus: Bool, +c: Char, pct: Bool, r: Read) -> Walk:
+  match pct:
+    case True{}:
+      Walk{Pct{}, r}
+    case False{}:
+      Walk{Plain{}, put(B{tok.byte(plus, c)}, r)}
+
+# `tok.wide`
+def feed.wide(plus: Bool, +c: Char, wide: Bool, r: Read) -> Walk:
+  match wide:
+    case True{}:
+      Walk{Plain{}, put(W{c}, r)}
+    case False{}:
+      feed.ascii(plus, c, Char.is_eq(c, '%'), r)
+
+# `tok.plain`
+def feed.plain(plus: Bool, +c: Char, r: Read) -> Walk:
+  feed.wide(plus, c, U32.is_ge(Char.to_u32(c), 128), r)
+
+# `tok.pct`
+def feed.pct(plus: Bool, +c: Char, hex: Bool, r: Read) -> Walk:
+  match hex:
+    case True{}:
+      Walk{Pct1{c}, r}
+    case False{}:
+      feed.plain(plus, c, put(B{37}, r))
+
+# `tok.pct1`
+def feed.pct1(plus: Bool, +d: Char, +c: Char, hex: Bool, r: Read) -> Walk:
+  match hex:
+    case True{}:
+      Walk{Plain{},
+        put(B{U32.add(U32.mul(Http.hex.val(d), 16), Http.hex.val(c))}, r)}
+    case False{}:
+      feed.plain(plus, c, put(B{Char.to_u32(d)}, put(B{37}, r)))
+
+# `tok.step`: one character of the text read
+def feed.esc(plus: Bool, +c: Char, esc: Esc, r: Read) -> Walk:
+  match esc:
+    case Plain{}:
+      feed.plain(plus, c, r)
+    case Pct{}:
+      feed.pct(plus, c, tok.hex(c), r)
+    case Pct1{d}:
+      feed.pct1(plus, d, c, tok.hex(c), r)
+
+# `tok.step`, from where the walk stands
+def feed(plus: Bool, +c: Char, w: Walk) -> Walk:
+  Walk{esc, r} = w
+  feed.esc(plus, c, esc, r)
+
+# the text read, the right way round, a sequence left open marked
+def read.end(r: Read) -> String:
+  Read{utf, out} = r
+  rev.onto(out, utf.end(utf))
+
+# what is left open of an escape is read as it stands (`tok.end`)
+def unquote.end(w: Walk) -> String:
+  Walk{esc, r} = w
+  match esc:
+    case Plain{}:
+      read.end(r)
+    case Pct{}:
+      read.end(put(B{37}, r))
+    case Pct1{d}:
+      read.end(put(B{Char.to_u32(d)}, put(B{37}, r)))
+
+def unquote.go(s: String, +plus: Bool, w: Walk) -> String:
+  match s:
+    case SNil{}:
+      unquote.end(w)
+    case SCon{+c, t}:
+      unquote.go(t, plus, feed(plus, c, w))
+
 # percent-decode a string, as urllib.parse.unquote
 def unquote(s: String) -> String:
-  utf.dec(toks(s, False{}, Plain{}), Idle{})
+  unquote.go(s, False{}, Walk{Plain{}, Read{Idle{}, ""}})
 
 # percent-decode a string with `+` as a space, as urllib.parse.unquote_plus
 def unquote.plus(s: String) -> String:
-  utf.dec(toks(s, True{}, Plain{}), Idle{})
+  unquote.go(s, True{}, Walk{Plain{}, Read{Idle{}, ""}})
 
 # --- quote_plus and urlencode ---
 # laws/QuotePlusWritesSpaces.bend, laws/UrlencodeJoinsPairs.bend
