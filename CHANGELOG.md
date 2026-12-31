@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.58.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.57.0...v0.58.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a HEAD the server refuses is answered without a body ([#164](https://github.com/Emerging-Patterns/ezhttp/issues/164)) ([a55cc9d](https://github.com/Emerging-Patterns/ezhttp/commit/a55cc9d232156e714b61d1c2d06e19dbb49e6d39))
+* a reply that ends its connection is not cut by what the client still sends ([#167](https://github.com/Emerging-Patterns/ezhttp/issues/167)) ([b5604cb](https://github.com/Emerging-Patterns/ezhttp/commit/b5604cb3f934b09e83fcb470ddd10906af3de584))
+
 ## [0.57.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.56.0...v0.57.0) (2026-12-31)
 
 
