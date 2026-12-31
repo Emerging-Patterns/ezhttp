@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.56.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.55.0...v0.56.0) (2026-12-31)
+
+
+### Features
+
+* a server with no end stops cleanly on SIGTERM and SIGINT ([#155](https://github.com/Emerging-Patterns/ezhttp/issues/155)) ([325a50b](https://github.com/Emerging-Patterns/ezhttp/commit/325a50b14321b1132014aeb0a7279a20df005d71))
+
+
+### Bug Fixes
+
+* a body in very many pieces no longer ends a JavaScript server ([#157](https://github.com/Emerging-Patterns/ezhttp/issues/157)) ([f46c460](https://github.com/Emerging-Patterns/ezhttp/commit/f46c460bbfa82bfea9242d17b299171aae310f15))
+* a long reply head no longer ends a JavaScript program that fetches ([#158](https://github.com/Emerging-Patterns/ezhttp/issues/158)) ([f1684a4](https://github.com/Emerging-Patterns/ezhttp/commit/f1684a4deceb1c8663548958ced824d4cddd6090))
+* a signal just after a server starts no longer kills it ([#160](https://github.com/Emerging-Patterns/ezhttp/issues/160)) ([7e47f50](https://github.com/Emerging-Patterns/ezhttp/commit/7e47f508f20c38977c038534827e32e9268960c7))
+* a stop no longer resets the clients that connect as it ends ([#159](https://github.com/Emerging-Patterns/ezhttp/issues/159)) ([e75e871](https://github.com/Emerging-Patterns/ezhttp/commit/e75e87136922bdf1733eb6797e84e59f44895b6b))
+
 ## [0.55.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.54.0...v0.55.0) (2026-12-31)
 
 
