@@ -1,5 +1,5 @@
-# ezhttp/src/limit: which of a server's two sizes of head this build takes.
-# The JavaScript build walks a request's text with calls that use up its
+# ezhttp/src/limit: whether this build takes only the smaller heads. The
+# JavaScript build walks a request's or a response's text with calls that use up its
 # stack, and a head of under 18000 octets ends the program; `step.narrow`
 # (src/step.bend) is what it is held to.
 #

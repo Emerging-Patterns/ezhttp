@@ -45,16 +45,21 @@ import ./wire.bend as Wire
 import ./wirespec.bend as Spec
 import ./redirect.bend as Redirect
 import ./packed.bend as Packed
+import ./limit.bend as Limit
 
 # an exchange's answer as a client Response, read by the request's method
 # (packed.bend packed.reply: interim 1xx heads skipped, no body for HEAD, 1xx,
 # 204 or 304); a failed exchange keeps its reason (wirespec.bend wire.failed)
-def http.answer(+method: String, a: Wire.Answer) -> Client.Response:
+def http.answer(
+  +method: String,
+  a: Wire.Answer,
+  narrow: U32
+) -> Client.Response:
   match a:
     case Wire.Failed{answer}:
       Client.Err{Spec.wire.failed(answer)}
     case Wire.Received{octets}:
-      Client.from.got(Packed.packed.reply(method, octets))
+      Client.from.got(Packed.packed.reply.within(method, octets, narrow))
 
 # an exchange as wirespec.bend wrote it, with the body's octets after it:
 # sent and read by its own method, or the URL's reason
@@ -64,8 +69,9 @@ def http.send(ex: Spec.Exchange, tail: Bytes.Bytes) -> IO(Client.Response):
       IO.pure(Client.Response, Client.Err{why})
     case Spec.Exchange{secure, host, port, +method, req}:
       do IO<Client.Response>:
+        narrow : U32 <- Limit.limit.narrow(0)
         a : Wire.Answer <- Wire.wire.talk(secure, host, port, method, req, tail)
-        return http.answer(method, a)
+        return http.answer(method, a, narrow)
 
 # an exchange for a body of this shape, sent with the body's octets
 def http.loc.shaped(
@@ -98,9 +104,10 @@ def http.send.timed(
       IO.pure(Client.Response, Client.Err{why})
     case Spec.Exchange{secure, host, port, +method, req}:
       do IO<Client.Response>:
+        narrow : U32 <- Limit.limit.narrow(0)
         a : Wire.Answer <- Wire.wire.talk.timed(secure, ms, host, port, method,
           req, tail)
-        return http.answer(method, a)
+        return http.answer(method, a, narrow)
 
 # a timed exchange for a body of this shape
 def client.timed.shaped(

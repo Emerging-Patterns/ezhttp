@@ -179,6 +179,25 @@ let
     bun server.js &
     python heads.py
     kill $!
+    cp ${./jsclient.py} client.py
+    cat > client.bend <<'EOF'
+    import Base
+    import ./main.bend as Http
+    import ./src/client.bend as Client
+
+    def show(res: Client.Response) -> IO(Unit):
+      match res:
+        case Client.Response{status, _headers, _reason, _bytes}:
+          IO.print("status " ++ U32.show(status))
+        case Client.Err{why}:
+          IO.print("failed " ++ why)
+
+    def main() -> IO(Unit):
+      IO.bind(Client.Response, Unit, Http.http.get("http://127.0.0.1:18872/"),
+        res => show(res))
+    EOF
+    bend client.bend -o client.js
+    python client.py
     touch $out
   '';
 

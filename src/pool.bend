@@ -31,6 +31,7 @@ import ./http.bend as Http
 import ./wire.bend as Wire
 import ./wirespec.bend as Spec
 import ./packed.bend as Packed
+import ./limit.bend as Limit
 import ./keep.bend as Keep
 import ./client.bend as Client
 
@@ -187,7 +188,9 @@ def pool.end(
     case Wire.Broken{_got, answer}:
       IO.pure(Client.Response, Client.Err{Spec.wire.failed(answer)})
     case Wire.Heard{octets, s}:
-      pool.read(Packed.packed.reply(method, octets), kept, origin, s)
+      IO.bind(U32, Client.Response, Limit.limit.narrow(0),
+        narrow => pool.read(Packed.packed.reply.within(method, octets, narrow),
+          kept, origin, s))
 
 # a kept connection lost, by a failure or a close: the exchange made again on
 # a new one, or its end
