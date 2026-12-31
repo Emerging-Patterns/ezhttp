@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.57.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.56.0...v0.57.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a reply says its length once, and the server says it ([#163](https://github.com/Emerging-Patterns/ezhttp/issues/163)) ([39d4c67](https://github.com/Emerging-Patterns/ezhttp/commit/39d4c67e8c1b2f462483d5c0cbb6da0e3ea0680d))
+* a reply to HEAD has the Content-Length the GET has ([#161](https://github.com/Emerging-Patterns/ezhttp/issues/161)) ([984de71](https://github.com/Emerging-Patterns/ezhttp/commit/984de714bddf2f15cb43d6fd6d08159509a05b2c))
+
 ## [0.56.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.55.0...v0.56.0) (2026-12-31)
 
 
