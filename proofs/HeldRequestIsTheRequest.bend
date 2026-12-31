@@ -157,6 +157,29 @@ def te_same(m, t, hs, te, lens, ok, after, body, n, e, e_short, e_take):
         Held.held.framed(Step.step.frame.clash(Http.clen.any(lens))), e,
         clash_not(Http.clen.any(lens)))
 
+# the same, once the target's parts are had
+law aimed_same:
+  for +m: String
+  for aimed: Http.Aimed
+  for +ls: List<&2, String>
+  for +after: String
+  for +body: String
+  for +n: Nat
+  for +e: {Held.Measured{n} == Held.held.framed(Step.step.frame(
+    Http.head.coding(ls), Http.head.values(ls, "content-length")))
+    : Held.Ahead}
+  for e_short: {Nat.is_lt(Http.octs.len(after), n) == False{} : Bool}
+  for e_take: {Http.octs.take(after, n) == body : String}
+  {D.with(Held.held.aimed(m, aimed), body)
+    == Http.ask.aimed(m, aimed, ls, after) : Http.Request}
+
+def aimed_same(m, aimed, ls, after, body, n, e, e_short, e_take):
+  match aimed:
+    case Http.Aimed{t, hs}:
+      +lens = Http.head.values(ls, "content-length")
+      te_same(m, t, hs, Http.head.coding(ls), lens, Http.clen.agree(lens),
+        after, body, n, e, e_short, e_take)
+
 law origin_same:
   for +m: String
   for +t: String
@@ -178,9 +201,8 @@ def origin_same(m, t, ls, ok, after, body, n, e, e_short, e_take):
     case False{}:
       {==}
     case True{}:
-      +lens = Http.head.values(ls, "content-length")
-      te_same(m, t, Http.head.list(ls), Http.head.coding(ls), lens,
-        Http.clen.agree(lens), after, body, n, e, e_short, e_take)
+      aimed_same(m, Http.target.taken(Http.target.origin(t), m, t,
+        Http.head.list(ls)), ls, after, body, n, e, e_short, e_take)
 
 law parts_same:
   for ps: List<&2, String>
@@ -227,7 +249,7 @@ def head_same(ls, fault, after, body, n, e, e_short, e_take):
     case Nil{} None{}:
       {==}
     case Con{+h, +t} None{}:
-      parts_same(String.split(h, ' '), h <> t, after, body, n, e, e_short,
+      parts_same(String.split(h, ' '), t, after, body, n, e, e_short,
         e_take)
 
 # --- what is left ---
@@ -321,14 +343,16 @@ law frame_of:
   for +n: Nat
   for +e: {Held.Measured{n} == Held.held.framed(Step.step.frame.head(fault, ls))
     : Held.Ahead}
-  {Held.Measured{n} == Held.held.framed(Step.step.frame(Http.head.coding(ls),
-    Http.head.values(ls, "content-length"))) : Held.Ahead}
+  {Held.Measured{n} == Held.held.framed(Step.step.frame(
+    Http.head.coding(Http.head.rest(ls)),
+    Http.head.values(Http.head.rest(ls), "content-length"))) : Held.Ahead}
 
 def frame_of(ls, fault, n, e):
   match fault:
     case Some{_why}:
       not_measured({Held.Measured{n} == Held.held.framed(Step.step.frame(
-        Http.head.coding(ls), Http.head.values(ls, "content-length")))
+        Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length")))
         : Held.Ahead}, n, Held.Alone{}, e, {==})
     case None{}:
       e
@@ -351,10 +375,11 @@ def next_same(bad, before, ls, after, left, n, e, e_skip):
       {==}
     case False{}:
       +version = Http.version.of(Http.first(ls))
-      +codings = Http.head.values(ls, "transfer-encoding")
-      +lens = Http.head.values(ls, "content-length")
+      +fields = Http.head.rest(ls)
+      +codings = Http.head.values(fields, "transfer-encoding")
+      +lens = Http.head.values(fields, "content-length")
       when_same(Bool.and(Next.next.asked(version,
-        Http.head.values(ls, "connection")), Next.next.clear(before)),
+        Http.head.values(fields, "connection")), Next.next.clear(before)),
         String.eq(version, "HTTP/1.0"),
         _u => Held.held.left(codings, lens, left),
         _u => Next.next.left(codings, lens, Next.next.most(), after),

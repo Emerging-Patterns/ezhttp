@@ -22,9 +22,10 @@ law none_ends:
   for +before: String
   for +ls: List<&2, String>
   for +after: String
-  for e: {None{} == Next.next.left(Http.head.values(ls, "transfer-encoding"),
-    Http.head.values(ls, "content-length"), Next.next.most(), after)
-    : Maybe<&2, String>}
+  for e: {None{} == Next.next.left(
+    Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+    Http.head.values(Http.head.rest(ls), "content-length"), Next.next.most(),
+    after) : Maybe<&2, String>}
   {Next.next.lined(before, ls, after) == Next.Ends{} : Next.Next}
 
 # LAW: nor after a head that is not clear

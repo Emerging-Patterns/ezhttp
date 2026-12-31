@@ -2,7 +2,7 @@
 # `bend PROOF.bend` prints exactly `ALL PROOFS CHECK` as its first line.
 import Base
 import ./LAWS.bend as Laws
-import ./proofs/AbsoluteFormTargetRejected.bend as PAbsoluteFormTargetRejected
+import ./proofs/AbsoluteFormTargetAccepted.bend as PAbsoluteFormTargetAccepted
 import ./proofs/AbsoluteLocationsResolve.bend as PAbsoluteLocationsResolve
 import ./proofs/AsciiTextNotDecodedAgain.bend as PAsciiTextNotDecodedAgain
 import ./proofs/BadRequestAnswers400.bend as PBadRequestAnswers400
@@ -89,6 +89,7 @@ import ./proofs/ErrnoNamesAreLinux.bend as PErrnoNamesAreLinux
 import ./proofs/ExactContentLengthBodyKept.bend as PExactContentLengthBodyKept
 import ./proofs/ExchangeCarriesMethod.bend as PExchangeCarriesMethod
 import ./proofs/FailedEffectsLoseConnection.bend as PFailedEffectsLoseConnection
+import ./proofs/FirstLineIsNoHeader.bend as PFirstLineIsNoHeader
 import ./proofs/HeadFaultReadOnce.bend as PHeadFaultReadOnce
 import ./proofs/HeadWalkedAsSpecified.bend as PHeadWalkedAsSpecified
 import ./proofs/HeaderLineCutAtItsColon.bend as PHeaderLineCutAtItsColon
@@ -129,6 +130,7 @@ import ./proofs/JoinedPiecesAreText.bend as PJoinedPiecesAreText
 import ./proofs/JsonStringIsTextBody.bend as PJsonStringIsTextBody
 import ./proofs/LocationResolvedBySort.bend as PLocationResolvedBySort
 import ./proofs/LocationSplitsAtQuery.bend as PLocationSplitsAtQuery
+import ./proofs/MethodIsAToken.bend as PMethodIsAToken
 import ./proofs/MethodTokensAreCaseSensitive.bend as PMethodTokensAreCaseSensitive
 import ./proofs/MissingFieldIsEmpty.bend as PMissingFieldIsEmpty
 import ./proofs/NamedReferencesLongestMatch.bend as PNamedReferencesLongestMatch
@@ -147,6 +149,7 @@ import ./proofs/OptionsRequestLine.bend as POptionsRequestLine
 import ./proofs/OriginFormKeepsQuery.bend as POriginFormKeepsQuery
 import ./proofs/OtherSchemesDefaultTo80.bend as POtherSchemesDefaultTo80
 import ./proofs/OtherStatusesStopChain.bend as POtherStatusesStopChain
+import ./proofs/OtherTargetFormsRejected.bend as POtherTargetFormsRejected
 import ./proofs/OversizedBodiesAreRefused.bend as POversizedBodiesAreRefused
 import ./proofs/OversizedHeadsAreRefused.bend as POversizedHeadsAreRefused
 import ./proofs/ParseQuerySplitsPairs.bend as PParseQuerySplitsPairs

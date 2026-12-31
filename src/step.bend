@@ -319,7 +319,8 @@ def step.frame.head(
     case Some{why}:
       Http.Bare{}
     case None{}:
-      step.frame(Http.head.coding(ls), Http.head.values(ls, "content-length"))
+      step.frame(Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length"))
 
 # the same, given the head's text too
 def step.frame.lined(before: String, +ls: List<&2, String>) -> Http.Frame:

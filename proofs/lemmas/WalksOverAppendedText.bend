@@ -1287,8 +1287,8 @@ def hd.step(_g, asked, ls, after, i, ih):
       ih(after)
     case False{}:
       hd.body(Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(ls))),
-        Http.head.coding(ls),
-        Http.head.values(ls, "content-length")), after)
+        Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length")), after)
 
 law hd.at:
   for +g: Nat
@@ -1409,8 +1409,8 @@ def hm.step(g, asked, raw, b, ls, after, i, s1, ih):
         Http.hear.more(Http.hear.go(g, asked, after), b), s1, ih(after))
     case False{}:
       +fr = Http.frame(Bool.or(asked, Http.status.bare(Http.status.of(ls))),
-        Http.head.coding(ls),
-        Http.head.values(ls, "content-length"))
+        Http.head.coding(Http.head.rest(ls)),
+        Http.head.values(Http.head.rest(ls), "content-length"))
       Equal.trans(Http.Hear, Http.hear.go(Nat.add(1n+g, String.length(b)), asked, raw ++ b),
           Http.hear.body(fr, after ++ b),
         Http.hear.more(Http.hear.body(fr, after), b), s1, hm.body(fr, after, b))

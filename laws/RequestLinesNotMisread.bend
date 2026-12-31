@@ -122,5 +122,5 @@ law fault_read:
   for el: {start <> ls == String.lines(before) : List<&2, String>}
   for e: {None{} == Http.head.fault(before) : Maybe<&2, String>}
   {Http.ask.cut(Http.Cut{before, body})
-    == Http.ask.parts(String.split(start, ' '), start <> ls, body)
+    == Http.ask.parts(String.split(start, ' '), ls, body)
     : Http.Request}

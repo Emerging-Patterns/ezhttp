@@ -91,10 +91,15 @@ def held.bare(req: Http.Request) -> Http.Request:
     case Http.Request{method, target, headers, _body}:
       Http.Request{method, target, headers, ""}
 
+# the request of a target that is one, without its body
+def held.aimed(method: String, aimed: Http.Aimed) -> Http.Request:
+  Http.Aimed{target, headers} = aimed
+  Http.Request{method, target, headers, ""}
+
 # the request of a head, once it is known whether its target is one
 def held.origin(
-  method: String,
-  target: String,
+  +method: String,
+  +target: String,
   ls: List<&2, String>,
   ok: Bool
 ) -> Http.Request:
@@ -102,7 +107,8 @@ def held.origin(
     case False{}:
       Http.Bad{"the request-target is not in origin-form"}
     case True{}:
-      Http.Request{method, target, Http.head.list(ls), ""}
+      held.aimed(method, Http.target.taken(Http.target.origin(target), method,
+        target, Http.head.list(ls)))
 
 # the same, given the words of its first line
 def held.parts(ps: List<&2, String>, ls: List<&2, String>) -> Http.Request:
@@ -122,7 +128,7 @@ def held.head(ls: List<&2, String>) -> Http.Request:
     case []:
       Http.Bad{"the request has no request line"}
     case +h <> +t:
-      held.parts(String.split(h, ' '), h <> t)
+      held.parts(String.split(h, ' '), t)
 
 # what is left after a body whose length the head gives: nothing that can be
 # told when it gives it more than once
@@ -149,8 +155,9 @@ def held.next(
       Next.Ends{}
     case False{}:
       Next.next.lined.by(before, ls,
-        _u => held.left(Http.head.values(ls, "transfer-encoding"),
-          Http.head.values(ls, "content-length"), left))
+        _u => held.left(
+          Http.head.values(Http.head.rest(ls), "transfer-encoding"),
+          Http.head.values(Http.head.rest(ls), "content-length"), left))
 
 # --- the request as the server has it ---
 

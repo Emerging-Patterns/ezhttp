@@ -29,20 +29,22 @@ def Laws.reply_interim(f, head, before, after, e):
 def Laws.reply_bare(f, head, before, after, e1, e2, n, e3):
   %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
-    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
-    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
-  %e3 : {Http.parse.to.bare(_, Http.head.lines(before))
-    == Http.Reply{n, Http.head.list(Http.head.lines(before)), ""} : Http.Reply}
+    == Http.Reply{n, Http.head.list(Http.head.rest(Http.head.lines(before))), ""} : Http.Reply}
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)),
+    Http.head.rest(Http.head.lines(before)), after, _)
+    == Http.Reply{n, Http.head.list(Http.head.rest(Http.head.lines(before))), ""} : Http.Reply}
+  %e3 : {Http.parse.to.bare(_, Http.head.rest(Http.head.lines(before)))
+    == Http.Reply{n, Http.head.list(Http.head.rest(Http.head.lines(before))), ""} : Http.Reply}
   {==}
 
 def Laws.reply_bare_none(f, head, before, after, e1, e2, e3):
   %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
     == Http.Torn{"the response has no status line"} : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)),
+    Http.head.rest(Http.head.lines(before)), after, _)
     == Http.Torn{"the response has no status line"} : Http.Reply}
-  %e3 : {Http.parse.to.bare(_, Http.head.lines(before))
+  %e3 : {Http.parse.to.bare(_, Http.head.rest(Http.head.lines(before)))
     == Http.Torn{"the response has no status line"} : Http.Reply}
   {==}
 
@@ -50,7 +52,8 @@ def Laws.reply_framed(f, head, before, after, e1, e2):
   %e1 : {Http.parse.to.step(head, Http.head.lines(before), Http.status.of(Http.head.lines(before)), after, _,
     cut => Http.parse.to.go(f, head, cut))
     == Http.parse.head(Http.head.lines(before), after) : Http.Reply}
-  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)), Http.head.lines(before), after, _)
+  %e2 : {Http.parse.to.final(Http.status.of(Http.head.lines(before)),
+    Http.head.rest(Http.head.lines(before)), after, _)
     == Http.parse.head(Http.head.lines(before), after) : Http.Reply}
   {==}
 
