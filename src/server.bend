@@ -47,6 +47,15 @@
 # else). What follows a request read as text is its text, turned back with
 # `from_string`, which keeps each character's octet.
 #
+# A plain head is read in one pass over its text (src/headscan.bend) and is
+# never split into lines: what comes after it, what is heard of it, whether it
+# is owed `100 Continue` and what is held with its body, chunked or not, are
+# what the lines would have given (laws/HeadReadInOnePass.bend). Trusted here
+# as for the other reading: that the octets cut are the ones the length counts,
+# those after them kept; and, where such a request ends some other way than
+# whole, that its head's text made again from its octets is the text it was.
+# Where the pass reads no head, its lines are read.
+#
 # Trusted, not proved: Base's `Chan.try_send` and `Chan.try_recv` with a
 # timeout of 0 answer at once, the first with `Ready` when the channel has
 # room, the second with `Ready` when the channel is closed, and every fork
@@ -136,6 +145,8 @@ import ./cors.bend as Cors
 import ./expect.bend as Expect
 import ./next.bend as Next
 import ./packed.bend as Packed
+import ./safe.bend as Safe
+import ./headscan.bend as Head
 import ./chunkscan.bend as Chunk
 import ./chunkline.bend as Line
 import ./step.bend as Step
@@ -520,6 +531,61 @@ def server.octets.short(
   server.taken(sock, Held.Told{Step.step.closed(raw), Step.step.old.text(raw),
     raw, raw})
 
+# a request whose head has arrived and whose body is awaited: held by its
+# head's lines, or by what the pass read of it (src/headscan.bend), with where
+# its body starts and how many octets its head gives it
+type Wanted is Data:  # noqa: L001 holds the loop's state, trusted here
+  Lined{want: Held.Want}
+  Passed{request: Head.Read, at: U32, size: Nat}
+
+# where its body starts
+def server.wanted.at(w: Wanted) -> U32:
+  match w:
+    case Lined{want}:
+      Held.Want{_before, _ls, at, _size} = want
+      at
+    case Passed{_r, at, _size}:
+      at
+
+# whether its body is among this many octets received
+def server.wanted.there(w: Wanted, have: Nat) -> Bool:
+  match w:
+    case Lined{want}:
+      Held.held.there(want, have)
+    case Passed{_r, at, size}:
+      Held.held.there(Held.Want{"", [], at, size}, have)
+
+# whether `100 Continue` is to be sent, `have` octets having arrived
+# (laws/HeadReadInOnePass.bend)
+def server.wanted.expect(w: Wanted, have: Nat) -> Bool:
+  match w:
+    case Lined{want}:
+      Expect.expect.held(want, have)
+    case Passed{r, at, _size}:
+      Safe.all.step(Nat.is_eq(have, U32.to_nat(at)), _u => Head.expects(r))
+
+# the text of its head and the blank line, `head` being its octets: made only
+# for a request that ends some other way than whole
+def server.wanted.read(w: Wanted, head: Bytes.Bytes) -> String:
+  match w:
+    case Lined{want}:
+      Held.held.read(want)
+    case Passed{_r, _at, _size}:
+      Http.head.open(Bytes.to_string(head)) ++ "\r\n\r\n"
+
+# what is held of it once its body, `body`, has arrived
+# (laws/HeadReadInOnePass.bend)
+def server.wanted.chunked(
+  w: Wanted,
+  body: Bytes.Bytes,
+  left: Maybe<&2, String>
+) -> Held.Held:
+  match w:
+    case Lined{want}:
+      Held.held.chunked.whole(want, body, left)
+    case Passed{r, _at, _size}:
+      Head.chunks(r, body, left)
+
 # a request whose body has been cut out, `more` octets from `end` on being
 # what is after it: kept in their octets, so that requests sent one after
 # another cost no more the more of them wait
@@ -535,18 +601,38 @@ def server.octets.cut(
   IO.pure(Socket & Taken, (sock,
     Taken{Held.held.whole(w, body, ""), Packed.packed.copy(b, end, more)}))
 
+# the body cut out of what arrived, `more` octets from `end` on being what is
+# after it, kept in their octets (laws/WhatFollowsIsHandedOn.bend)
+def server.read.cut(
+  sock: Socket,
+  r: Head.Read,
+  +end: U32,
+  +more: U32,
+  s: Bytes.Bytes & Bytes.Bytes
+) -> IO(Socket & Taken):
+  (b, body) = s
+  IO.pure(Socket & Taken,
+    (sock, Taken{Head.whole(r, body, ""), Packed.packed.copy(b, end, more)}))
+
 # a request whose body has all arrived, among `have` octets
 def server.octets.whole(
   sock: Socket,
-  w: Held.Want,
-  have: Nat,
+  w: Wanted,
+  +have: Nat,
   parts: List<&1, Bytes.Bytes>
 ) -> IO(Socket & Taken):
-  Held.Want{+before, +ls, +at, +size} = w
-  +n = U32.from_nat(size)
-  server.octets.cut(sock, Held.Want{before, ls, at, size}, U32.add(at, n),
-    U32.sub(U32.from_nat(have), U32.add(at, n)),
-    Bytes.slice(server.octets.join(parts), at, n))
+  match w:
+    case Lined{want}:
+      Held.Want{+before, +ls, +at, +size} = want
+      +n = U32.from_nat(size)
+      server.octets.cut(sock, Held.Want{before, ls, at, size}, U32.add(at, n),
+        U32.sub(U32.from_nat(have), U32.add(at, n)),
+        Bytes.slice(server.octets.join(parts), at, n))
+    case Passed{r, +at, size}:
+      +n = U32.from_nat(size)
+      server.read.cut(sock, r, U32.add(at, n),
+        U32.sub(U32.from_nat(have), U32.add(at, n)),
+        Bytes.slice(server.octets.join(parts), at, n))
 
 # octets that arrived: none once the peer has closed
 def server.octets.some(
@@ -563,9 +649,22 @@ def server.octets.some(
     case False{}:
       rest(sock)(Bytes.Bytes{n, words} <> parts)(n)
 
+# the text of the head of the request awaited, if one is, for a receive that
+# failed
+def server.octets.seen(
+  w: Maybe<&2, Wanted>,
+  parts: List<&1, Bytes.Bytes>
+) -> String:
+  match w:
+    case None{}:
+      ""
+    case Some{+q}:
+      server.wanted.read(q, Packed.packed.copy(server.octets.join(parts), 0,
+        U32.sub(server.wanted.at(q), 4)))
+
 # a receive's answer: a failure is judged by what has arrived
 def server.octets.got(
-  w: Maybe<&2, Held.Want>,
+  w: Maybe<&2, Wanted>,
   parts: List<&1, Bytes.Bytes>,
   t: Step.Time,
   r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
@@ -574,7 +673,8 @@ def server.octets.got(
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
-      server.told((sock, Step.step.heard(code, why, t)), Held.held.read.of(w))
+      server.told((sock, Step.step.heard(code, why, t)),
+        server.octets.seen(w, parts))
     case Done{(+n, words)}:
       server.octets.some(sock, parts, n, words, U32.is_eq(n, 0), rest)
 
@@ -583,7 +683,7 @@ def server.octets.got(
 def server.octets.body(
   fuel: Nat,
   sock: Socket,
-  +w: Held.Want,
+  +w: Wanted,
   parts: List<&1, Bytes.Bytes>,
   +t: Step.Time,
   there: Bool
@@ -601,17 +701,17 @@ def server.octets.body(
         r => server.octets.got(Some{w}, parts, t, r, s => ps => k =>
           +u = Step.step.time.heard(t, U32.to_nat(k))
           server.octets.body(f, s, w, ps, u,
-            Held.held.there(w, Step.step.time.octets(u)))))
+            server.wanted.there(w, Step.step.time.octets(u)))))
 
 # the same, once the head has arrived
 def server.octets.from(
   sock: Socket,
-  +w: Held.Want,
+  +w: Wanted,
   b: Bytes.Bytes,
   +t: Step.Time
 ) -> IO(Socket & Taken):
   server.octets.body(server.reads(), sock, w, [b], t,
-    Held.held.there(w, Step.step.time.octets(t)))
+    server.wanted.there(w, Step.step.time.octets(t)))
 
 # --- the head (RFC 9112 §2.1) ---
 
@@ -669,79 +769,82 @@ def server.head.alone(
 # what is kept beside where the body stands: its head, the client's time and
 # the limit on the body
 type Chunking is Type:  # noqa: L001 it holds the loop's state, trusted here
-  Chunking{want: Held.Want, time: Step.Time, most: Nat}
+  Chunking{want: Wanted, head: Bytes.Bytes, time: Step.Time, most: Nat}
 
 # the octets after the head
-def server.chunked.total(w: Held.Want, t: Step.Time) -> Nat:
-  Held.Want{_before, _ls, at, _size} = w
-  Nat.sub(Step.step.time.octets(t), U32.to_nat(at))
+def server.chunked.total(w: Wanted, t: Step.Time) -> Nat:
+  Nat.sub(Step.step.time.octets(t), U32.to_nat(server.wanted.at(w)))
 
 # the reply to a body over its size or with a line too long
 def server.chunked.refused(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
+  head: Bytes.Bytes,
   status: U32
 ) -> IO(Socket & Taken):
   server.told((sock, Step.Refused{Step.step.refuse.reply(status)}),
-    Held.held.read(w))
+    server.wanted.read(w, head))
 
 # the head, and `tail` of a body that is refused as the request's would be,
 # read as the follow reads them
 def server.chunked.torn(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
+  head: Bytes.Bytes,
   tail: String,
   t: Step.Time
 ) -> IO(Socket & Taken):
-  server.read.done(sock, [Held.held.read(w) ++ tail], t, 0n)
+  server.read.done(sock, [server.wanted.read(w, head) ++ tail], t, 0n)
 
 # nothing more will come, and what that makes of the body
 def server.chunked.ended(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
+  head: Bytes.Bytes,
   out: Bytes.Bytes,
   t: Step.Time,
   v: Held.Verdict
 ) -> IO(Socket & Taken):
   match v:
     case Held.Refuse{status}:
-      server.chunked.refused(sock, w, status)
+      server.chunked.refused(sock, w, head, status)
     case Held.Torn{tail}:
-      server.chunked.torn(sock, w, tail, t)
+      server.chunked.torn(sock, w, head, tail, t)
     case _:
-      server.taken(sock, Held.held.chunked.whole(w, out, None{}))
+      server.taken(sock, server.wanted.chunked(w, out, None{}))
 
 # nothing more will come: after the last chunk the body is there, its trailer
 # section cut off or not
 def server.chunked.over(
   sock: Socket,
-  +w: Held.Want,
+  +w: Wanted,
+  head: Bytes.Bytes,
   f: Chunk.Feed,
   +t: Step.Time,
   +most: Nat
 ) -> IO(Socket & Taken):
   Chunk.Feed{s, out, _walked, _plain, _stop} = f
   +total = server.chunked.total(w, t)
-  server.chunked.ended(sock, w, out, t,
+  server.chunked.ended(sock, w, head, out, t,
     Held.held.chunk.over(s, Step.step.large(most, total), total))
 
 # the octets after the body, kept as they are, when they may be taken as what
 # is next (laws/WhatFollowsIsHandedOn.bend)
 def server.chunked.left(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
   r: Bytes.Bytes & Bytes.Bytes,
   out: Bytes.Bytes,
   keep: Bool
 ) -> IO(Socket & Taken):
   (_b, rest) = r
-  IO.pure(Socket & Taken, (sock, Taken{Held.held.chunked.whole(w, out,
+  IO.pure(Socket & Taken, (sock, Taken{server.wanted.chunked(w, out,
     Held.held.chunk.left(keep, "")), rest}))
 
 # the whole body is there, ending at `stop` of the piece in hand
 def server.chunked.done(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
   r: Bytes.Bytes & U32,
   +stop: U32,
   out: Bytes.Bytes,
@@ -761,18 +864,18 @@ def server.chunked.judged(
   v: Held.Verdict,
   keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
 ) -> IO(Socket & Taken):
-  Chunking{w, t, most} = c
+  Chunking{w, head, t, most} = c
   Chunk.Feed{s, out, walked, +plain, stop} = f
   match v:
     case Held.Whole{clean}:
       server.chunked.done(sock, w, Bytes.length(piece), stop, out,
         Bool.and(clean, plain))
     case Held.Torn{tail}:
-      server.chunked.torn(sock, w, tail, t)
+      server.chunked.torn(sock, w, head, tail, t)
     case Held.Refuse{status}:
-      server.chunked.refused(sock, w, status)
+      server.chunked.refused(sock, w, head, status)
     case _:
-      keep(sock)(Chunking{w, t, most})(Chunk.Feed{s, out, walked, plain, stop})
+      keep(sock)(Chunking{w, head, t, most})(Chunk.Feed{s, out, walked, plain, stop})
 
 def server.chunked.look(
   sock: Socket,
@@ -780,11 +883,11 @@ def server.chunked.look(
   r: Chunk.Feed & Bytes.Bytes,
   keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
 ) -> IO(Socket & Taken):
-  Chunking{+w, +t, +most} = c
+  Chunking{+w, head, +t, +most} = c
   (f, piece) = r
   Chunk.Feed{+s, out, +walked, plain, stop} = f
   +total = server.chunked.total(w, t)
-  server.chunked.judged(sock, Chunking{w, t, most},
+  server.chunked.judged(sock, Chunking{w, head, t, most},
     Chunk.Feed{s, out, walked, plain, stop}, piece,
     Held.held.chunk.see(Step.step.large(most, U32.to_nat(walked)), s,
       Step.step.large(most, total), total), keep)
@@ -798,13 +901,13 @@ def server.chunked.some(
   closed: Bool,
   keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
 ) -> IO(Socket & Taken):
-  Chunking{w, +t, most} = c
+  Chunking{w, head, +t, most} = c
   match closed:
     case True{}:
-      server.chunked.over(sock, w, f, t, most)
+      server.chunked.over(sock, w, head, f, t, most)
     case False{}:
       server.chunked.look(sock,
-        Chunking{w, Step.step.time.heard(t, U32.to_nat(n)), most},
+        Chunking{w, head, Step.step.time.heard(t, U32.to_nat(n)), most},
         Chunk.feed(f, Bytes.Bytes{n, words}, 0), keep)
 
 def server.chunked.failed(
@@ -813,8 +916,9 @@ def server.chunked.failed(
   code: U32,
   why: String
 ) -> IO(Socket & Taken):
-  Chunking{w, t, _most} = c
-  server.told((sock, Step.step.heard(code, why, t)), Held.held.read(w))
+  Chunking{w, head, t, _most} = c
+  server.told((sock, Step.step.heard(code, why, t)),
+    server.wanted.read(w, head))
 
 def server.chunked.got(
   c: Chunking,
@@ -837,20 +941,21 @@ def server.chunked.go(
 ) -> IO(Socket & Taken):
   match fuel:
     case 0n:
-      Chunking{w, t, most} = c
-      server.chunked.over(sock, w, f, t, most)
+      Chunking{w, head, t, most} = c
+      server.chunked.over(sock, w, head, f, t, most)
     case 1n+n:
-      Chunking{w, +t, most} = c
+      Chunking{w, head, +t, most} = c
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
         Socket & Taken,
         server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
           server.octets.recv(sock, t)),
-        r => server.chunked.got(Chunking{w, t, most}, f, r,
+        r => server.chunked.got(Chunking{w, head, t, most}, f, r,
           s => d => g => server.chunked.go(n, s, d, g)))
 
 def server.chunked.first(
   sock: Socket,
-  w: Held.Want,
+  w: Wanted,
+  head: Bytes.Bytes,
   r: Chunk.Feed & Bytes.Bytes,
   +t: Step.Time,
   most: Nat,
@@ -858,7 +963,7 @@ def server.chunked.first(
 ) -> IO(Socket & Taken):
   (f, b) = r
   server.continue(Taken, sock, t, asks,
-    s => server.chunked.look(s, Chunking{w, t, most}, (f, b),
+    s => server.chunked.look(s, Chunking{w, head, t, most}, (f, b),
       s2 => c => g => server.chunked.go(server.reads(), s2, c, g)))
 
 def server.chunked.if(
@@ -875,7 +980,7 @@ def server.chunked.if(
       server.text.go(sock, Bytes.to_string(b), t, most)
     case True{}:
       +w = {Held.held.want(h, U32.add(i, 4), 1n) : Held.Want}
-      server.chunked.first(sock, w,
+      server.chunked.first(sock, Lined{w}, Bytes.new(0),
         Chunk.feed(Chunk.Feed{Line.scan.start(), Bytes.new(0), 0, True{}, 0}, b,
           U32.add(i, 4)), t, most,
         Expect.expect.held(w, Step.step.time.octets(t)))
@@ -884,7 +989,7 @@ def server.chunked.if(
 # when that is over the limit, else received
 def server.head.sized(
   sock: Socket,
-  w: Held.Want,
+  +w: Wanted,
   b: Bytes.Bytes,
   +t: Step.Time,
   asks: Bool,
@@ -893,7 +998,8 @@ def server.head.sized(
   match large:
     case True{}:
       server.told((sock, Step.Refused{Step.step.refuse.reply(413)}),
-        Held.held.read(w))
+        server.wanted.read(w, Packed.packed.copy(b, 0,
+          U32.sub(server.wanted.at(w), 4))))
     case False{}:
       server.continue(Taken, sock, t, asks,
         s => server.octets.from(s, w, b, t))
@@ -914,26 +1020,12 @@ def server.head.ahead(
         U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
     case Held.Measured{+size}:
       +w = {Held.held.want(h, U32.add(i, 4), size) : Held.Want}
-      server.head.sized(sock, w, b, t,
+      server.head.sized(sock, Lined{w}, b, t,
         Expect.expect.held(w, Step.step.time.octets(t)),
         Step.step.large(most, size))
     case Held.Followed{}:
       server.chunked.if(sock, h, i, b, t, most,
         Held.held.chunked(h))
-
-# a head's text and its lines
-def server.head.text(
-  sock: Socket,
-  +i: U32,
-  t: Step.Time,
-  r: Bytes.Bytes & String,
-  most: Nat
-) -> IO(Socket & Taken):
-  (b, text) = r
-  +before = Http.head.open(text)
-  +ls = String.lines(before)
-  +h = {Held.Head{before, ls, Http.head.fault.quick(before, ls)} : Held.Head}
-  server.head.ahead(sock, h, i, b, t, Held.held.ahead.of(h), most)
 
 # --- a head that has not ended, kept in its octets ---
 
@@ -963,6 +1055,135 @@ def server.unended.few(n: U32) -> U32:
 def server.unended.end(b: Bytes.Bytes, +n: U32) -> Bytes.Bytes & String:
   Packed.packed.text(b, U32.sub(n, server.unended.few(n)),
     server.unended.few(n))
+
+# the lines of a head's text, and what it is refused for
+def server.head.lines(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  r: Bytes.Bytes & String,
+  most: Nat
+) -> IO(Socket & Taken):
+  (b, text) = r
+  +before = Http.head.open(text)
+  +ls = String.lines(before)
+  +h = {Held.Head{before, ls, Http.head.fault.quick(before, ls)} : Held.Head}
+  server.head.ahead(sock, h, i, b, t, Held.held.ahead.of(h), most)
+
+# the request of a head read in one pass with nothing to wait for
+def server.read.alone(
+  sock: Socket,
+  r: Head.Read,
+  s: Bytes.Bytes & Bytes.Bytes
+) -> IO(Socket & Taken):
+  (b, rest) = s
+  +q = {r : Head.Read}
+  server.head.told(sock, Head.heard(q, ""), Head.old(q), b, rest)
+
+# a head's octets as text once more, for a reading that keeps it: the pass
+# takes the only one, as walking a text that is kept costs more
+def server.head.back(b: Bytes.Bytes, i: U32) -> Bytes.Bytes & String:
+  Packed.packed.text(b, 0, i)
+
+# a head the pass read, with a length over what one buffer holds: held as
+# src/held.bend has it, with nothing it is refused for
+# (laws/HeadReadInOnePass.bend)
+def server.head.known(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  r: Bytes.Bytes & String,
+  a: Held.Ahead,
+  most: Nat
+) -> IO(Socket & Taken):
+  (b, text) = r
+  +before = Http.head.open(text)
+  +h = {Held.Head{before, String.lines(before), None{}} : Held.Head}
+  server.head.ahead(sock, h, i, b, t, a, most)
+
+# a chunked request the pass read, its head's octets kept for an ending that
+# is not a whole body
+def server.read.chunked(
+  sock: Socket,
+  r: Head.Read,
+  +i: U32,
+  +t: Step.Time,
+  s: Bytes.Bytes & Bytes.Bytes,
+  most: Nat
+) -> IO(Socket & Taken):
+  (b, head) = s
+  +w = {Passed{r, U32.add(i, 4), 1n} : Wanted}
+  server.chunked.first(sock, w, head,
+    Chunk.feed(Chunk.Feed{Line.scan.start(), Bytes.new(0), 0, True{}, 0}, b,
+      U32.add(i, 4)), t, most,
+    server.wanted.expect(w, Step.step.time.octets(t)))
+
+# a head the pass read with something to follow: chunks, or a length over what
+# one buffer holds, which is left to the reading of its lines
+def server.read.followed(
+  sock: Socket,
+  r: Head.Read,
+  +i: U32,
+  +t: Step.Time,
+  b: Bytes.Bytes,
+  most: Nat,
+  chunked: Bool
+) -> IO(Socket & Taken):
+  match chunked:
+    case False{}:
+      server.head.known(sock, i, t, server.head.back(b, i), Held.Followed{},
+        most)
+    case True{}:
+      server.read.chunked(sock, r, i, t, Bytes.slice(b, 0, i), most)
+
+# what comes after a head read in one pass
+def server.read.ahead(
+  sock: Socket,
+  +r: Head.Read,
+  +i: U32,
+  +t: Step.Time,
+  b: Bytes.Bytes,
+  a: Held.Ahead,
+  +most: Nat
+) -> IO(Socket & Taken):
+  match a:
+    case Held.Alone{}:
+      server.read.alone(sock, r, Bytes.slice(b, U32.add(i, 4),
+        U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
+    case Held.Measured{+size}:
+      +w = {Passed{r, U32.add(i, 4), size} : Wanted}
+      server.head.sized(sock, w, b, t,
+        server.wanted.expect(w, Step.step.time.octets(t)),
+        Step.step.large(most, size))
+    case Held.Followed{}:
+      server.read.followed(sock, r, i, t, b, most, Head.chunked(r))
+
+# a head read in one pass, when it is a plain one
+# (laws/HeadReadInOnePass.bend), else by its lines
+def server.head.read(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  b: Bytes.Bytes,
+  m: Maybe<&2, Head.Read>,
+  most: Nat
+) -> IO(Socket & Taken):
+  match m:
+    case None{}:
+      server.head.lines(sock, i, t, server.head.back(b, i), most)
+    case Some{+q}:
+      server.read.ahead(sock, q, i, t, b, Head.ahead(q), most)
+
+# a head's text, the buffer kept
+def server.head.text(
+  sock: Socket,
+  +i: U32,
+  t: Step.Time,
+  r: Bytes.Bytes & String,
+  most: Nat
+) -> IO(Socket & Taken):
+  (b, text) = r
+  server.head.read(sock, i, t, b, Head.read(Http.head.open(text)), most)
 
 # a head's blank line `i` octets in: the head is read, unless it ends too far in
 # (laws/HeadSearchedInItsOctets.bend), when all of it is read as text and
