@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.52.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.51.0...v0.52.0) (2026-12-31)
+
+
+### Features
+
+* a serve can adorn the replies the server writes itself ([#147](https://github.com/Emerging-Patterns/ezhttp/issues/147)) ([cb01abb](https://github.com/Emerging-Patterns/ezhttp/commit/cb01abbab2ce8fe270aade4e051143498474b8cd))
+
 ## [0.51.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.50.0...v0.51.0) (2026-12-31)
 
 
