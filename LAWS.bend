@@ -287,4 +287,5 @@ import ./laws/ConnectionsMakeRoom.bend as ConnectionsMakeRoom
 import ./laws/IdleConnectionIsClosed.bend as IdleConnectionIsClosed
 import ./laws/ReplyEndsWhereItSays.bend as ReplyEndsWhereItSays
 import ./laws/RequestsTakenInTurn.bend as RequestsTakenInTurn
+import ./laws/WhatFollowsIsHandedOn.bend as WhatFollowsIsHandedOn
 import ./laws/UnclearRequestEndsConnection.bend as UnclearRequestEndsConnection
