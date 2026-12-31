@@ -38,6 +38,12 @@ def Laws.done_as_asked(old, method, target, headers, body):
 def Laws.lingers_unless_quiet(done, short, waits):
   {==}
 
+def Laws.short_at_an_end(body):
+  {==}
+
+def Laws.not_looked_at_going_on(old, left, body):
+  {==}
+
 def Laws.each_wait(spent):
   min_left(1000n, Nat.sub(5000n, spent))
 
