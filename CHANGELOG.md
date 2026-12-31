@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.59.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.58.0...v0.59.0) (2026-12-31)
+
+
+### Features
+
+* http.idle.within names how long an idle connection is kept ([#171](https://github.com/Emerging-Patterns/ezhttp/issues/171)) ([603ebdb](https://github.com/Emerging-Patterns/ezhttp/commit/603ebdb41056cf5523c5dfa8ad80df7b6dced563))
+
+
+### Bug Fixes
+
+* a refused request with a long body no longer ends a JavaScript build ([#172](https://github.com/Emerging-Patterns/ezhttp/issues/172)) ([d35ef44](https://github.com/Emerging-Patterns/ezhttp/commit/d35ef44d90acee2ec07b6df9be1892de9bf959a2))
+
+
+### Performance Improvements
+
+* a chunked body is read off its octets, never as text ([#169](https://github.com/Emerging-Patterns/ezhttp/issues/169)) ([1e50dda](https://github.com/Emerging-Patterns/ezhttp/commit/1e50dda0405dfd127c89fad513ee04af67605925))
+
 ## [0.58.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.57.0...v0.58.0) (2026-12-31)
 
 
