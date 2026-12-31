@@ -27,12 +27,29 @@ def fields(name, unit, head):
     return base + rep(unit, head - len(base) - 4) + b"\r\n\r\n"
 
 
+# a head that is refused, and a long body nothing reads: the method of such a
+# request was read by splitting all of it into lines
+def refused(line, name):
+    return line + b"\r\n" + END + name + b"\r\n\r\n" + b"z" * 100000
+
+
 def chunked(chunks):
     head = b"POST /c HTTP/1.1\r\n" + END + b"Transfer-Encoding: chunked\r\n\r\n"
     return head + chunks + b"0\r\n\r\n"
 
 
 CASES = [
+    ("a coding that is not chunked",
+     refused(b"POST /c HTTP/1.1", b"Transfer-Encoding: gzip"), 400),
+    ("a length that is no number",
+     refused(b"POST /c HTTP/1.1", b"Content-Length: x"), 400),
+    ("a length and a coding", refused(
+        b"POST /c HTTP/1.1",
+        b"Content-Length: 3\r\nTransfer-Encoding: chunked"), 400),
+    ("a HEAD refused", refused(b"HEAD /c HTTP/1.1", b"Content-Length: x"),
+     400),
+    ("blank lines first",
+     b"\r\n" * 50000 + b"GET /x HTTP/1.1\r\n" + END + b"\r\n", 400),
     ("very many chunks", chunked(b"1\r\nx\r\n" * 10000), 200),
     ("a long chunk extension", chunked(b"1;" + b"a" * 60000 + b"\r\nx\r\n"), 200),
     ("a long segment", filled(target(b"/", b"a")), 200),
