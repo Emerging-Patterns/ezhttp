@@ -15,6 +15,7 @@
 # head's lines holds of the request)
 import Base
 import ../src/http.bend as Http
+import ../src/url.bend as Url
 import ./defs/CharacterAbsent.bend as Absent
 import ./defs/CharactersFrom.bend as From
 import ./defs/HeadRefused.bend as R
@@ -46,6 +47,14 @@ law version_read_last:
   for +er: {True{} == Absent.avoids(version, '\r') : Bool}
   {Http.version.of(method ++ SCon{' ', target ++ SCon{' ', version}})
     == version : String}
+
+# --- which characters a name is made of ---
+
+# LAW (RFC 3986 §2.2, §2.3): a character is one a name may hold, told by its
+# code, exactly when it is one of those written out in http.host.plain
+law name_chars:
+  for c: Char
+  {Http.host.plain.has(c) == Url.holds(Http.host.plain(), c) : Bool}
 
 # --- which heads are refused ---
 

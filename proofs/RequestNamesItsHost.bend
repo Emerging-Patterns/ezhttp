@@ -13,7 +13,11 @@ import ./SplitAtCharacter.bend as PSplit
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/EqualMeansOne.bend as One
 import ./lemmas/HeadRefusals.bend as Ref
+import ./lemmas/HostPlain.bend as Plain
 import ./lemmas/SafeText.bend as M2
+
+def Laws.name_chars(c):
+  Plain.has_is(c)
 
 # --- which version a request line names ---
 
@@ -366,6 +370,10 @@ law char_plain:
   {Http.host.char(h) == Http.Plain{} : Http.HostChar}
 
 def char_plain(h, e):
+  %Equal.sym(Bool, Http.host.plain.has(h), Url.holds(Http.host.plain(), h),
+    Plain.has_is(h))
+    : {Http.host.char.of(Char.is_eq(h, '%'), Char.is_eq(h, ':'), _)
+      == Http.Plain{} : Http.HostChar}
   %Equal.sym(Bool, Char.is_eq(h, '%'), False{},
     apart(Chars.name(), h, '%', False{}, e, {==}))
     : {Http.host.char.of(_, Char.is_eq(h, ':'), Url.holds(Http.host.plain(), h))
@@ -386,6 +394,10 @@ law char_alien:
   {Http.host.char(c) == Http.Alien{} : Http.HostChar}
 
 def char_alien(c, e):
+  %Equal.sym(Bool, Http.host.plain.has(c), Url.holds(Http.host.plain(), c),
+    Plain.has_is(c))
+    : {Http.host.char.of(Char.is_eq(c, '%'), Char.is_eq(c, ':'), _)
+      == Http.Alien{} : Http.HostChar}
   %Equal.sym(Bool, Char.is_eq(c, '%'), False{},
     apart(Chars.any(), c, '%', True{}, e, {==}))
     : {Http.host.char.of(_, Char.is_eq(c, ':'), Url.holds(Http.host.plain(), c))

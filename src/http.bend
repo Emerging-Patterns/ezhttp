@@ -2351,10 +2351,36 @@ def host.char.of(percent: Bool, colon: Bool, plain: Bool) -> HostChar:
     case False{} False{} False{}:
       Alien{}
 
+# whether a code of 126 or under is one of host.plain's: the ranges and single
+# codes of those characters, the common ones first
+def host.plain.of(+c: U32) -> Bool:
+  Bool.or(Bool.and(U32.is_ge(c, 97), U32.is_le(c, 122)),
+    Bool.or(Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57)),
+    Bool.or(U32.is_eq(c, 46),
+    Bool.or(U32.is_eq(c, 45),
+    Bool.or(Bool.and(U32.is_ge(c, 65), U32.is_le(c, 90)),
+    Bool.or(Bool.and(U32.is_ge(c, 38), U32.is_le(c, 44)),
+    Bool.or(U32.is_eq(c, 95),
+    Bool.or(U32.is_eq(c, 126),
+    Bool.or(U32.is_eq(c, 33),
+    Bool.or(U32.is_eq(c, 36),
+    Bool.or(U32.is_eq(c, 59), U32.is_eq(c, 61))))))))))))
+
+# whether a code is one of host.plain's; none over 126, the highest of them
+def host.plain.code(+c: U32) -> Bool:
+  Bool.and(U32.is_le(c, 126), host.plain.of(c))
+
+# whether host.plain holds a character, by its code and with no walk of the
+# text (laws/RequestNamesItsHost.bend)
+def host.plain.has(c: Char) -> Bool:
+  match c:
+    case Chr{x}:
+      host.plain.code(x)
+
 # what a character of a Host value is
 def host.char(+c: Char) -> HostChar:
   host.char.of(Char.is_eq(c, '%'), Char.is_eq(c, ':'),
-    Url.holds(host.plain(), c))
+    host.plain.has(c))
 
 # whether a text is digits, or empty: what may follow a host's `:`
 def host.digits(s: String) -> Bool:
