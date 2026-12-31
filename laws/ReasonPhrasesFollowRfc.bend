@@ -5,7 +5,7 @@
 # `Permanent Redirect`, 400 `Bad Request`, 401 `Unauthorized`, 403
 # `Forbidden`, 404 `Not Found`, 405 `Method Not Allowed`, 408
 # `Request Timeout`, 409 `Conflict`, 410 `Gone`, 413 `Content Too Large`,
-# 415 `Unsupported Media Type`, 422 `Unprocessable Content`, 429 `Too Many
+# 414 `URI Too Long`, 415 `Unsupported Media Type`, 422 `Unprocessable Content`, 429 `Too Many
 # Requests`, 431 `Request Header Fields Too Large`, 500 `Internal Server Error`, 501 `Not Implemented`, 502 `Bad
 # Gateway`, 503 `Service Unavailable`, 504 `Gateway Timeout`; for every other
 # status it is empty.
@@ -45,7 +45,8 @@ def phrases() -> List<&2, Http.Phrase>:
     Http.P{404, "Not Found"}, Http.P{405, "Method Not Allowed"},
     Http.P{408, "Request Timeout"},
     Http.P{409, "Conflict"}, Http.P{410, "Gone"},
-    Http.P{413, "Content Too Large"}, Http.P{415, "Unsupported Media Type"},
+    Http.P{413, "Content Too Large"}, Http.P{414, "URI Too Long"},
+    Http.P{415, "Unsupported Media Type"},
     Http.P{422, "Unprocessable Content"}, Http.P{429, "Too Many Requests"},
     Http.P{431, "Request Header Fields Too Large"},
     Http.P{500, "Internal Server Error"}, Http.P{501, "Not Implemented"},

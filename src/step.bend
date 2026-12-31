@@ -578,6 +578,50 @@ def step.head.most() -> Nat:
 def step.head.past(i: Nat) -> Bool:
   Nat.is_lt(65532n, i)
 
+# --- the smaller sizes of the JavaScript build
+# (laws/JavaScriptHeadsAreSmaller.bend) ---
+
+# whether a head that ends `i` octets in may be over one of them: with its
+# blank line it is over 4096 octets
+def step.narrow.asks(i: Nat) -> Bool:
+  Nat.is_lt(4092n, i)
+
+# the status for a line of more than 4096 octets
+def step.narrow.line(long: Bool) -> Maybe<&2, U32>:
+  match long:
+    case True{}:
+      Some{414}
+    case False{}:
+      None{}
+
+# the status for a head of more than 8192 octets, else for its line
+def step.narrow.sizes(big: Bool, line: Nat) -> Maybe<&2, U32>:
+  match big:
+    case True{}:
+      Some{431}
+    case False{}:
+      step.narrow.line(Nat.is_lt(4096n, line))
+
+# what a build refuses a head for: nothing unless it is narrow
+def step.narrow(narrow: Bool, head: Nat, line: Nat) -> Maybe<&2, U32>:
+  match narrow:
+    case False{}:
+      None{}
+    case True{}:
+      step.narrow.sizes(Nat.is_lt(8192n, head), line)
+
+# what the reply to a head refused so says
+def step.narrow.why(long: Bool) -> String:
+  match long:
+    case True{}:
+      "the request line is over 4096 octets"
+    case False{}:
+      "the request head is over 8192 octets"
+
+# the reply to a head refused so
+def step.narrow.reply(+status: U32) -> Http.Reply:
+  Http.Reply{status, [], step.narrow.why(U32.is_eq(status, 414))}
+
 # the status of a request with a line that is too long, when it has one
 def step.refuse.when(long: Bool) -> Maybe<&2, U32>:
   match long:

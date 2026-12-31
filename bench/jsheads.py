@@ -1,0 +1,87 @@
+# Heads that ended a JavaScript server, and those at the sizes it takes, sent
+# to one serving on 127.0.0.1:3000. It must answer each with the status named
+# and still be there for the next.
+import socket
+import sys
+import time
+
+END = b"Host: h\r\nConnection: close\r\n"
+
+
+def rep(unit, n):
+    return (unit * (n // len(unit) + 1))[:n]
+
+
+def target(prefix, unit, line=4096):
+    n = line - len(b"GET " + prefix + b" HTTP/1.1")
+    return b"GET " + prefix + rep(unit, n)
+
+
+def filled(start, head=8190):
+    base = start + b" HTTP/1.1\r\n" + END + b"X-Pad: "
+    return base + b"a" * (head - len(base) - 4) + b"\r\n\r\n"
+
+
+def fields(name, unit, head):
+    base = b"GET /x HTTP/1.1\r\n" + END + name
+    return base + rep(unit, head - len(base) - 4) + b"\r\n\r\n"
+
+
+CASES = [
+    ("a long segment", filled(target(b"/", b"a")), 200),
+    ("escapes in the path", filled(target(b"/", b"%41")), 200),
+    ("escapes in the query", filled(target(b"/x?q=", b"%C3%A9")), 200),
+    ("a field", fields(b"X: ", b"a", 8192), 200),
+    ("a cookie", fields(b"Cookie: ", b";=", 8192), 200),
+    ("a list", fields(b"Connection: close\r\nVary: ", b"a,", 8192), 200),
+    ("a long line", filled(target(b"/", b"a", 4097)), 414),
+    ("a long head", fields(b"X: ", b"a", 8193), 431),
+    ("a head that killed it", fields(b"X: ", b"a", 40000), 431),
+    ("a line that killed it", filled(target(b"/", b"a", 30000), 30100), 431),
+    ("a head over 65536", fields(b"X: ", b"a", 70000), 431),
+    ("a head with no end", b"GET /x HTTP/1.1\r\nX: " + b"a" * 100000, 431),
+]
+
+
+def connect():
+    for _ in range(200):
+        try:
+            return socket.create_connection(("127.0.0.1", 3000), timeout=30)
+        except OSError:
+            time.sleep(0.1)
+    sys.exit("no server")
+
+
+def ask(data, step):
+    s = connect()
+    got = b""
+    try:
+        for i in range(0, len(data), step):
+            s.sendall(data[i:i + step])
+            if step < len(data):
+                time.sleep(0.002)
+    except OSError:
+        pass
+    try:
+        while True:
+            x = s.recv(65536)
+            if not x:
+                break
+            got += x
+    except OSError:
+        pass
+    s.close()
+    return got[9:12].decode("latin1")
+
+
+failed = 0
+for name, data, want in CASES:
+    for step in (len(data), 1000):
+        status = ask(data, step)
+        if status != str(want):
+            print(f"{name}, {len(data)} octets in {step}s: {status!r}, not {want}")
+            failed += 1
+if ask(filled(b"GET /last"), 1 << 20) != "200":
+    print("the server is gone")
+    failed += 1
+sys.exit(1 if failed else 0)

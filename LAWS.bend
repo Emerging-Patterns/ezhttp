@@ -31,7 +31,8 @@
 # laws/CacheReadsKnownDirectives.bend).
 #
 # ezhttp's foreign code is behind src/wire.bend, src/nodelay.bend,
-# src/log.bend, src/fetch.bend, src/pool.bend and src/server.bend, and so
+# src/log.bend, src/limit.bend, src/fetch.bend, src/pool.bend and
+# src/server.bend, and so
 # behind main.bend. A proof that loads any of them fails. No other file in src/ has foreign code,
 # and these laws load every one of those.
 #
@@ -129,6 +130,7 @@ import ./laws/FirstLineIsNoHeader.bend as FirstLineIsNoHeader
 import ./laws/HeadFaultReadOnce.bend as HeadFaultReadOnce
 import ./laws/HeadWalkedAsSpecified.bend as HeadWalkedAsSpecified
 import ./laws/HeaderLineCutAtItsColon.bend as HeaderLineCutAtItsColon
+import ./laws/JavaScriptHeadsAreSmaller.bend as JavaScriptHeadsAreSmaller
 import ./laws/KeptConnectionIsOneServers.bend as KeptConnectionIsOneServers
 import ./laws/KeptGetIsAGet.bend as KeptGetIsAGet
 import ./laws/KeptOnlyWhenReadExactly.bend as KeptOnlyWhenReadExactly
