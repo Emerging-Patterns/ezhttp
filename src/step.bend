@@ -450,6 +450,11 @@ type Accept<-A: Type> is Type:
   Idle{}
   Missed{line: String}
 
+# how long, in ms, a connection may be idle: from a reply until the next
+# request begins
+def step.idle.most() -> Nat:
+  75000n
+
 # what the accept loops hand each fork: the slots a concurrency limit
 # allows and whether there is one (`limited`), and the channel a fork says
 # it is done on and whether a loop waits for it (`tracked`), how long a
@@ -458,7 +463,7 @@ type Accept<-A: Type> is Type:
 # may have (`most`, 0: no limit)
 type Pool is Data:
   Pool{slots: Chan(Unit), limited: Bool, done: Chan(Unit), tracked: Bool,
-    wait: Nat, open: Chan(Unit), most: Nat}
+    wait: Nat, open: Chan(Unit), most: Nat, idle: Nat}
 
 # the pool of a serve of at most `max` connections at once: limited unless
 # `max` is 0, its forks joined on `done` (laws/MaxZeroIsNoLimit.bend)
@@ -470,49 +475,66 @@ def step.pool(
   wait: U32,
   open: Chan(Unit)
 ) -> Pool:
-  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait), open, 0n}
+  Pool{slots, U32.is_ne(max, 0), done, tracked, U32.to_nat(wait), open, 0n,
+    step.idle.most()}
 
 # the same pool with a limit on bodies (laws/OversizedBodiesAreRefused.bend)
 def step.pool.within(pool: Pool, most: U32) -> Pool:
-  Pool{slots, limited, done, tracked, wait, open, _none} = pool
-  Pool{slots, limited, done, tracked, wait, open, U32.to_nat(most)}
+  Pool{slots, limited, done, tracked, wait, open, _none, idle} = pool
+  Pool{slots, limited, done, tracked, wait, open, U32.to_nat(most), idle}
 
 # the most octets a pool's forks take of a body (0: no limit)
 def step.pool.most(pool: Pool) -> Nat:
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   most
 
 # the pool of a connection that no loop of ours accepted: it takes no slot,
 # nobody waits for it, and `open`, which its caller leaves open, stays so
 # (laws/ConnectionsMakeRoom.bend)
 def step.pool.alone(+open: Chan(Unit), wait: Nat) -> Pool:
-  Pool{open, False{}, open, False{}, wait, open, 0n}
+  Pool{open, False{}, open, False{}, wait, open, 0n, step.idle.most()}
 
 # whether a pool's forks take a slot
 def step.pool.limited(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   limited
 
 # the channel a pool's forks say they are done on
 def step.pool.done(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   done
 
 # how long a pool's forks give a client, in ms (0: no limit)
 def step.pool.wait(pool: Pool) -> Nat:
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   wait
 
 # the channel that is open for as long as a pool's loop accepts connections
 def step.pool.open(pool: Pool) -> Chan(Unit):
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   open
 
 # whether an idle connection may be asked to end before its time is over: a
 # slot may be wanted, or the loop may be waiting for it
 def step.pool.asks(pool: Pool) -> Bool:
-  Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   Bool.or(limited, tracked)
+
+# how long a pool's forks keep an idle connection, in ms
+def step.pool.idle(pool: Pool) -> Nat:
+  Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
+  idle
+
+# an idle time no longer than a receive takes
+def step.idle.cut(+ms: U32) -> U32:
+  Bool.pick(U32, U32.is_le(ms, 2147483647), ms, 2147483647)
+
+# the same pool with the idle time a program named
+# (laws/IdleConnectionIsClosed.bend)
+def step.pool.idling(pool: Pool, ms: U32) -> Pool:
+  Pool{slots, limited, done, tracked, wait, open, most, _old} = pool
+  Pool{slots, limited, done, tracked, wait, open, most,
+    U32.to_nat(step.idle.cut(ms))}
 
 # a failed accept once it is known whether its deadline passed
 def step.missed(-A: Type, +why: String, late: Bool) -> Accept<A>:
@@ -1576,11 +1598,6 @@ def step.lingers(done: Bool, short: Bool, waits: Bool) -> Bool:
 
 # --- between two requests (laws/IdleConnectionIsClosed.bend) ---
 
-# how long, in ms, a connection may be idle: from a reply until the next
-# request begins
-def step.idle.most() -> Nat:
-  75000n
-
 # how often, in ms, an idle connection that may be asked to end looks whether
 # it is
 def step.idle.look() -> Nat:
@@ -1636,6 +1653,15 @@ def step.woke(res: Result<&1, &1, U32 & String, String>) -> Woke:
 # next connection would wait for one
 def step.leaves(closing: Bool, full: Bool) -> Bool:
   Bool.or(closing, full)
+
+# the same for a serve that keeps idle connections `idle` ms: with 0, every
+# connection ends
+def step.leaves.idle(idle: Nat, leaves: Bool) -> Bool:
+  match idle:
+    case 0n:
+      True{}
+    case 1n+_less:
+      leaves
 
 # --- stopping on a signal ---
 

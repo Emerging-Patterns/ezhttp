@@ -101,6 +101,39 @@ def Laws.idle_within(spent, left, look, asks):
 def Laws.idle_looks(most, look, spent):
   min_left(look, Nat.sub(most, spent))
 
+def Laws.idle_whole(most, look):
+  match most:
+    case 0n:
+      {==}
+    case 1n+p:
+      {==}
+
+# --- the time a serve is given ---
+
+def Laws.named_time(pool, ms):
+  match pool:
+    case Step.Pool{slots, limited, done, tracked, wait, open, most, idle}:
+      {==}
+
+def Laws.time_taken(ms, e):
+  %e : {Bool.pick(U32, _, ms, 2147483647) == ms : U32}
+  {==}
+
+def Laws.time_cut(ms, e):
+  %e : {Bool.pick(U32, _, ms, 2147483647) == 2147483647 : U32}
+  {==}
+
+def Laws.time_only(pool, ms):
+  match pool:
+    case Step.Pool{slots, limited, done, tracked, wait, open, most, idle}:
+      ({==}, ({==}, ({==}, ({==}, ({==}, {==})))))
+
+def Laws.none_kept(leaves):
+  {==}
+
+def Laws.some_kept(less, leaves):
+  {==}
+
 # --- the receive ---
 
 def Laws.woke_still(why):

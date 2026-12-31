@@ -14,6 +14,7 @@ import ./src/fetch.bend as Fetch
 import ./src/pool.bend as Pool
 import ./src/server.bend as Server
 import ./src/stop.bend as Stop
+import ./src/idle.bend as Idle
 import ./src/cookie.bend as Cookie
 import ./src/cache.bend as Cache
 import ./src/cors.bend as Cors
@@ -411,6 +412,12 @@ def http.serve_io(
 # (docs/reference.md; laws/StopsAreBounded.bend)
 def http.stop.within(ms: U32) -> IO(Unit):
   Stop.stop.limit(ms)
+
+# how long an idle connection is kept, for the serves that start from now on:
+# 75000 ms unless named here. 0: every reply ends its connection and says so.
+# Over 2147483647 is that (docs/reference.md; laws/IdleConnectionIsClosed.bend)
+def http.idle.within(ms: U32) -> IO(Unit):
+  Idle.idle.within(ms)
 
 # listen on host:port and serve with an IO handler until the process is told
 # to stop

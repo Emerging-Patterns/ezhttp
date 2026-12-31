@@ -136,6 +136,7 @@ import ./chunkline.bend as Line
 import ./step.bend as Step
 import ./stop.bend as Stop
 import ./shut.bend as Shut
+import ./idle.bend as Idle
 import ./wirespec.bend as Spec
 
 # what the handler of an octets serve gets: a request, its head as text
@@ -182,10 +183,6 @@ def server.client.ms() -> U32:
 # the most requests one connection carries
 def server.requests() -> Nat:
   4294967295n
-
-# the most receives an idle connection makes, each of 1 ms at least
-def server.looks() -> Nat:
-  10000n
 
 # how many idle accepts in a row a limited serve allows before it stops
 def server.idles() -> Nat:
@@ -1611,10 +1608,10 @@ def server.full(+slots: Chan(Unit), limited: Bool) -> IO(Bool):
 # whether a connection that could go on ends instead
 # (laws/ConnectionsMakeRoom.bend)
 def server.leaves(+pool: Step.Pool) -> IO(Bool):
-  Step.Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Step.Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   IO.bind(Bool, Bool, server.closing(open, tracked),
     c => IO.bind(Bool, Bool, server.full(slots, limited),
-      f => IO.pure(Bool, Step.step.leaves(c, f))))
+      f => IO.pure(Bool, Step.step.leaves.idle(idle, Step.step.leaves(c, f)))))
 
 # what comes after a reply, just before it is written
 def server.settle(+pool: Step.Pool, n: Next.Next) -> IO(Next.Next):
@@ -1871,7 +1868,7 @@ def server.idle.go(
     case 0n:
       IO.pure(Socket & Maybe<&1, Bytes.Bytes>, (sock, None{}))
     case 1n+f:
-      +ms = Step.step.idle.ms(Step.step.idle.most(), Step.step.idle.look(),
+      +ms = Step.step.idle.ms(Step.step.pool.idle(pool), Step.step.idle.look(),
         Step.step.pool.asks(pool), spent)
       server.idle.recv(sock, ms, s =>
         IO.bind(Bool, Socket & Maybe<&1, Bytes.Bytes>, server.leaves(pool),
@@ -1914,7 +1911,7 @@ def server.next(
     case True{}:
       server.turn(Socket & Held.Held,
         IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
-          server.idle.go(server.looks(), sock, pool, 0n),
+          server.idle.go(Step.step.pool.idle(pool), sock, pool, 0n),
           r => server.woke(Step.step.pool.wait(pool), r,
             Step.step.pool.most(pool))))
 
@@ -1955,6 +1952,12 @@ def server.conn.of(
       server.read(s, Step.step.pool.wait(pool), Step.step.pool.most(pool)),
       r => server.conn.go(~C, handle, adorn, ctx, server.requests(), pool, r)))
 
+# a pool with the idle time the program named, its own when it named none
+def server.idling(+pool: Step.Pool) -> IO(Step.Pool):
+  IO.bind(U32, Step.Pool,
+    Idle.idle.most(U32.from_nat(Step.step.pool.idle(pool))),
+    ms => IO.pure(Step.Pool, Step.step.pool.idling(pool, ms)))
+
 # a connection its caller accepted, served until it ends, with a client that
 # gets `wait` ms for each request (0: no limit), by a handler of octets
 def server.conn.octets(
@@ -1966,8 +1969,8 @@ def server.conn.octets(
 ) -> IO(Unit):
   do IO<Unit>:
     +open : Chan(Unit) <- Chan.new(Unit, 1)
-    server.conn.of(~C, handle, Step.step.as.is, ctx, sock,
-      Step.step.pool.alone(open, wait))
+    +pool : Step.Pool <- server.idling(Step.step.pool.alone(open, wait))
+    server.conn.of(~C, handle, Step.step.as.is, ctx, sock, pool)
 
 # a request as text, its body too (laws/HeldBodyIsItsText.bend)
 def server.req.of(
@@ -2046,7 +2049,7 @@ def server.fork.body(
   sock: Socket,
   +pool: Step.Pool
 ) -> IO(Unit):
-  Step.Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Step.Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   IO.bind(Unit, Unit, server.conn.of(~C, handle, adorn, ctx, sock, pool),
     _u => IO.bind(Unit, Unit, server.slot.give(slots, limited),
       _v => server.done(done, tracked)))
@@ -2060,7 +2063,7 @@ def server.fork(
   sock: Socket,
   +pool: Step.Pool
 ) -> IO(Unit):
-  Step.Pool{slots, limited, done, tracked, wait, open, most} = pool
+  Step.Pool{slots, limited, done, tracked, wait, open, most, idle} = pool
   IO.bind(Unit, Unit, server.slot.take(slots, limited),
     _u => IO.spawn(Unit, server.fork.body(~C, handle, adorn, ctx, sock, pool)))
 
@@ -2174,8 +2177,10 @@ def server.serve_octets_adorned(
     +slots : Chan(Unit) <- server.slots(max)
     +done : Chan(Unit) <- Chan.new(Unit, 1024)
     +open : Chan(Unit) <- Chan.new(Unit, 1)
+    +pool : Step.Pool <- server.idling(
+      Step.step.pool(slots, max, done, True{}, wait, open))
     server.loop.go(~C, handle, adorn, ctx, U32.to_nat(limit), server.idles(), 0n,
-      Step.step.pool(slots, max, done, True{}, wait, open), lst)
+      pool, lst)
 
 # the same, the server's replies as it makes them
 def server.serve_octets(
@@ -2387,10 +2392,10 @@ def server.stop.accept(
     +slots : Chan(Unit) <- server.slots(max)
     +done : Chan(Unit) <- Chan.new(Unit, 1)
     +open : Chan(Unit) <- Chan.new(Unit, 1)
+    +pool : Step.Pool <- server.idling(Step.step.pool.within(
+      Step.step.pool(slots, max, done, False{}, wait, open), most))
     IO.spawn(Unit, server.stop.guard(limit, done))
-    server.forever.go(~C, handle, adorn, ctx, Step.step.pool.within(
-      Step.step.pool(slots, max, done, False{}, wait, open), most),
-      limit, lst)
+    server.forever.go(~C, handle, adorn, ctx, pool, limit, lst)
 
 # the same, the server's replies as it makes them
 @unsafe def server.serve_forever_octets_within(
