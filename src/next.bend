@@ -227,6 +227,43 @@ def next.left(
         case _d <> _ds _:
           None{}
 
+# the same of a chunked body whose end is known by other means, `left` being
+# what follows it: it stands only where the coding is the one word of one
+# Transfer-Encoding field and there is no Content-Length, as in next.left
+def next.chunked.coded(
+  te: Http.Coding,
+  one: Bool,
+  left: Maybe<&2, String>
+) -> Maybe<&2, String>:
+  match te one:
+    case Http.ByChunks{} True{}:
+      left
+    case Http.ByChunks{} False{}:
+      None{}
+    case Http.NoCoding{} _:
+      None{}
+    case Http.OtherCoding{} _:
+      None{}
+
+# next.chunked.coded, given the values of the two fields
+def next.chunked(
+  codings: List<&2, String>,
+  lens: List<&2, String>,
+  left: Maybe<&2, String>
+) -> Maybe<&2, String>:
+  match codings:
+    case []:
+      None{}
+    case +c <> cs:
+      match cs lens:
+        case Nil{} Nil{}:
+          next.chunked.coded(Http.coding.read([c]),
+            String.eq(String.to_lower(c), "chunked"), left)
+        case Nil{} _n <> _ns:
+          None{}
+        case _d <> _ds _:
+          None{}
+
 # --- the two together ---
 
 # the most chunks a body is followed through

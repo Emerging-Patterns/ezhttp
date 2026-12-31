@@ -61,9 +61,9 @@ Set both limits: `http.serve_forever_octets_within(~C, ~handle, ctx, host, port,
 | a head that has not ended | about twice its octets, 64 kB at least |
 | a head that has arrived, while its body does | about 50 bytes an octet: 3 MB for one of 60000 octets, little for a usual one |
 | a body with a `Content-Length` | about twice its octets |
-| a chunked body | about 25 bytes an octet |
+| a chunked body | about three times its octets |
 
-So `max` × (3 MB + 25 × `body_max`) bounds what requests can make the server hold, and `max` × (3 MB + 2 × `body_max`) where no chunked body is that large; text made of a body by the handler comes on top. Run it under a memory limit that restarts it too.
+So `max` × (3 MB + 3 × `body_max`) bounds what requests can make the server hold; text made of a body by the handler comes on top. Run it under a memory limit that restarts it too.
 
 ### The server's own replies
 
