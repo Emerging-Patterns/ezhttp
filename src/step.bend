@@ -102,6 +102,42 @@ def step.old.cut(c: Http.Cut) -> Bool:
 def step.old.text(+raw: String) -> Bool:
   step.old.cut(Http.divide(Http.head.open(raw), "\r\n"))
 
+# --- the fields the server writes of a handler's (laws/ReplyHasOneLength.bend) ---
+
+# this field before the rest, unless it is one of those
+def step.own.at(
+  drop: Bool,
+  h: Http.Header,
+  rest: List<&2, Http.Header>
+) -> List<&2, Http.Header>:
+  match drop:
+    case True{}:
+      rest
+    case False{}:
+      h <> rest
+
+# a reply's fields without those that say where it ends: the server says that
+def step.own(headers: List<&2, Http.Header>) -> List<&2, Http.Header>:
+  match headers:
+    case []:
+      []
+    case Http.H{+name, value} <> t:
+      step.own.at(Next.next.lengthy(Http.blanks.skip(name)),
+        Http.H{name, value}, step.own(t))
+
+# `step.own` of fields of which `next.says` has been asked: only when one of
+# them says something of the length is there anything to leave out, so an
+# ordinary reply's fields are walked once (laws/ReplyHasOneLength.bend)
+def step.own.if(
+  said: Bool,
+  headers: List<&2, Http.Header>
+) -> List<&2, Http.Header>:
+  match said:
+    case True{}:
+      step.own(headers)
+    case False{}:
+      headers
+
 # the head of a streamed reply. To an HTTP/1.0 client it has no
 # Transfer-Encoding (RFC 9112 §6.1): the body's octets follow as they are, and
 # the close ends them
@@ -119,6 +155,15 @@ def step.stream.head(
         ++ "\r\n"
     case False{}:
       Http.respond.stream.with(on, status, headers)
+
+# what a server writes for that head, given a handler's fields
+def step.stream.sent(
+  old: Bool,
+  on: Bool,
+  status: U32,
+  headers: List<&2, Http.Header>
+) -> String:
+  step.stream.head(old, on, status, step.own(headers))
 
 # an HTTP/1.0 client's chunk of n octets: nothing goes before it
 def step.chunk.plain(empty: Bool) -> Http.Chunk:
@@ -194,44 +239,148 @@ def step.shape.bare(s: Shape) -> Bool:
     case Counted{}:
       True{}
 
-# whether a counted length is left out all the same: there is no octet of body
-# to count, as when a handler builds none for a HEAD, or the reply's own fields
-# say something of its length
-def step.uncounted(+n: Nat, headers: List<&2, Http.Header>) -> Bool:
-  Bool.or(Nat.is_eq(n, 0n), Next.next.says(headers))
+# whether a text is digits
+def step.digits(txt: String) -> Bool:
+  match txt:
+    case SNil{}:
+      True{}
+    case SCon{c, t}:
+      Bool.and(Char.is_digit(c), step.digits(t))
+
+# whether every value is this one
+def step.same(values: List<&2, String>, +first: String) -> Bool:
+  match values:
+    case []:
+      True{}
+    case v <> t:
+      Bool.and(String.eq(Http.blanks.trim(v), first), step.same(t, first))
+
+# the length field of a number, when it may be said
+def step.stated.one(ok: Bool, length: String) -> List<&2, Http.Header>:
+  match ok:
+    case True{}:
+      [Http.H{"Content-Length", length}]
+    case False{}:
+      []
+
+# of the values a reply's fields give its length: one field, when they all are
+# the same plain number
+def step.stated.of(values: List<&2, String>) -> List<&2, Http.Header>:
+  match values:
+    case []:
+      []
+    case v <> t:
+      +first = Http.blanks.trim(v)
+      step.stated.one(Bool.and(Bool.not(String.is_empty(first)),
+        Bool.and(step.digits(first), step.same(t, first))), first)
+
+# the length a reply's own fields say, for a head that stands for a body the
+# server does not have
+def step.stated(headers: List<&2, Http.Header>) -> List<&2, Http.Header>:
+  step.stated.of(Next.next.values(headers, "content-length"))
+
+# a head with no body, which says the length the reply's own fields say
+def step.stated.head(
+  on: Bool,
+  status: U32,
+  +headers: List<&2, Http.Header>
+) -> String:
+  Http.respond.head.with.quick(on, status,
+    List.append(&2, Http.Header, step.own(headers), step.stated(headers)), 0n,
+    True{}, "")
+
+# the head for a HEAD whose GET would have `n` octets: the server's count, or
+# with none to count what the reply says itself
+def step.counted.head(
+  on: Bool,
+  status: U32,
+  headers: List<&2, Http.Header>,
+  n: Nat,
+  empty: Bool
+) -> String:
+  match empty:
+    case True{}:
+      step.stated.head(on, status, headers)
+    case False{}:
+      Http.respond.head.with.quick(on, status, step.own(headers), n, False{},
+        "")
+
+# the head of a 204 or a 304: a 304 may say the length of what was not
+# modified, a 204 none (RFC 9110 §8.6)
+def step.nocontent.head(
+  +on: Bool,
+  status: U32,
+  headers: List<&2, Http.Header>,
+  unchanged: Bool
+) -> String:
+  match unchanged:
+    case True{}:
+      step.stated.head(on, status, headers)
+    case False{}:
+      Http.respond.head.with.quick(on, status, step.own(headers), 0n,
+        Http.respond.unsaid(on, True{}, 0n), "")
 
 # the head of a bare reply whose body would have `n` octets
 def step.bare.head(
-  +on: Bool,
+  on: Bool,
   s: Shape,
-  status: U32,
-  +headers: List<&2, Http.Header>,
+  +status: U32,
+  headers: List<&2, Http.Header>,
   +n: Nat
 ) -> String:
   match s:
     case Counted{}:
-      Http.respond.head.with.quick(on, status, headers, n,
-        step.uncounted(n, headers), "")
+      step.counted.head(on, status, headers, n, Nat.is_eq(n, 0n))
     case _:
-      Http.respond.head.with.quick(on, status, headers, 0n,
-        Http.respond.unsaid(on, True{}, 0n), "")
+      step.nocontent.head(on, status, headers, U32.is_eq(status, 304))
+
+# the head of an octets reply of `n` octets that is written whole
+def step.octets.head.said(
+  on: Bool,
+  status: U32,
+  headers: List<&2, Http.Header>,
+  n: Nat,
+  said: Bool
+) -> String:
+  Http.respond.head.for(on, False{}, status, step.own.if(said, headers), n)
+
+# the same, asking
+def step.octets.head(
+  on: Bool,
+  status: U32,
+  +headers: List<&2, Http.Header>,
+  n: Nat
+) -> String:
+  step.octets.head.said(on, status, headers, n, Next.next.says(headers))
 
 # what the server writes of a text reply of a shape: the reply, or its head
 # alone (laws/ReplyHeadWrittenOnce.bend)
-def step.text.sent(
+def step.text.sent.said(
   on: Bool,
   s: Shape,
   status: U32,
   headers: List<&2, Http.Header>,
-  body: String
+  body: String,
+  said: Bool
 ) -> String:
   match s:
     case Whole{}:
-      Http.respond.for.quick(on, False{}, status, headers, body)
+      Http.respond.for.quick(on, False{}, status, step.own.if(said, headers),
+        body)
     case Bare{}:
       step.bare.head(on, Bare{}, status, headers, 0n)
     case Counted{}:
       step.bare.head(on, Counted{}, status, headers, Http.utf8.len(body))
+
+# the same, asking
+def step.text.sent(
+  on: Bool,
+  s: Shape,
+  status: U32,
+  +headers: List<&2, Http.Header>,
+  body: String
+) -> String:
+  step.text.sent.said(on, s, status, headers, body, Next.next.says(headers))
 
 # what the server writes of a reply of its own, after which it closes
 def step.answer.sent(method: String, reply: Http.Reply) -> String:

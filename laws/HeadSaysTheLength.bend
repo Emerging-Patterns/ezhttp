@@ -1,10 +1,11 @@
 # A reply to HEAD says in `Content-Length` how long the body it leaves out is,
 # as the GET's head would (RFC 9110 §9.3.2: the same header fields). It says
 # none where there is none to say: a body of no octets, which is also what a
-# handler that builds none for a HEAD gives; a reply whose own fields name its
-# length or its coding, which then stand alone; a 204 or a 304; and a streamed
-# reply, whose length nobody knows (laws/StreamedRepliesAreChunked.bend). No
-# octet of body follows (laws/BareRepliesWriteHeadOnly.bend), and the reply to
+# handler that builds none for a HEAD gives, unless it says one itself; a 204;
+# and a streamed reply, whose length nobody knows
+# (laws/StreamedRepliesAreChunked.bend). Which of a reply's own fields are
+# written is laws/ReplyHasOneLength.bend's. No octet of body follows
+# (laws/BareRepliesWriteHeadOnly.bend), and the reply to
 # any other method is written as it was.
 #
 # src/server.bend takes a reply's shape from `step.shape` and writes a text
@@ -52,9 +53,8 @@ law head_is_gets:
   for +hs: List<&2, Http.Header>
   for +n: Nat
   for +e: {False{} == Nat.is_eq(n, 0n) : Bool}
-  for f: {False{} == Next.next.says(hs) : Bool}
   {Step.step.bare.head(on, Step.Counted{}, status, hs, n)
-    == Http.respond.head.for(on, False{}, status, hs, n) : String}
+    == Step.step.octets.head(on, status, hs, n) : String}
 
 # LAW: and for a text reply that body is the text's octets
 law text_counted:
@@ -66,49 +66,33 @@ law text_counted:
     == Step.step.bare.head(on, Step.Counted{}, status, hs, Http.utf8.len(body))
     : String}
 
-# LAW: a body of no octets is not counted
-law empty_uncounted:
-  for hs: List<&2, Http.Header>
-  {Step.step.uncounted(0n, hs) == True{} : Bool}
-
-# LAW: nor a reply that names its own length or coding
-law own_length_stands:
-  for +n: Nat
-  for hs: List<&2, Http.Header>
-  for f: {True{} == Next.next.says(hs) : Bool}
-  {Step.step.uncounted(n, hs) == True{} : Bool}
-
-# LAW: what is not counted is left out of the head
-law uncounted_left_out:
-  for on: Bool
-  for +status: U32
-  for +hs: List<&2, Http.Header>
-  for +n: Nat
-  for e: {True{} == Step.step.uncounted(n, hs) : Bool}
-  {Step.step.bare.head(on, Step.Counted{}, status, hs, n)
-    == Http.respond.head.with(on, status, hs, n, True{}, "") : String}
-
-# LAW: a 204 or a 304 says no length, as before
-law other_bare:
-  for +on: Bool
-  for +status: U32
-  for hs: List<&2, Http.Header>
-  for n: Nat
-  {Step.step.bare.head(on, Step.Bare{}, status, hs, n)
-    == Http.respond.head.for(on, True{}, status, hs, 0n) : String}
-
-# LAW: a text reply that is not bare is written as it was
+# LAW: a text reply that is not bare is written as it was, with the fields that
+# are the handler's to give
 law unbare_as_before:
   for on: Bool
   for +status: U32
-  for hs: List<&2, Http.Header>
+  for +hs: List<&2, Http.Header>
   for +body: String
   {Step.step.text.sent(on, Step.Whole{}, status, hs, body)
-    == Http.respond.for(on, False{}, status, hs, body) : String}
+    == Http.respond.for(on, False{}, status, Step.step.own(hs), body) : String}
 
-# LAW: a reply of the server's own to any other method is written as it was
+# LAW: a reply of the server's own to any other method is written as it was,
+# when it has no field that says its length
 law own_as_before:
   for +method: String
   for +e: {False{} == String.eq(method, "HEAD") : Bool}
-  for reply: Http.Reply
-  {Step.step.answer.sent(method, reply) == Http.respond.of(reply) : String}
+  for +status: U32
+  for +hs: List<&2, Http.Header>
+  for body: String
+  for +k: {hs == Step.step.own(hs) : List<&2, Http.Header>}
+  for +s: {[] == Step.step.stated(hs) : List<&2, Http.Header>}
+  {Step.step.answer.sent(method, Http.Reply{status, hs, body})
+    == Http.respond.of(Http.Reply{status, hs, body}) : String}
+
+# LAW: and a torn one
+law torn_as_before:
+  for +method: String
+  for +e: {False{} == String.eq(method, "HEAD") : Bool}
+  for why: String
+  {Step.step.answer.sent(method, Http.Torn{why})
+    == Http.respond.of(Http.Torn{why}) : String}
