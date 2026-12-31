@@ -82,10 +82,10 @@ Requests per second on one core of GitHub's runner (AMD EPYC 9V74), for the JSON
 
 | | Dynamic routing | JSON serialization | JSON deserialization |
 | :-- | --: | --: | --: |
-| hyper (Rust) | 123,354 | 43,997 | 10,665 |
-| net/http (Go) | 68,852 | 20,930 | 2,964 |
-| node:http (Node.js) | 54,681 | 31,022 | 11,330 |
-| uvicorn (Python) | 42,443 | 18,643 | 7,039 |
-| **ezhttp (Bend)** | **17,822** | **5,273** | **1,989** |
+| hyper (Rust) | 94,520 | 34,081 | 8,331 |
+| net/http (Go) | 53,830 | 17,287 | 2,309 |
+| node:http (Node.js) | 40,457 | 24,188 | 8,404 |
+| uvicorn (Python) | 32,463 | 14,633 | 5,351 |
+| **ezhttp (Bend)** | **30,243** | **5,693** | **1,633** |
 
 <!-- /benchmark -->
