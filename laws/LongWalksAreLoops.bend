@@ -24,3 +24,13 @@ law dechunk_is_the_join:
   for +s: String
   {Http.dechunk(s)
     == Http.chunks(String.length(s), Http.divide(s, "\r\n")) : String}
+
+# LAW: a response line's name loses its blanks as name.tight drops them
+law trim_is_the_tight_name:
+  for line: String
+  {Http.name.trim(line, "", "") == Http.name.tight(line, "") : String}
+
+# LAW: a reason phrase loses its final CR as phrase.chop drops it
+law trim_is_the_chop:
+  for text: String
+  {Http.phrase.trim(text, "") == Http.phrase.chop(text) : String}

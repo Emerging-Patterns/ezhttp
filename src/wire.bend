@@ -57,6 +57,8 @@ import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
 import bend-kit-dns@0.6.0.2/dns.bend as Dns
 import ./nodelay.bend as Sock
 import ./wirespec.bend as Spec
+import ./packed.bend as Packed
+import ./limit.bend as Limit
 import ./http.bend as Http
 
 # the most octets one receive asks for
@@ -177,13 +179,45 @@ def wire.loop.on(
 def wire.loop.copied(
   s: Socket,
   h: Http.Hear,
+  copy: Bytes.Bytes,
+  acc: Bytes.Bytes,
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
+  wire.loop.on(s, Spec.wire.read.next(h, Bytes.to_string(copy)), acc, more)
+
+# what was received, with a head over what a JavaScript build takes, is not
+# judged: the read ends, and packed.bend says why
+def wire.loop.long(
+  s: Socket,
+  h: Http.Hear,
+  r: Bytes.Bytes & Bool,
+  copy: Bytes.Bytes,
+  more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
+) -> IO(End):
+  (acc, long) = r
+  match long:
+    case True{}:
+      IO.pure(End, Heard{acc, s})
+    case False{}:
+      wire.loop.on(s, Spec.wire.read.next(h, Bytes.to_string(copy)), acc, more)
+
+# only a JavaScript build looks how long the head is
+def wire.loop.narrow(
+  narrow: Bool,
+  s: Socket,
+  h: Http.Hear,
   r: Bytes.Bytes & Bytes.Bytes,
   acc: Bytes.Bytes,
   more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
 ) -> IO(End):
-  (kept, copy) = r
-  wire.loop.on(s, Spec.wire.read.next(h, Bytes.to_string(copy)),
-    Bytes.append(acc, kept), more)
+  match narrow:
+    case False{}:
+      (kept, copy) = r
+      wire.loop.copied(s, h, copy, Bytes.append(acc, kept), more)
+    case True{}:
+      (kept, copy) = r
+      wire.loop.long(s, h, Packed.packed.long(Bytes.append(acc, kept)), copy,
+        more)
 
 # a read judged by its text, when its count alone does not decide it
 def wire.loop.text(
@@ -193,7 +227,9 @@ def wire.loop.text(
   acc: Bytes.Bytes,
   more: Socket -> Http.Hear -> Bytes.Bytes -> IO(End)
 ) -> IO(End):
-  wire.loop.copied(s, h, Bytes.slice(piece, 0, 4294967295), acc, more)
+  IO.bind(U32, End, Limit.limit.narrow(0),
+    n => wire.loop.narrow(U32.is_ne(n, 0), s, h,
+      Bytes.slice(piece, 0, 4294967295), acc, more))
 
 # a read judged by its count when that decides it
 # (laws/ReadsJudgedByCount.bend)

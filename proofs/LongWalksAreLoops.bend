@@ -12,3 +12,9 @@ def Laws.upto_is_the_first_piece(s, sep):
 
 def Laws.dechunk_is_the_join(s):
   L.dechunk(s)
+
+def Laws.trim_is_the_tight_name(line):
+  L.trim(line)
+
+def Laws.trim_is_the_chop(text):
+  L.chop(text)

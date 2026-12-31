@@ -37,6 +37,8 @@ def main() -> IO(Client.Response):
 - Octet body: `octets_body(bytes)` / `octets_list_body(list)`
 - Multipart form (RFC 7578): `form_body(boundary, parts)` with `form_field(name, value)` and `form_file(name, filename, content_type, bytes)`. Refuses invalid boundaries or boundaries appearing inside part content.
 
+**The JavaScript build takes a reply head of 8192 octets at most** (status line and header fields, before the blank line): a longer one is `Client.Err`, and the rest of it is not read. It walks a head with calls that use up its stack, which a head of about 18,000 octets ran out of, ending the program. The C build has no such limit.
+
 ## Server
 
 - `http.serve(handle, host, port, limit)` — serves each connection on its own fork, stops after `limit` connections (`http.serve_once` serves one request on one connection).

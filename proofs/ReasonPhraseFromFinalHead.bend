@@ -6,6 +6,7 @@ import ../laws/ReasonPhraseFromFinalHead.bend as Laws
 import ../laws/defs/CharacterAbsent.bend as D1
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/DropNothing.bend as M2
+import ./lemmas/LoopsAreWalks.bend as Loops
 
 # --- a response's reason phrase ---
 
@@ -203,7 +204,8 @@ def Laws.phrase_line(v, c, r, e1, e2, e3):
       Equal.cong(Http.Cut, String, k => Http.phrase.code(k),
         Http.divide(String.append(c, SCon{' ', r}), " "),
         Http.Cut{c, r}, sp_cut.at(c, r, e2))),
-    chop.keep(r, e3))
+    Equal.trans(String, Http.phrase.trim(r, ""), Http.phrase.chop(r), r,
+      Loops.chop(r), chop.keep(r, e3)))
 
 def Laws.phrase_line_cr(v, c, r, e1, e2, e3):
   Equal.trans(String,
@@ -227,7 +229,9 @@ def Laws.phrase_line_cr(v, c, r, e1, e2, e3):
           " "),
         Http.Cut{c, String.append(r, "\r")},
         sp_cut.at(c, String.append(r, "\r"), e2))),
-    chop.cr(r, e3))
+    Equal.trans(String, Http.phrase.trim(String.append(r, "\r"), ""),
+      Http.phrase.chop(String.append(r, "\r")), r,
+      Loops.chop(String.append(r, "\r")), chop.cr(r, e3)))
 
 def Laws.phrase_line_one(v, c, e1, e2):
   Equal.trans(String,

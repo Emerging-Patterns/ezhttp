@@ -689,13 +689,43 @@ def name.tight(line: String, +held: String) -> String:
       name.tight.step(Char.is_eq(h, ':'), blank(h), h, t, held,
         r => name.tight(t, r))
 
+# name.tight.on for the loop: `done` is the name walked (the last first), and
+# `held` the blanks just passed (the last first)
+def name.trim.on(
+  colon: Bool,
+  sp: Bool,
+  +h: Char,
+  +t: String,
+  held: String,
+  done: String,
+  rest: String -> String -> String
+) -> String:
+  match colon:
+    case True{}:
+      rev.onto(done, SCon{h, t})
+    case False{}:
+      match sp:
+        case True{}:
+          rest(SCon{h, held})(done)
+        case False{}:
+          rest("")(SCon{h, rev.onto(rev.onto(held, ""), done)})
+
+# name.tight as one loop (laws/LongWalksAreLoops.bend)
+def name.trim(line: String, held: String, done: String) -> String:
+  match line:
+    case SNil{}:
+      rev.onto(done, rev.onto(held, ""))
+    case SCon{+h, +t}:
+      name.trim.on(Char.is_eq(h, ':'), blank(h), h, t, held, done,
+        x => d => name.trim(t, x, d))
+
 # every line so
 def lines.tight(ls: List<&2, String>) -> List<&2, String>:
   match ls:
     case []:
       []
     case h <> t:
-      name.tight(h, "") <> lines.tight(t)
+      name.trim(h, "", "") <> lines.tight(t)
 
 # a response head's lines, all but its status line so
 def head.tight(ls: List<&2, String>) -> List<&2, String>:
@@ -3277,13 +3307,38 @@ def phrase.chop(text: String) -> String:
     case SCon{+ch, +tl}:
       phrase.chop.at(Char.is_eq(ch, '\r'), ch, tl, _u => phrase.chop(tl))
 
+# phrase.chop for the loop: `done` is what was walked, the last first
+def phrase.trim.on(
+  cr: Bool,
+  ch: Char,
+  tl: String,
+  done: String,
+  rest: String -> String
+) -> String:
+  match cr tl:
+    case True{} SNil{}:
+      rev.onto(done, "")
+    case True{} SCon{x, xt}:
+      rest(SCon{ch, done})
+    case False{} _:
+      rest(SCon{ch, done})
+
+# phrase.chop as one loop (laws/LongWalksAreLoops.bend)
+def phrase.trim(text: String, done: String) -> String:
+  match text:
+    case SNil{}:
+      rev.onto(done, "")
+    case SCon{+ch, +tl}:
+      phrase.trim.on(Char.is_eq(ch, '\r'), ch, tl, done,
+        d => phrase.trim(tl, d))
+
 # what follows the status code's SP: the reason phrase; none without that SP
 def phrase.code(cut: Cut) -> String:
   match cut:
     case NoCut{}:
       ""
     case Cut{before, after}:
-      phrase.chop(after)
+      phrase.trim(after, "")
 
 # what follows the version's SP: the status code, an SP and the reason
 def phrase.after(cut: Cut) -> String:

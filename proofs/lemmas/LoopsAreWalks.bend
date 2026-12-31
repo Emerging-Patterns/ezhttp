@@ -219,3 +219,133 @@ law dechunk:
 
 def dechunk(s):
   chunks_loop(String.length(s), Http.divide(s, "\r\n"), [])
+
+# octets turned back onto a tail, the tail appended after
+law rev_app:
+  for a: String
+  for b: String
+  for +c: String
+  {Http.rev.onto(a, b ++ c) == Http.rev.onto(a, b) ++ c : String}
+
+def rev_app(a, b, c):
+  match a:
+    case SNil{}:
+      {==}
+    case SCon{h, r}:
+      rev_app(r, SCon{h, b}, c)
+
+# what was turned twice is in its own order again
+law rev_rev:
+  for f: String
+  for d: String
+  for +x: String
+  {Http.rev.onto(Http.rev.onto(f, d), x) == Http.rev.onto(d, f ++ x) : String}
+
+def rev_rev(f, d, x):
+  match f:
+    case SNil{}:
+      {==}
+    case SCon{c, r}:
+      rev_rev(r, SCon{c, d}, x)
+
+law trim_on:
+  for colon: Bool
+  for sp: Bool
+  for +h: Char
+  for +t: String
+  for +held: String
+  for +done: String
+  for ih: @x: String -> @d: String -> {Http.name.trim(t, x, d)
+    == Http.rev.onto(d, Http.name.tight(t, Http.rev.onto(x, ""))) : String}
+  {Http.name.trim.on(colon, sp, h, t, held, done,
+      x => d => Http.name.trim(t, x, d))
+    == Http.rev.onto(done, Http.name.tight.step(colon, sp, h, t,
+      Http.rev.onto(held, ""), r => Http.name.tight(t, r))) : String}
+
+def trim_on(colon, sp, h, t, held, done, ih):
+  match colon:
+    case True{}:
+      {==}
+    case False{}:
+      match sp:
+        case True{}:
+          %rev_app(held, "", SCon{h, ""})
+            : {Http.name.trim(t, SCon{h, held}, done)
+              == Http.rev.onto(done, Http.name.tight(t, _)) : String}
+          ih(SCon{h, held})(done)
+        case False{}:
+          Equal.trans(String,
+            Http.name.trim(t, "",
+              SCon{h, Http.rev.onto(Http.rev.onto(held, ""), done)}),
+            Http.rev.onto(Http.rev.onto(Http.rev.onto(held, ""), done),
+              SCon{h, Http.name.tight(t, "")}),
+            Http.rev.onto(done,
+              Http.rev.onto(held, "") ++ SCon{h, Http.name.tight(t, "")}),
+            ih("")(SCon{h, Http.rev.onto(Http.rev.onto(held, ""), done)}),
+            rev_rev(Http.rev.onto(held, ""), done,
+              SCon{h, Http.name.tight(t, "")}))
+
+law trim_loop:
+  for s: String
+  for +held: String
+  for +done: String
+  {Http.name.trim(s, held, done)
+    == Http.rev.onto(done, Http.name.tight(s, Http.rev.onto(held, "")))
+    : String}
+
+def trim_loop(s, held, done):
+  match s:
+    case SNil{}:
+      {==}
+    case SCon{+h, +t}:
+      trim_on(Char.is_eq(h, ':'), Http.blank(h), h, t, held, done,
+        x => d => trim_loop(t, x, d))
+
+# a line's name as the loop gives it
+law trim:
+  for line: String
+  {Http.name.trim(line, "", "") == Http.name.tight(line, "") : String}
+
+def trim(line):
+  trim_loop(line, "", "")
+
+law chop_on:
+  for cr: Bool
+  for +ch: Char
+  for +tl: String
+  for +done: String
+  for ih: @d: String -> {Http.phrase.trim(tl, d)
+    == Http.rev.onto(d, Http.phrase.chop(tl)) : String}
+  {Http.phrase.trim.on(cr, ch, tl, done, d => Http.phrase.trim(tl, d))
+    == Http.rev.onto(done,
+      Http.phrase.chop.at(cr, ch, tl, _u => Http.phrase.chop(tl))) : String}
+
+def chop_on(cr, ch, tl, done, ih):
+  match cr tl:
+    case True{} SNil{}:
+      {==}
+    case True{} SCon{x, xt}:
+      ih(SCon{ch, done})
+    case False{} _:
+      ih(SCon{ch, done})
+
+law chop_loop:
+  for s: String
+  for +done: String
+  {Http.phrase.trim(s, done)
+    == Http.rev.onto(done, Http.phrase.chop(s)) : String}
+
+def chop_loop(s, done):
+  match s:
+    case SNil{}:
+      {==}
+    case SCon{+ch, +tl}:
+      chop_on(Char.is_eq(ch, '\r'), ch, tl, done, d => chop_loop(tl, d))
+
+# a reason phrase as the loop gives it
+law chop:
+  for s: String
+  {Http.phrase.trim(s, "") == Http.phrase.chop(s) : String}
+
+def chop(s):
+  chop_loop(s, "")

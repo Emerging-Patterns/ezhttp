@@ -8,6 +8,7 @@ import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/EqualMeansOne.bend as One
 import ./lemmas/TrimmedBlanks.bend as Trim
 import ../laws/defs/SpacedNames.bend as Spaced
+import ./lemmas/LoopsAreWalks.bend as Loops
 
 # a blank is no colon
 law blank_colon:
@@ -200,8 +201,18 @@ def Laws.status_line(before, start, ls, e):
 def Laws.each_line(a, h, b):
   match a:
     case []:
+      %Equal.sym(String, Http.name.trim(h, "", ""), Http.name.tight(h, ""),
+          Loops.trim(h))
+        : {_ <> Http.lines.tight(b)
+          == Http.name.tight(h, "") <> Http.lines.tight(b) : List<&2, String>}
       {==}
     case +x <> +t:
+      %Equal.sym(String, Http.name.trim(x, "", ""), Http.name.tight(x, ""),
+          Loops.trim(x))
+        : {_ <> Http.lines.tight(List.append(&2, String, t, h <> b))
+          == _ <> List.append(&2, String, Http.lines.tight(t),
+            Http.name.tight(h, "") <> Http.lines.tight(b))
+          : List<&2, String>}
       Equal.cong(List<&2, String>, List<&2, String>,
         r => Http.name.tight(x, "") <> r,
         Http.lines.tight(List.append(&2, String, t, h <> b)),

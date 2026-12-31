@@ -7,6 +7,10 @@
 # line says (chunk.size). This module only finds those lines and copies the
 # body's octets out (trusted below).
 #
+# `packed.reply.within` reads as `packed.reply` does, and in the JavaScript
+# build (`limit.narrow`) tears a head of more than 8192 octets before its blank
+# line: that build walks a head with calls that use up its stack.
+#
 # Trusted, not proved: `packed.reply` reads a response off its packed octets
 # as `Http.parse.to` reads the same octets as text
 # (laws/InterimResponsesSkipped.bend), acting on src/http.bend's decisions
@@ -33,7 +37,7 @@
 # `chunk.short()` unless `n` octets and then CR LF follow the line's CRLF,
 # and is otherwise exactly those `n` octets, the body going on at the
 # chunk-size line after their CRLF (laws/ChunkDataUnchanged.bend). The body
-# is the chunks' octets in order (`Bytes.concat`). It finds lines and copies
+# is the chunks' octets in order (`packed.join`). It finds lines and copies
 # octets out of packed `Array<U32>` words with bend-kit-bytes (trusted in
 # src/wire.bend), which no law reaches. Every decision it acts on is
 # src/http.bend's and is proved to be the text parse's: which head is final,
@@ -188,6 +192,18 @@ def packed.chunks(
       packed.chunk.at(Bytes.find.from(b, "\r\n", p), p, len, acc,
         b2 => q => a2 => packed.chunks(f, b2, q, len, a2))
 
+# the pieces in order, each appended to what came before it, in a loop:
+# `Bytes.concat` holds a call for every piece
+def packed.join(
+  parts: List<&1, Bytes.Bytes>,
+  so_far: Bytes.Bytes
+) -> Bytes.Bytes:
+  match parts:
+    case Nil{}:
+      so_far
+    case Con{b, t}:
+      packed.join(t, Bytes.append(so_far, b))
+
 # a chunked body's octets in order, or why it was torn
 def packed.chunked(
   st: U32,
@@ -200,7 +216,8 @@ def packed.chunked(
     case Bad{why}:
       Torn{why}
     case Parts{ps}:
-      Got{st, hs, reason, keep, Bytes.concat(List.reverse(&1, Bytes.Bytes, ps))}
+      Got{st, hs, reason, keep,
+        packed.join(List.reverse(&1, Bytes.Bytes, ps), Bytes.new(0))}
 
 # --- the body under its framing (RFC 9112 §6.3) ---
 
@@ -291,21 +308,52 @@ def packed.head.text(
   packed.step(asked, b, q, len, ls,
     Http.interim.skip.of(Http.status.of(ls), U32.is_lt(q, len)), rest)
 
+# why a head over what a JavaScript build takes is torn
+def packed.over() -> String:
+  "the response head is over 8192 octets, more than a JavaScript build takes"
+
+# a head that has no blank line: too long already, or cut off
+def packed.unended(big: Bool) -> Got:
+  match big:
+    case True{}:
+      Torn{packed.over()}
+    case False{}:
+      Torn{"the response head has no blank line after it"}
+
+# a head of `i - p` octets before its blank line, unless that is over what
+# this build takes
+def packed.head.sized(
+  +asked: Bool,
+  b: Bytes.Bytes,
+  +p: U32,
+  +i: U32,
+  +len: U32,
+  big: Bool,
+  rest: Bytes.Bytes -> U32 -> Got
+) -> Got:
+  match big:
+    case True{}:
+      Torn{packed.over()}
+    case False{}:
+      packed.head.text(asked, packed.text(b, p, (i - p : U32)), (i + 4 : U32),
+        len, rest)
+
 # a head that ends at i, or none ends
 def packed.head(
   +asked: Bool,
   r: Bytes.Bytes & Maybe<&2, U32>,
   +p: U32,
   +len: U32,
+  +most: U32,
   rest: Bytes.Bytes -> U32 -> Got
 ) -> Got:
   (b, at) = r
   match at:
     case None{}:
-      Torn{"the response head has no blank line after it"}
+      packed.unended(U32.is_lt(most, (len - p : U32)))
     case Some{+i}:
-      packed.head.text(asked, packed.text(b, p, (i - p : U32)), (i + 4 : U32),
-        len, rest)
+      packed.head.sized(asked, b, p, i, len, U32.is_lt(most, (i - p : U32)),
+        rest)
 
 # the heads in turn from p, at most `fuel` of them
 def packed.heads(
@@ -313,22 +361,105 @@ def packed.heads(
   +asked: Bool,
   b: Bytes.Bytes,
   +p: U32,
-  +len: U32
+  +len: U32,
+  +most: U32
 ) -> Got:
   match fuel:
     case 0n:
       Torn{"the response head has no blank line after it"}
     case 1n+f:
-      packed.head(asked, Bytes.find.from(b, "\r\n\r\n", p), p, len,
-        b2 => q => packed.heads(f, asked, b2, q, len))
+      packed.head(asked, Bytes.find.from(b, "\r\n\r\n", p), p, len, most,
+        b2 => q => packed.heads(f, asked, b2, q, len, most))
+
+# --- whether the head being received is over 8192 octets ---
+
+# after a head that is not over: the next one, when this was an interim one
+def packed.long.next(
+  b: Bytes.Bytes,
+  interim: Bool,
+  +q: U32,
+  rest: Bytes.Bytes -> U32 -> Bytes.Bytes & Bool
+) -> Bytes.Bytes & Bool:
+  match interim:
+    case True{}:
+      rest(b)(q)
+    case False{}:
+      (b, False{})
+
+# the head at `p` ended `i - p` octets on: over, or one of status 1xx, after
+# which the next head is looked at, or the last there is to look at
+def packed.long.head(
+  r: Bytes.Bytes & String,
+  +i: U32,
+  big: Bool,
+  rest: Bytes.Bytes -> U32 -> Bytes.Bytes & Bool
+) -> Bytes.Bytes & Bool:
+  (b, first) = r
+  match big:
+    case True{}:
+      (b, True{})
+    case False{}:
+      packed.long.next(b, String.eq(first, "1"), (i + 4 : U32), rest)
+
+def packed.long.at(
+  r: Bytes.Bytes & Maybe<&2, U32>,
+  +p: U32,
+  +len: U32,
+  rest: Bytes.Bytes -> U32 -> Bytes.Bytes & Bool
+) -> Bytes.Bytes & Bool:
+  (b, at) = r
+  match at:
+    case None{}:
+      (b, U32.is_lt(8195, (len - p : U32)))
+    case Some{+i}:
+      packed.long.head(packed.text(b, (p + 9 : U32), 1), i,
+        U32.is_lt(8192, (i - p : U32)), rest)
+
+def packed.long.go(
+  fuel: Nat,
+  b: Bytes.Bytes,
+  +p: U32,
+  +len: U32
+) -> Bytes.Bytes & Bool:
+  match fuel:
+    case 0n:
+      (b, False{})
+    case 1n+f:
+      packed.long.at(Bytes.find.from(b, "\r\n\r\n", p), p, len,
+        b2 => q => packed.long.go(f, b2, q, len))
+
+def packed.long.of(r: Bytes.Bytes & U32) -> Bytes.Bytes & Bool:
+  (b, +len) = r
+  packed.long.go(U32.to_nat(len), b, 0, len)
+
+# whether a head of the octets received so far is over 8192 octets, ended or
+# not, and the octets back
+def packed.long(b: Bytes.Bytes) -> Bytes.Bytes & Bool:
+  packed.long.of(Bytes.length(b))
 
 # the response to a request with this method, its octets counted
-def packed.reply.of(+method: String, r: Bytes.Bytes & U32) -> Got:
+def packed.reply.of(+method: String, r: Bytes.Bytes & U32, +most: U32) -> Got:
   (b, +len) = r
-  packed.heads(U32.to_nat(len), String.eq(method, "HEAD"), b, 0, len)
+  packed.heads(U32.to_nat(len), String.eq(method, "HEAD"), b, 0, len, most)
+
+def packed.most.of(wide: Bool) -> U32:
+  match wide:
+    case True{}:
+      4294967295
+    case False{}:
+      8192
+
+# the longest head a build takes, `narrow` as `limit.narrow` gives it: any in
+# the C build, 8192 octets in the JavaScript build
+def packed.most(narrow: U32) -> U32:
+  packed.most.of(U32.is_eq(narrow, 0))
+
+# a response read off its octets, its heads held to what this build takes
+def packed.reply.within(+method: String, b: Bytes.Bytes, narrow: U32) -> Got:
+  packed.reply.of(method, Bytes.length(b), packed.most(narrow))
 
 # the response to a request with this method, read off its octets as
 # parse.to reads its text (laws/InterimResponsesSkipped.bend,
 # laws/HeadPlannedBeforeBody.bend, trusted above)
 def packed.reply(+method: String, b: Bytes.Bytes) -> Got:
-  packed.reply.of(method, Bytes.length(b))
+  packed.reply.within(method, b, 0)
