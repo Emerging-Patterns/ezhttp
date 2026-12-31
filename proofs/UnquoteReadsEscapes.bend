@@ -117,7 +117,7 @@ def Laws.qs_hexval_none(u, e1, e2, e3):
 # what the two make of the tokens `ts`, from where a reading stands
 def spec(ts: List<&2, Qs.Tok>, r: Qs.Read) -> String:
   Qs.Read{utf, out} = r
-  Qs.rev.onto(out, Qs.utf.dec(ts, utf))
+  Http.rev.onto(out, Qs.utf.dec(ts, utf))
 
 # what `k` makes of where the loop stands after a character
 def resumed(k: Qs.Esc -> List<&2, Qs.Tok>, w: Qs.Walk) -> String:
@@ -127,14 +127,14 @@ def resumed(k: Qs.Esc -> List<&2, Qs.Tok>, w: Qs.Walk) -> String:
 # the text a reading ends with when `k` reads what is left
 def after(k: Qs.Utf -> String, r: Qs.Read) -> String:
   Qs.Read{utf, out} = r
-  Qs.rev.onto(out, k(utf))
+  Http.rev.onto(out, k(utf))
 
 law lead:
   for +b: U32
   for out: String
   for k: Qs.Utf -> String
   for l: Qs.Lead
-  {Qs.rev.onto(out, Qs.utf.lead(b, k, l)) == after(k, Qs.put.lead(b, out, l))
+  {Http.rev.onto(out, Qs.utf.lead(b, k, l)) == after(k, Qs.put.lead(b, out, l))
     : String}
 
 def lead(b, out, k, l):
@@ -150,7 +150,7 @@ law idle:
   for t: Qs.Tok
   for out: String
   for k: Qs.Utf -> String
-  {Qs.rev.onto(out, Qs.utf.idle(t, k)) == after(k, Qs.put.idle(t, out))
+  {Http.rev.onto(out, Qs.utf.idle(t, k)) == after(k, Qs.put.idle(t, out))
     : String}
 
 def idle(t, out, k):
@@ -166,7 +166,7 @@ law more:
   for +b: U32
   for out: String
   for k: Qs.Utf -> String
-  {Qs.rev.onto(out, Qs.utf.more(cp, left, b, k))
+  {Http.rev.onto(out, Qs.utf.more(cp, left, b, k))
     == after(k, Qs.put.more(cp, left, b, out)) : String}
 
 def more(cp, left, b, out, k):
@@ -183,7 +183,7 @@ law byte:
   for out: String
   for k: Qs.Utf -> String
   for fits: Bool
-  {Qs.rev.onto(out, Qs.utf.byte(cp, left, b, k, fits))
+  {Http.rev.onto(out, Qs.utf.byte(cp, left, b, k, fits))
     == after(k, Qs.put.byte(cp, left, b, out, fits)) : String}
 
 def byte(cp, left, b, out, k, fits):
@@ -201,7 +201,7 @@ law need:
   for t: Qs.Tok
   for out: String
   for k: Qs.Utf -> String
-  {Qs.rev.onto(out, Qs.utf.need(cp, left, lo, hi, t, k))
+  {Http.rev.onto(out, Qs.utf.need(cp, left, lo, hi, t, k))
     == after(k, Qs.put.need(cp, left, lo, hi, t, out)) : String}
 
 def need(cp, left, lo, hi, t, out, k):
@@ -216,7 +216,7 @@ law step:
   for t: Qs.Tok
   for out: String
   for k: Qs.Utf -> String
-  {Qs.rev.onto(out, Qs.utf.step(st, t, k)) == after(k, Qs.put.step(st, t, out))
+  {Http.rev.onto(out, Qs.utf.step(st, t, k)) == after(k, Qs.put.step(st, t, out))
     : String}
 
 def step(st, t, out, k):
@@ -247,7 +247,7 @@ def one(t, rest, r):
   match r:
     case Qs.Read{+utf, +out}:
       Equal.trans(String,
-        Qs.rev.onto(out, Qs.utf.step(utf, t, u => Qs.utf.dec(rest, u))),
+        Http.rev.onto(out, Qs.utf.step(utf, t, u => Qs.utf.dec(rest, u))),
         after(u => Qs.utf.dec(rest, u), Qs.put.step(utf, t, out)),
         spec(rest, Qs.put.step(utf, t, out)),
         step(utf, t, out, u => Qs.utf.dec(rest, u)),

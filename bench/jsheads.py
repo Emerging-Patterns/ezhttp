@@ -1,5 +1,5 @@
-# Heads that ended a JavaScript server, and those at the sizes it takes, sent
-# to one serving on 127.0.0.1:3000. It must answer each with the status named
+# Heads and chunked bodies that ended a JavaScript server, and heads at the
+# sizes it takes, sent to one serving on 127.0.0.1:3000. It must answer each with the status named
 # and still be there for the next.
 import socket
 import sys
@@ -27,7 +27,14 @@ def fields(name, unit, head):
     return base + rep(unit, head - len(base) - 4) + b"\r\n\r\n"
 
 
+def chunked(chunks):
+    head = b"POST /c HTTP/1.1\r\n" + END + b"Transfer-Encoding: chunked\r\n\r\n"
+    return head + chunks + b"0\r\n\r\n"
+
+
 CASES = [
+    ("very many chunks", chunked(b"1\r\nx\r\n" * 10000), 200),
+    ("a long chunk extension", chunked(b"1;" + b"a" * 60000 + b"\r\nx\r\n"), 200),
     ("a long segment", filled(target(b"/", b"a")), 200),
     ("escapes in the path", filled(target(b"/", b"%41")), 200),
     ("escapes in the query", filled(target(b"/x?q=", b"%C3%A9")), 200),
@@ -74,7 +81,30 @@ def ask(data, step):
     return got[9:12].decode("latin1")
 
 
+# a body of 60,000 octets that arrives an octet at a time, in as many pieces
+def drip():
+    s = connect()
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    got = b""
+    try:
+        s.sendall(b"POST /d HTTP/1.1\r\n" + END + b"Content-Length: 60000\r\n\r\n")
+        for _ in range(60000):
+            s.send(b"x")
+            t = time.perf_counter()
+            while time.perf_counter() - t < 0.0001:
+                pass
+        got = s.recv(65536)
+    except OSError:
+        pass
+    s.close()
+    return got[9:12].decode("latin1")
+
+
 failed = 0
+status = drip()
+if status != "200":
+    print(f"a body an octet at a time: {status!r}, not '200'")
+    failed += 1
 for name, data, want in CASES:
     for step in (len(data), 1000):
         status = ask(data, step)

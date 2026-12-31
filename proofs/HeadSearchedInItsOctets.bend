@@ -1,5 +1,6 @@
 # proofs of laws/HeadSearchedInItsOctets.bend
 import Base
+import ./lemmas/LoopsAreWalks.bend as L
 import ../src/expect.bend as Expect
 import ../src/http.bend as Http
 import ../src/step.bend as Step
@@ -78,7 +79,11 @@ def seam(s, x, y, z, r, across, own):
       %assoc(t, x, y, z, r)
         : {Http.NoCut{} == Http.divide(SCon{h, _}, "\r\n\r\n") : Http.Cut}
       P.passed(h, near, r, String.starts_with(SCon{h, near}, "\r\n\r\n"),
-        {==}, four(t, x, y, z), across,
+        {==}, four(t, x, y, z),
+        Equal.trans(Http.Cut, Http.NoCut{},
+          Http.divide(SCon{h, near}, "\r\n\r\n"),
+          Http.divide.go(SCon{h, near}, "\r\n\r\n", 4n), across,
+          L.divide(SCon{h, near}, "\r\n\r\n")),
         e => Equal.trans(Http.Cut, Http.NoCut{},
           Http.divide(t ++ SCon{x, SCon{y, SCon{z, r}}}, "\r\n\r\n"),
           Http.divide(near ++ r, "\r\n\r\n"),

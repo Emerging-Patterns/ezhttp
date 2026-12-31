@@ -1,5 +1,6 @@
 # text walks (cut, drop, skip, the chunk walk) over appended text
 import Base
+import ./LoopsAreWalks.bend as L
 import ../../src/http.bend as Http
 import ../../laws/OneOctetPerChar.bend as L2
 import ../../laws/ReadStateMatchesWholeText.bend as L1
@@ -824,7 +825,7 @@ def divide_app.arm(h, t, p, b, c, ec, e, ih):
           Http.divide.push(h, cut.app(Http.divide.go(t, p, String.length(p)), b)),
           cut_app_push(h, Http.divide.go(t, p, String.length(p)), b)))
 
-law divide_app:
+law divide_app.go:
   for s: String
   for +p: String
   for +b: String
@@ -832,7 +833,7 @@ law divide_app:
   {Http.divide.go(s ++ b, p, String.length(p))
     == cut.app(Http.divide.go(s, p, String.length(p)), b) : Http.Cut}
 
-def divide_app(s, p, b, e):
+def divide_app.go(s, p, b, e):
   match s:
     case SNil{}:
       M1.eq.bit.absurd(&2, {Http.divide.go(b, p, String.length(p))
@@ -840,7 +841,23 @@ def divide_app(s, p, b, e):
         Equal.sym(Bool, True{}, False{}, e))
     case SCon{+h, +t}:
       divide_app.arm(h, t, p, b, String.starts_with(SCon{h, t}, p), {==}, e,
-        e2 => divide_app(t, p, b, e2))
+        e2 => divide_app.go(t, p, b, e2))
+
+law divide_app:
+  for +s: String
+  for +p: String
+  for +b: String
+  for e: {True{} == cut.is(Http.divide(s, p)) : Bool}
+  {Http.divide(s ++ b, p) == cut.app(Http.divide(s, p), b) : Http.Cut}
+
+def divide_app(s, p, b, e):
+  %L.walk(s ++ b, p) : {_ == cut.app(Http.divide(s, p), b) : Http.Cut}
+  %L.walk(s, p) : {Http.divide.go(s ++ b, p, String.length(p)) == cut.app(_, b)
+    : Http.Cut}
+  divide_app.go(s, p, b, Equal.trans(Bool, True{}, cut.is(Http.divide(s, p)),
+    cut.is(Http.divide.go(s, p, String.length(p))), e,
+    Equal.cong(Http.Cut, Bool, x => cut.is(x), Http.divide(s, p),
+      Http.divide.go(s, p, String.length(p)), L.divide(s, p))))
 
 law ge0_add2:
   for o: Nat

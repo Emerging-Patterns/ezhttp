@@ -6,7 +6,7 @@ import ../laws/DechunkEmptyIsEmpty.bend as Laws
 # the decoder writes nothing when no chunk-size line is left
 law dk.no_cut:
   for f: Nat
-  {Http.chunks(f, Http.NoCut{}) == "" : String}
+  {Http.chunks.loop(f, Http.NoCut{}, []) == "" : String}
 
 def dk.no_cut(f):
   match f:
@@ -16,5 +16,5 @@ def dk.no_cut(f):
       {==}
 
 def Laws.dechunk_no_crlf(s, e):
-  %e : {Http.chunks(String.length(s), _) == "" : String}
+  %e : {Http.chunks.loop(String.length(s), _, []) == "" : String}
   dk.no_cut(String.length(s))
