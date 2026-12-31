@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.61.0...v0.62.0) (2026-12-31)
+
+
+### Performance Improvements
+
+* a reply is not walked, nor its request shared, for the end of a connection that goes on ([#177](https://github.com/Emerging-Patterns/ezhttp/issues/177)) ([53382eb](https://github.com/Emerging-Patterns/ezhttp/commit/53382ebc1f8fa56edb4071308614d28188813e6a))
+
 ## [0.61.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.60.0...v0.61.0) (2026-12-31)
 
 
