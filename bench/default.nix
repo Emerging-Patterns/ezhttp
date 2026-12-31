@@ -347,6 +347,25 @@ let
     touch $out
   '';
 
+  # What src/chunkscan.bend trusts: its walk over packed octets against
+  # Line.scan over the text, on random bodies cut at random places
+  chunkWalk = pkgs.runCommand "ezhttp-chunk-walk" {
+    nativeBuildInputs = [ bend llvm.clang ];
+  } ''
+    cp -r ${self}/src src
+    mkdir bench
+    cp ${./chunk.bend} bench/chunk.bend
+    cd bench
+    export HOME=$TMPDIR CC=${llvm.clang}/bin/clang
+    export BEND_LIB=${bendLib}
+    export BEND_NO_TELEMETRY=1
+    bend chunk.bend -o walk
+    ./walk > seen
+    cat seen
+    test "$(cat seen)" = "cases 6000"
+    touch $out
+  '';
+
   # The JSON routes of the web-frameworks benchmark (./web): the program that
   # serves them, its table in README.md, and the specifications as a check.
   web = import ./web { inherit pkgs; };
@@ -403,6 +422,7 @@ in
     two-copies = twoCopies;
     expect-continue = expectContinue;
     js-heads = jsHeads;
+    chunk-walk = chunkWalk;
   } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
     stops = stops;
     cut = cut;

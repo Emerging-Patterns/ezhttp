@@ -2,6 +2,7 @@
 # `bend PROOF.bend` prints exactly `ALL PROOFS CHECK` as its first line.
 import Base
 import ./LAWS.bend as Laws
+import ./proofs/ChunkedStateInPieces.bend as PChunkedStateInPieces
 import ./proofs/AbsoluteFormTargetAccepted.bend as PAbsoluteFormTargetAccepted
 import ./proofs/AbsoluteLocationsResolve.bend as PAbsoluteLocationsResolve
 import ./proofs/AsciiTextNotDecodedAgain.bend as PAsciiTextNotDecodedAgain
@@ -17,6 +18,7 @@ import ./proofs/CacheRecordsExpires.bend as PCacheRecordsExpires
 import ./proofs/CacheRecordsMaxAge.bend as PCacheRecordsMaxAge
 import ./proofs/ChunkDataUnchanged.bend as PChunkDataUnchanged
 import ./proofs/ChunkedBodyNeedsLastChunk.bend as PChunkedBodyNeedsLastChunk
+import ./proofs/ChunkedBodyOffItsOctets.bend as PChunkedBodyOffItsOctets
 import ./proofs/ChunkSizeHasAtMostElevenDigits.bend as PChunkSizeHasAtMostElevenDigits
 import ./proofs/ChunkSizeHexIgnoresCase.bend as PChunkSizeHexIgnoresCase
 import ./proofs/ChunkSizeIgnoresExtension.bend as PChunkSizeIgnoresExtension

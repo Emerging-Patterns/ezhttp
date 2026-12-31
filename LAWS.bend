@@ -39,6 +39,7 @@
 # Commits before these files name guarantees by the requirement IDs of
 # docs/SPEC.md, the table these files replaced.
 import Base
+import ./laws/ChunkedStateInPieces.bend as ChunkedStateInPieces
 import ./laws/AbsoluteFormTargetAccepted.bend as AbsoluteFormTargetAccepted
 import ./laws/AbsoluteLocationsResolve.bend as AbsoluteLocationsResolve
 import ./laws/AsciiTextNotDecodedAgain.bend as AsciiTextNotDecodedAgain
@@ -54,6 +55,7 @@ import ./laws/CacheRecordsExpires.bend as CacheRecordsExpires
 import ./laws/CacheRecordsMaxAge.bend as CacheRecordsMaxAge
 import ./laws/ChunkDataUnchanged.bend as ChunkDataUnchanged
 import ./laws/ChunkedBodyNeedsLastChunk.bend as ChunkedBodyNeedsLastChunk
+import ./laws/ChunkedBodyOffItsOctets.bend as ChunkedBodyOffItsOctets
 import ./laws/ChunkSizeHasAtMostElevenDigits.bend as ChunkSizeHasAtMostElevenDigits
 import ./laws/ChunkSizeHexIgnoresCase.bend as ChunkSizeHexIgnoresCase
 import ./laws/ChunkSizeIgnoresExtension.bend as ChunkSizeIgnoresExtension
