@@ -111,6 +111,30 @@ What changes for you, if you have a serve with no end on Linux:
 - The process no longer ends at once: it waits for the requests under way, and those over the limit are cut with no reply, or with part of one.
 - `http.stop.within(0)` gives the old behaviour.
 
+### Slower after many large requests
+
+A native server gets slower after many large requests; small ones hardly do. One that parses JSON bodies took 30 to 39 ms for a 1 MB body when it had just started and 62 to 161 ms after 500 bodies of 30 to 900 kB in mixed shapes, while a 7-octet body took under 0.1 ms before and after (8 runs on one busy machine). Bend's runtime does not hand freed memory out again in address order, so the pieces of a value come to lie far apart and reading it waits on memory ([Bend issue #1007](https://github.com/bendlang/bend/issues/1007), open).
+
+What helps today:
+
+- A body limit no larger than the app needs ([A server open to the public](#a-server-open-to-the-public)). After 3,000 bodies of at most 64 kB, a 64 kB one took 2.6 to 3.8 ms, up from 1.7 (4 runs).
+- A restart now and then, as a new process is fast again. Since 0.56.0 a stop answers the requests the server has begun, up to the stop's limit ([Stopping](#stopping)). With two instances behind a proxy, each [taken out before it is stopped](proxies.md#stopping), 10 stops under load lost no request; stopped without that, 1 or 2 of 4,000 to 12,000 failed.
+
+With systemd, a timer restarts `app.service` each night (give two instances different hours); `systemctl enable --now app-restart.timer` starts it:
+
+```ini
+# /etc/systemd/system/app-restart.service
+[Service]
+Type=oneshot
+ExecStart=systemctl try-restart app.service
+
+# /etc/systemd/system/app-restart.timer
+[Timer]
+OnCalendar=*-*-* 04:00
+[Install]
+WantedBy=timers.target
+```
+
 ## In a proof
 
 Bend refuses a proof that loads foreign code. `main.bend` has sockets behind it, so a law or a proof imports the file a type or a function lives in:
