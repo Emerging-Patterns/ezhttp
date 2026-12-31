@@ -1906,12 +1906,25 @@ def server.reply.stream(
             k => server.stream.body(k, wait, chunks, bare, old))),
         r => server.stream.over(chunks, r)), more))
 
+# write a text reply, once step.short.known has said what it knows of its body
+def server.reply.sized(
+  sock: Socket,
+  done: Unit -> Bool,
+  known: Next.Next & (String & Bool),
+  write: Socket -> String -> Bool -> IO(Socket & Step.Got<Unit>),
+  more: Socket -> String -> IO(Unit)
+) -> IO(Unit):
+  (n, sized) = known
+  (body, short) = sized
+  server.reply.with(sock, n, _u => (done(Unit{}), short),
+    s => write(s)(body), more)
+
 # a handler's answer, shaped for the request's method
 # (laws/HeadAndNoContentHaveNoBody.bend, laws/ReplyHeadFramesBody.bend,
 # laws/StreamedRepliesAreChunked.bend, laws/BareRepliesWriteHeadOnly.bend,
 # laws/ReplyEndsWhereItSays.bend). Whether a text body is short is found
-# before the send: a closure holding the body would keep it until the reply is
-# written
+# before the send, as a closure holding the body would keep it until the reply
+# is written, and only when the connection ends (step.short.known)
 def server.reply(
   sock: Socket,
   +pool: Step.Pool,
@@ -1928,13 +1941,11 @@ def server.reply(
       +shape = Step.step.shape(method, status)
       +bare = Step.step.shape.bare(shape)
       +said = Next.next.says(headers)
-      +short = Step.step.short(body)
       IO.bind(Next.Next, Unit, server.settle(pool,
         Next.next.reply.said(after, bare, False{}, status, headers, said)),
-        m => server.reply.with(sock, m,
-          _u => (done(Unit{}), short),
-          s => on => server.send.text(s, wait,
-          Step.step.text.sent.said(on, shape, status, headers, body,
+        m => server.reply.sized(sock, done, Step.step.short.known(m, body),
+          s => text => on => server.send.text(s, wait,
+          Step.step.text.sent.said(on, shape, status, headers, text,
             said)), more))
     case OctetsReply{+status, +headers, bytes}:
       Bytes.Bytes{+n, words} = bytes
@@ -1965,7 +1976,9 @@ def server.raw(req: Http.Request, bytes: Bytes.Bytes) -> Raw:
 # answer now, or call the handler, for a request as it arrived: step.bend
 # decides which
 # (laws/BadRequestAnswers400.bend, laws/HandlerGetsRequestText.bend,
-# laws/WithServesGetOctetsAndContext.bend)
+# laws/WithServesGetOctetsAndContext.bend). Of the request only its fields are
+# held on to while the handler has it, as step.done reads nothing else of it
+# (laws/ReplyIsNotCut.bend)
 def server.step(
   call: Raw -> IO(Answer),
   sock: Socket,
@@ -1980,10 +1993,15 @@ def server.step(
     case Step.Answer{reply}:
       server.refuse(sock, Step.step.pool.wait(pool),
         Step.step.client.method(client), reply)
-    case Step.Call{+req}:
-      IO.bind(Answer, Unit, call(server.raw(req, body)),
+    case Step.Call{Http.Bad{why}}:
+      IO.bind(Answer, Unit, call(server.raw(Http.Bad{why}, body)),
+        a => server.reply(sock, pool, client, after, _u => False{}, a, more))
+    case Step.Call{Http.Request{method, target, +headers, text}}:
+      IO.bind(Answer, Unit,
+        call(server.raw(Http.Request{method, target, headers, text}, body)),
         a => server.reply(sock, pool, client, after,
-          _u => Step.step.done(Step.step.client.old(client), req), a, more))
+          _u => Step.step.done(Step.step.client.old(client),
+            Http.Request{"", "", headers, ""}), a, more))
 
 # after the read: a request to step, its body beside it or, read as text, in
 # it; a lost connection, a client out of time, or a connection that was idle

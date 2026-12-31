@@ -1615,6 +1615,23 @@ def step.done(old: Bool, req: Http.Request) -> Bool:
 def step.short(body: String) -> Bool:
   Maybe.is_none(&2, String, Next.next.skip(65536n, body))
 
+# a text body, and whether it is short
+def step.short.of(+body: String) -> String & Bool:
+  (body, step.short(body))
+
+# what comes after a text reply, its body, and whether that is short, which is
+# looked for only when the connection ends: on one that goes on, nothing asks
+# and the body is not walked (laws/ReplyIsNotCut.bend)
+def step.short.known(
+  n: Next.Next,
+  body: String
+) -> Next.Next & (String & Bool):
+  match n:
+    case Next.Ends{}:
+      (Next.Ends{}, step.short.of(body))
+    case Next.Goes{old, left}:
+      (Next.Goes{old, left}, (body, False{}))
+
 # whether a connection's end reads the client out: not when the client has said
 # it sends no more, the reply is short and nothing of the client's waits
 def step.lingers(done: Bool, short: Bool, waits: Bool) -> Bool:
