@@ -2048,11 +2048,12 @@ def server.stop.accept(
   most: U32
 ) -> IO(Unit):
   do IO<Unit>:
+    # before the port is open: a client that has connected is answered
+    +limit : U32 <- Stop.stop.watch(Step.step.stop.default())
     lst : Listener <- server.listen(host, port)
     +slots : Chan(Unit) <- server.slots(max)
     +done : Chan(Unit) <- Chan.new(Unit, 1)
     +open : Chan(Unit) <- Chan.new(Unit, 1)
-    +limit : U32 <- Stop.stop.watch(Step.step.stop.default())
     IO.spawn(Unit, server.stop.guard(limit, done))
     server.forever.go(~C, handle, adorn, ctx, Step.step.pool.within(
       Step.step.pool(slots, max, done, False{}, wait, open), most),
