@@ -64,6 +64,12 @@ A connection serves one request after another (RFC 9112 §9.3). Requests sent wi
 - `limit` counts connections, not requests. The last one is closed after its first reply, the others after their next reply or once they are idle.
 - With `max`, a connection goes on only while a slot is free, so that idle connections do not keep new clients out. With `max` 1 each connection carries one request.
 
+### The log
+
+The server writes a line to stderr for a connection it loses and for an accept that fails, and drops the line when stderr cannot take it. `src/log.bend` has the writer, for a server's own lines: `log.out(line)` writes a line to stdout and `log.err(line)` one to stderr. A line is written whole or not at all, one of more than 4096 octets (512 on macOS) is cut short, and nothing waits for a reader. A full disk, a pipe whose reader has gone or a reader that has stopped loses lines, and the next line that gets through has `log: 3 lines dropped` before it. A terminal that has nearly stopped reading can still make a write wait.
+
+`IO.print` and `IO.print_err` are the runtime's own, and do not do this: the program ends when such a write fails, and it waits, every request with it, while a pipe's reader does not read. Send what a server prints with them to something that stays open and keeps reading, and rotate it before the disk fills. Keep to one of the two on a stream, or lines can come out of order or one inside another.
+
 ## In a proof
 
 Bend refuses a proof that loads foreign code. `main.bend` has sockets behind it, so a law or a proof imports the file a type or a function lives in:
