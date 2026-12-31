@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.54.0...v0.55.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a long address or head no longer ends a JavaScript server ([#153](https://github.com/Emerging-Patterns/ezhttp/issues/153)) ([e8b31a4](https://github.com/Emerging-Patterns/ezhttp/commit/e8b31a4d1aae95e65eb33b2a50b7b19b8e725870))
+
 ## [0.54.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.53.0...v0.54.0) (2026-12-31)
 
 
