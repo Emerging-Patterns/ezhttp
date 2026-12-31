@@ -112,6 +112,7 @@
 import Base
 import bend-kit-wire@0.4.9.0/wire.bend as W
 import bend-kit-bytes@0.3.2.0/bytes.bend as Bytes
+import ./log.bend as Log
 import ./nodelay.bend as Sock
 import ./held.bend as Held
 import ./http.bend as Http
@@ -197,7 +198,7 @@ def server.accept(listener: Listener) -> IO(Listener & Step.Accept<Socket>):
 
 # a lost connection logs its line and closes
 def server.lose(sock: Socket, line: String) -> IO(Unit):
-  IO.bind(Unit, Unit, IO.print_err(line), _u => Socket.close(sock))
+  IO.bind(Unit, Unit, Log.log.err(line), _u => Socket.close(sock))
 
 # --- one send ---
 
@@ -1471,7 +1472,7 @@ def server.loop.got(
     case Step.Idle{}:
       idle(lst)
     case Step.Missed{line}:
-      IO.bind(Unit, Unit, IO.print_err(line), _u =>
+      IO.bind(Unit, Unit, Log.log.err(line), _u =>
         IO.bind(Unit, Unit, IO.sleep(server.pause()), _v => missed(lst)))
 
 # no more connections: wait for those there are to end
