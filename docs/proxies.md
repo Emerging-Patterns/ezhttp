@@ -10,9 +10,11 @@ HAProxy 3.5.2 and Caddy 2.11.9, without TLS.
 
 1. **The proxy must give up an idle connection before ezhttp does.** ezhttp
    closes one after 75 seconds. A request sent on it in that instant gets no
-   reply, and the proxy answers 502 or drops the client's connection. nginx and
-   Caddy need their idle time below 75 s (Caddy's own default is 2 minutes).
-   HAProxy has no such setting, see below.
+   reply, and the proxy answers 502 or drops the client's connection. Set nginx
+   and Caddy below 75 s (Caddy's own default is 2 minutes), or give ezhttp a
+   longer time than theirs with `http.idle.within(ms)`
+   ([Persistent connections](reference.md#persistent-connections)). HAProxy's
+   defaults are well below 75 s.
 2. **Allow the same size of body.** nginx refuses more than 1 MB unless told
    otherwise.
 3. **Take an instance out of the proxy before you stop it.** See
@@ -53,7 +55,6 @@ defaults
   timeout connect 5s
   timeout client 60s
   timeout server 60s
-  option http-server-close          # keep no connection to the server
   option http-no-delay              # send a stream's chunks as they come
   option redispatch
   retries 3
@@ -69,12 +70,14 @@ backend app
   server b 127.0.0.1:8001 check
 ```
 
-HAProxy can keep a connection to the server from one request of a client to the
-next, and nothing limits how long it may be idle so that it is always given up
-in time (`pool-purge-delay` did not). `option http-server-close` opens a new one
-for each request, which costs a TCP handshake. Without that line they are kept:
-then a GET that meets a closing connection is sent again, by the two retry
-lines, and a POST still fails. `disable-l7-retry` keeps a POST from being sent
+HAProxy 3.5.2 closed a connection to the server that nothing used after about
+three times its `pool-purge-delay`: 15 s by default, 30 s with 10s, 3 s with
+1s. Under load it was about 6 s. That is well before ezhttp's 75 s. With
+`http-reuse never` a connection stays with its client's instead, and was still
+open after 45 s with `timeout client 60s`: then give ezhttp a longer time than
+`timeout client` and `timeout http-keep-alive`, or add
+`option http-server-close`. If a GET does meet a closing connection, the two
+retry lines send it again, and `disable-l7-retry` keeps a POST from being sent
 twice.
 
 Without `option http-no-delay` small chunks of a stream arrived up to 0.2 s late.
@@ -118,9 +121,9 @@ failed, of 4,000 to 12,000 in a cell:
 
 | | nginx | HAProxy | Caddy |
 | :-- | --: | --: | --: |
-| Two instances, only `SIGTERM` | 2 | 1 | 1 |
+| Two instances, only `SIGTERM` | 2 | 3 | 1 |
 | Two instances, taken out first | 0 | 0 | 0 |
-| One instance, restarted at once | 702 | 14 | 2 |
+| One instance, restarted at once | 702 | 0 | 2 |
 
 HAProxy and Caddy hold a request while the one instance starts again. nginx
 without a second server can't, and answers 502. With HAProxy and Caddy what
@@ -129,16 +132,19 @@ connections lost to the reload itself (see above). Without
 `lb_try_duration`, Caddy kept sending to the stopped instance: 2,901 failed with
 two instances and 777 with one.
 
-A request that arrived one round trip before ezhttp's idle time ran out, on a
-connection the proxy had kept too long, failed: with that time shortened to 2 s
-to be able to hit it, and requests sent around it, 16 of 80 POSTs failed
-through nginx or Caddy left at 60 s, and none with their time at 1 s. nginx and
-Caddy sent the GETs again. In real use few requests arrive that close to 75 s.
+A request that arrives about one round trip before ezhttp's idle time runs out,
+on a connection the proxy has kept too long, fails. To be able to hit that,
+ezhttp's time was set to 2 s and requests were sent around it. With the proxy
+keeping 60 s, 16 of 80 POSTs failed through nginx or Caddy, and none with the
+proxy at 1 s; with the proxy at 2 s and ezhttp at 3 s, none of 45 did, against
+4 and 5 at 2 s each. HAProxy at its defaults lost 7 of 60 requests, and none of
+60 with `pool-purge-delay 500ms`, or with ezhttp at 4 s and the delay at 1s. In
+real use few requests arrive that close to 75 s.
 
 ## What passed through all three unchanged
 
 Kept connections (200 requests of one client over two connections to the two
-servers, with the configs that keep them), `HEAD`, `204`, `304`, streamed
+servers), `HEAD`, `204`, `304`, streamed
 replies, a 5 MB reply, a chunked request body, and `Expect: 100-continue`.
 Caddy removes the `Content-Length` of a `304`. A client that goes away half way
 leaves a line in the server's log and nothing else.

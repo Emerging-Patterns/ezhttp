@@ -63,7 +63,8 @@ law pool_alone:
   for +open: Chan(Unit)
   for +wait: Nat
   {Step.step.pool.alone(open, wait)
-    == Step.Pool{open, False{}, open, False{}, wait, open, 0n} : Step.Pool}
+    == Step.Pool{open, False{}, open, False{}, wait, open, 0n, 75000n}
+    : Step.Pool}
 
 # LAW: so nobody asks it to end while it is idle
 law alone_unasked:
