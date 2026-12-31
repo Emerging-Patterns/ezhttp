@@ -794,6 +794,95 @@ def step.refuse.why(body: Bool) -> String:
 def step.refuse.reply(+status: U32) -> Http.Reply:
   Http.Reply{status, [], step.refuse.why(U32.is_eq(status, 413))}
 
+# --- the server's own replies, adorned (laws/OwnRepliesAdorned.bend) ---
+
+# the header fields of the head in what was read of a request, none when its
+# head had not ended
+def step.seen.cut(c: Http.Cut) -> List<&2, Http.Header>:
+  match c:
+    case Http.NoCut{}:
+      []
+    case Http.Cut{before, _after}:
+      Qs.octets.headers(Http.head.list(Http.head.rest(String.lines(before))))
+
+# the same, from the text
+def step.seen(seen: String) -> List<&2, Http.Header>:
+  step.seen.cut(Http.divide(Http.head.open(seen), "\r\n\r\n"))
+
+# whether a name is this one, in any case
+def step.named(name: String, lower: String) -> Bool:
+  Http.target.whole(Http.target.after(lower, name))
+
+# whether a field of this name says where a reply or its connection ends
+def step.framing(+name: String) -> Bool:
+  Bool.or(step.named(name, "content-length"),
+    Bool.or(step.named(name, "connection"),
+      step.named(name, "transfer-encoding")))
+
+# whether a hook may give a reply this field: its name is a token, so that no
+# reader takes it for another, and the field says nothing of framing
+def step.may(h: Http.Header) -> Bool:
+  Http.H{+name, _value} = h
+  Bool.and(Http.method.ok(name), Bool.not(step.framing(name)))
+
+# this field before the rest, when it may be there
+def step.fields.at(
+  may: Bool,
+  h: Http.Header,
+  rest: List<&2, Http.Header>
+) -> List<&2, Http.Header>:
+  match may:
+    case True{}:
+      h <> rest
+    case False{}:
+      rest
+
+# the fields a hook may give
+def step.fields(headers: List<&2, Http.Header>) -> List<&2, Http.Header>:
+  match headers:
+    case []:
+      []
+    case +h <> t:
+      step.fields.at(step.may(h), h, step.fields(t))
+
+# the server's reply with what a hook made of it: the status stays the
+# server's, the fields are those the hook may give, and the body is the hook's
+def step.adorned(own: Http.Reply, made: Http.Reply) -> Http.Reply:
+  match own made:
+    case Http.Reply{status, _headers, _body} Http.Reply{_status, headers, body}:
+      Http.Reply{status, step.fields(headers), body}
+    case own _:
+      own
+
+# the hook of a serve that has none: the server's replies are as it made them
+def step.as.is(
+  _headers: List<&2, Http.Header>,
+  reply: Http.Reply
+) -> Http.Reply:
+  reply
+
+# a reply of the server's own as `adorn` has it, given what was read of the
+# request it answers
+def step.adorn(
+  ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
+  seen: String,
+  +reply: Http.Reply
+) -> Http.Reply:
+  step.adorned(reply, adorn(step.seen(seen))(reply))
+
+# what to do with a request as step.of has it, the server's own answer to a
+# bad one adorned
+def step.of.adorned(
+  ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
+  seen: String,
+  req: Http.Request
+) -> Step:
+  match req:
+    case Http.Bad{why}:
+      Answer{step.adorn(~adorn, seen, Http.Reply{400, [], why})}
+    case Http.Request{method, target, headers, body}:
+      Call{Http.Request{method, target, headers, body}}
+
 # what was heard of a request, once it is known whether it is refused
 def step.asked.judged(over: Maybe<&2, U32>, raw: String) -> Heard:
   match over:
