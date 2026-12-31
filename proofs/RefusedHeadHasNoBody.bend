@@ -15,6 +15,7 @@ import ./SplitAtCharacter.bend as _Split
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/EqualMeansOne.bend as One
 import ./lemmas/FieldNames.bend as N
+import ./lemmas/FirstLine.bend as First
 
 # --- the method ---
 
@@ -76,6 +77,10 @@ def Laws.unended(raw, e):
   {==}
 
 def Laws.at_end(raw, line, e):
+  %Equal.sym(String, Step.step.method.first(Http.head.open(raw), ""),
+    Http.first(String.lines(Http.head.open(raw))),
+    First.first_line(Http.head.open(raw), ""))
+    : {Step.step.method.said(_) == Step.step.method.said(line) : String}
   %e : {Step.step.method.said(_) == Step.step.method.said(line) : String}
   {==}
 

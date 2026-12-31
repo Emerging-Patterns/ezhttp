@@ -421,10 +421,34 @@ def step.method.cut(c: Http.Cut) -> String:
 def step.method.text(+text: String) -> String:
   step.method.cut(Http.divide(Http.head.open(text), "\r\n"))
 
+# the line at the front of a text, once its next character is known to end it
+# or not; `before` is what has been passed, the last character first
+def step.method.on(
+  end: Bool,
+  c: Char,
+  before: String,
+  rest: String -> String
+) -> String:
+  match end:
+    case True{}:
+      Http.rev.onto(before, "")
+    case False{}:
+      rest(SCon{c, before})
+
+# the first line of a text, walked no further than its end: a JavaScript build
+# runs out of stack splitting all of a long text into lines
+def step.method.first(s: String, before: String) -> String:
+  match s:
+    case SNil{}:
+      Http.rev.onto(before, "")
+    case SCon{+c, t}:
+      step.method.on(Char.is_eq(c, '\n'), c, before,
+        b => step.method.first(t, b))
+
 # the method the first line of a text says, of a request nothing more of which
 # is to come, or of its head: the line ends there if nowhere before
 def step.method.ended(+text: String) -> String:
-  step.method.said(Http.first(String.lines(Http.head.open(text))))
+  step.method.said(step.method.first(Http.head.open(text), ""))
 
 # the method of a request, one that did not parse by the text it was in
 def step.method.asked(req: Http.Request, text: String) -> String:
