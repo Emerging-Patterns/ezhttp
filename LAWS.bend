@@ -153,6 +153,7 @@ import ./laws/HeldRequestIsTheRequest.bend as HeldRequestIsTheRequest
 import ./laws/HeadAndNoContentHaveNoBody.bend as HeadAndNoContentHaveNoBody
 import ./laws/HeadInPiecesSearchedOnce.bend as HeadInPiecesSearchedOnce
 import ./laws/HeadPlannedBeforeBody.bend as HeadPlannedBeforeBody
+import ./laws/HeadSearchedInItsOctets.bend as HeadSearchedInItsOctets
 import ./laws/HeadRequestLine.bend as HeadRequestLine
 import ./laws/HeaderLinesHaveNames.bend as HeaderLinesHaveNames
 import ./laws/HtmlEscapeCharByChar.bend as HtmlEscapeCharByChar

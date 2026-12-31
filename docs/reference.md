@@ -50,6 +50,19 @@ def main() -> IO(Client.Response):
 
 Malformed requests are answered `400` before reaching the handler. So is a method that is not a token (RFC 9110 §9.1), one holding `:`, `(` or a control character for one. A request line or a status line is never read as a header field, whatever it holds. A target in absolute-form (`GET http://host/path?q`, RFC 9112 §3.2.2) is taken: the handler is given `/path?q`, and a `Host` of the URI's authority in place of the one sent. A client that sends `Expect: 100-continue` before a body gets `100 Continue` as soon as the head has arrived, before the handler is called. Slow clients exceeding the bounded timeout receive `408` (or are closed if silent). Header values containing CR/LF/NUL are sanitized to spaces. A request's head (request line, header fields and blank line) over 65536 octets is answered `431` and the connection closed, and so is a chunked body with a chunk-size line, or a last chunk with its trailers, over that. This limit is not configurable. A request's body has **no limit by default**: a server that reads bodies from clients it does not trust should set one with `http.serve_forever_octets_within(~C, ~handle, ctx, host, port, max, wait_ms, body_max)`. A body of more than `body_max` octets on the wire (chunk framing and trailers count) is answered `413` and the connection closed: at once when `Content-Length` says more (and no `100 Continue` is sent), else as soon as more has arrived. `0` is no limit. Only this octets serve takes one.
 
+### A server open to the public
+
+Set both limits: `http.serve_forever_octets_within(~C, ~handle, ctx, host, port, max, wait_ms, body_max)` with a `max` and a `body_max` that are not `0`. With `max` at `0` only the open-file limit bounds how many connections are served at once, and each may hold a head of 65536 octets and, with `body_max` at `0`, a body of any size. What a connection holds, at most:
+
+| | in memory |
+| :-- | :-- |
+| a head that has not ended | about twice its octets, 64 kB at least |
+| a head that has arrived, while its body does | about 50 bytes an octet: 3 MB for one of 60000 octets, little for a usual one |
+| a body with a `Content-Length` | about twice its octets |
+| a chunked body | about 25 bytes an octet |
+
+So `max` × (3 MB + 25 × `body_max`) bounds what requests can make the server hold, and `max` × (3 MB + 2 × `body_max`) where no chunked body is that large; text made of a body by the handler comes on top. Run it under a memory limit that restarts it too.
+
 ### The server's own replies
 
 A `400`, `408`, `413` or `431` is written by the server itself, with no field of its own. `http.serve_forever_octets_adorned(~C, ~handle, ~adorn, ctx, host, port, max, wait_ms, body_max)` and `http.serve_octets_adorned(~C, ~handle, ~adorn, ctx, host, port, limit, max, wait_ms)` give each of them to `adorn(headers, reply)` first, to add fields (CORS ones, say) or to change the body. `headers` are the request's, or none when the server has none to give: for a `431`, a head that never ended, and a `400` for most requests with no body that arrived alone. The status stays the server's, and so does the framing: a `Content-Length`, `Connection` or `Transfer-Encoding` that `adorn` gives is left out, as is a field whose name is not a token, and the connection ends as it did.

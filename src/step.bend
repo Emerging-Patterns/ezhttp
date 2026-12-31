@@ -573,6 +573,11 @@ def step.heard(code: U32, why: String, t: Time) -> Heard:
 def step.head.most() -> Nat:
   65536n
 
+# whether a head that ends `i` octets in is too large: with the 4 octets of its
+# blank line it is over 65536 (laws/HeadSearchedInItsOctets.bend)
+def step.head.past(i: Nat) -> Bool:
+  Nat.is_lt(65532n, i)
+
 # the status of a request with a line that is too long, when it has one
 def step.refuse.when(long: Bool) -> Maybe<&2, U32>:
   match long:
@@ -775,7 +780,7 @@ def step.over.cut(most: Nat, raw: String, c: Http.Cut) -> Maybe<&2, U32>:
     case Http.NoCut{}:
       step.refuse.when(Http.octs.has(raw, step.head.most()))
     case Http.Cut{+before, after}:
-      step.over.ended(most, Nat.is_lt(65532n, String.length(before)), before,
+      step.over.ended(most, step.head.past(String.length(before)), before,
         after)
 
 # the status of a request refused for its size, from all the text of it
@@ -1189,6 +1194,20 @@ def step.stand.more(s: Stand, +text: String) -> Stand:
         text <> line, cap, most}
     case Stands{r}:
       Stands{r}
+
+# whether a piece kept in its octets leaves a head unended and within its
+# limit: `head` is its first 3 characters, `found` whether it has a blank line
+# of its own, and `octets` all there are with it
+# (laws/HeadSearchedInItsOctets.bend)
+def step.open.quiet(
+  tail: String,
+  head: String,
+  found: Bool,
+  octets: Nat
+) -> Bool:
+  Bool.and(Nat.is_lt(octets, step.head.most()),
+    Bool.and(Bool.not(found),
+      step.unbroken(Http.divide(tail ++ head, "\r\n\r\n"))))
 
 # where the request stands, given all the text of it, which only an unended
 # head needs; a line's pieces are put together here, once
