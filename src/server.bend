@@ -268,10 +268,10 @@ def server.turn(-A: Type, rest: IO(A)) -> IO(A):
 # client's version would change
 def server.told(
   r: Socket & Step.Heard,
-  seen: String
+  +seen: String
 ) -> IO(Socket & Held.Held):
   (sock, heard) = r
-  IO.pure(Socket & Held.Held, (sock, Held.Told{heard, False{}, seen}))
+  IO.pure(Socket & Held.Held, (sock, Held.Told{heard, False{}, seen, seen}))
 
 # the request once it has all arrived (or is refused, the peer closed, or the
 # receives ran out): its pieces put together and parsed, and what is left of
@@ -285,7 +285,7 @@ def server.read.done(
 ) -> IO(Socket & Held.Held):
   +raw = Spec.wire.join(ps)
   IO.pure(Socket & Held.Held, (sock, Held.Told{Step.step.asked.within(most,
-    raw, Step.step.time.octets(t)), Step.step.old.text(raw), raw}))
+    raw, Step.step.time.octets(t)), Step.step.old.text(raw), raw, raw}))
 
 # octets that arrived: stop when nothing more is needed, else read again
 def server.read.more(
@@ -501,7 +501,7 @@ def server.octets.short(
 ) -> IO(Socket & Held.Held):
   +raw = Bytes.to_string(server.octets.join(parts))
   IO.pure(Socket & Held.Held, (sock, Held.Told{Step.step.closed(raw),
-    Step.step.old.text(raw), raw}))
+    Step.step.old.text(raw), raw, raw}))
 
 # a request whose body has been cut out, with the octets after it
 def server.octets.left(
@@ -604,6 +604,37 @@ def server.octets.from(
 
 # --- the head (RFC 9112 §2.1) ---
 
+# what is told of a request read from a head with nothing after it to wait
+# for: a bad one with the text of its octets, for its method
+# (laws/RefusedHeadHasNoBody.bend)
+def server.head.asked(
+  sock: Socket,
+  req: Http.Request,
+  next: Next.Next,
+  old: Bool,
+  b: Bytes.Bytes
+) -> IO(Socket & Held.Held):
+  match req:
+    case Http.Bad{why}:
+      IO.pure(Socket & Held.Held, (sock, Held.Told{
+        Step.Asked{Http.Bad{why}, next}, old, "", Bytes.to_string(b)}))
+    case Http.Request{method, target, headers, body}:
+      IO.pure(Socket & Held.Held, (sock, Held.Told{Step.Asked{
+        Http.Request{method, target, headers, body}, next}, old, "", ""}))
+
+# the same of what was heard, which is always a request
+def server.head.told(
+  sock: Socket,
+  heard: Step.Heard,
+  old: Bool,
+  b: Bytes.Bytes
+) -> IO(Socket & Held.Held):
+  match heard:
+    case Step.Asked{req, next}:
+      server.head.asked(sock, req, next, old, b)
+    case other:
+      IO.pure(Socket & Held.Held, (sock, Held.Told{other, old, "", ""}))
+
 # a request with nothing after its head to wait for: what there is after it is
 # the next one's
 def server.head.alone(
@@ -612,9 +643,9 @@ def server.head.alone(
   r: Bytes.Bytes & String
 ) -> IO(Socket & Held.Held):
   Held.Head{before, +ls, fault} = h
-  (_b, +after) = r
-  IO.pure(Socket & Held.Held, (sock, Held.Told{Held.held.alone.of(
-    Held.Head{before, ls, fault}, after), Step.step.old(ls), ""}))
+  (b, +after) = r
+  server.head.told(sock, Held.held.alone.of(Held.Head{before, ls, fault},
+    after), Step.step.old(ls), b)
 
 # a body of the length the head gives: refused before any of it is waited for
 # when that is over the limit, else received
@@ -1120,10 +1151,16 @@ def server.linger(fuel: Nat, sock: Socket, +since: Nat) -> IO(Unit):
         server.linger.recv(sock, Step.step.linger.ms(Nat.sub(now, since)),
           s => server.linger(f, s, since)))
 
-# a refused request's reply, then what is left of it is read out
-def server.refuse(sock: Socket, wait: Nat, reply: Http.Reply) -> IO(Unit):
+# a refused request's reply, shaped for its method, then what is left of it is
+# read out
+def server.refuse(
+  sock: Socket,
+  wait: Nat,
+  method: String,
+  reply: Http.Reply
+) -> IO(Unit):
   IO.bind(Socket & Step.Got<Unit>, Unit,
-    server.send.text(sock, wait, Http.respond.of(reply)),
+    server.send.text(sock, wait, Step.step.answer.sent(method, reply)),
     r => server.then(r, s => IO.bind(Nat, Unit, IO.now(),
       now => server.linger(server.reads(), s, now))))
 
@@ -1462,25 +1499,25 @@ def server.conn.got(
 ) -> IO(Unit):
   (sock, held) = r
   match held:
-    case Held.Held{+req, body, after, old}:
+    case Held.Held{+req, body, after, old, line}:
       server.step(handle(ctx), sock, pool,
-        Step.Client{Http.method.of(req), old}, body, after,
+        Step.Client{Step.step.method.asked(req, line), old}, body, after,
         Step.step.of.adorned(~adorn, "", Step.step.text.quick(req)), more)
-    case Held.Told{Step.Asked{+req, after}, old, seen}:
+    case Held.Told{Step.Asked{+req, after}, old, seen, line}:
       server.step(handle(ctx), sock, pool,
-        Step.Client{Http.method.of(req), old},
+        Step.Client{Step.step.method.asked(req, line), old},
         Bytes.from_string(Step.step.octets(req)), after,
         Step.step.of.adorned(~adorn, seen,
           Step.step.text.quick(Held.held.bare(req))), more)
-    case Held.Told{Step.Failed{line}, _old, _seen}:
+    case Held.Told{Step.Failed{line}, _old, _seen, _line}:
       server.lose(sock, line)
-    case Held.Told{Step.Late{reply}, _old, seen}:
-      server.answer(sock, Step.step.pool.wait(pool), "",
-        Step.step.adorn(~adorn, seen, reply))
-    case Held.Told{Step.Refused{reply}, _old, seen}:
+    case Held.Told{Step.Late{reply}, _old, +seen, _line}:
+      server.answer(sock, Step.step.pool.wait(pool),
+        Step.step.method.text(seen), Step.step.adorn(~adorn, seen, reply))
+    case Held.Told{Step.Refused{reply}, _old, +seen, _line}:
       server.refuse(sock, Step.step.pool.wait(pool),
-        Step.step.adorn(~adorn, seen, reply))
-    case Held.Told{Step.Over{}, _old, _seen}:
+        Step.step.method.text(seen), Step.step.adorn(~adorn, seen, reply))
+    case Held.Told{Step.Over{}, _old, _seen, _line}:
       Socket.close(sock)
 
 # what an idle connection's receive brought when it is no octets: a deadline

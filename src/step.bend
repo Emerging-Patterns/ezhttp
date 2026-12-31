@@ -390,6 +390,45 @@ def step.answer.sent(method: String, reply: Http.Reply) -> String:
     case Http.Reply{+status, headers, body}:
       step.text.sent(False{}, step.shape(method, status), status, headers, body)
 
+# --- the method of a refused request (laws/RefusedHeadHasNoBody.bend) ---
+
+# the method of a request line, "" for a line that is none
+def step.method.line(ok: Bool, words: List<&2, String>) -> String:
+  match ok:
+    case True{}:
+      Http.first(words)
+    case False{}:
+      ""
+
+# the same, of the line
+def step.method.said(+line: String) -> String:
+  step.method.line(Http.line.ok(line), String.split(line, ' '))
+
+# the same, of a text divided at the end of its first line
+def step.method.cut(c: Http.Cut) -> String:
+  match c:
+    case Http.NoCut{}:
+      ""
+    case Http.Cut{line, _rest}:
+      step.method.said(line)
+
+# the method the request line of a text says, when all of the line is there
+def step.method.text(+text: String) -> String:
+  step.method.cut(Http.divide(Http.head.open(text), "\r\n"))
+
+# the method the first line of a text says, of a request nothing more of which
+# is to come, or of its head: the line ends there if nowhere before
+def step.method.ended(+text: String) -> String:
+  step.method.said(Http.first(String.lines(Http.head.open(text))))
+
+# the method of a request, one that did not parse by the text it was in
+def step.method.asked(req: Http.Request, text: String) -> String:
+  match req:
+    case Http.Bad{_why}:
+      step.method.ended(text)
+    case Http.Request{method, _target, _headers, _body}:
+      method
+
 # the body octets of a request, as they arrived; none for a bad one
 def step.octets(req: Http.Request) -> String:
   match req:

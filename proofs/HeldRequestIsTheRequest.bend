@@ -466,12 +466,41 @@ def whole_same(before, ls, body, left, e):
     next_same(Step.step.bad(Held.held.head(ls)), before, ls, after, left, n, e,
       skip_body(body, left)))
 
+# what is held of it is heard as that request, a bad one too
+law heard_whole:
+  for req: Http.Request
+  for -body: Bytes.Bytes
+  for +old: Bool
+  for +before: String
+  for +ls: List<&2, String>
+  for +left: String
+  {D.heard(Held.held.whole.of(req, body, old, before, ls, left))
+    == Step.Asked{D.with(req, Bytes.to_string(body)),
+      Held.held.next(Step.step.bad(req), before, ls, left)} : Step.Heard}
+
+def heard_whole(req, body, old, before, ls, left):
+  match req:
+    case Http.Bad{_}:
+      {==}
+    case Http.Request{_, _, _, _}:
+      {==}
+
 def Laws.held_request(before, _at, size, body, left, e, e_size):
-  whole_same(before, String.lines(before), Bytes.to_string(body), left,
-    Equal.trans(Held.Ahead, Held.Measured{String.length(Bytes.to_string(body))},
-      Held.Measured{size}, Held.held.ahead(before, String.lines(before)),
-      Equal.cong(Nat, Held.Ahead, x => Held.Measured{x},
-        String.length(Bytes.to_string(body)), size, e_size), e))
+  +ls = String.lines(before)
+  +req = Held.held.head(ls)
+  Equal.trans(Step.Heard,
+    D.heard(Held.held.whole.of(req, body, Step.step.old(ls), before, ls,
+      left)),
+    Step.Asked{D.with(req, Bytes.to_string(body)),
+      Held.held.next(Step.step.bad(req), before, ls, left)},
+    Step.step.asked.cut(Http.Cut{before, Bytes.to_string(body) ++ left}),
+    heard_whole(req, body, Step.step.old(ls), before, ls, left),
+    whole_same(before, ls, Bytes.to_string(body), left,
+      Equal.trans(Held.Ahead,
+        Held.Measured{String.length(Bytes.to_string(body))},
+        Held.Measured{size}, Held.held.ahead(before, ls),
+        Equal.cong(Nat, Held.Ahead, x => Held.Measured{x},
+          String.length(Bytes.to_string(body)), size, e_size), e)))
 
 # --- when to stop ---
 
