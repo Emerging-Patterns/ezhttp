@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.54.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.53.0...v0.54.0) (2026-12-31)
+
+
+### Performance Improvements
+
+* a head that has not ended is held in its octets ([#151](https://github.com/Emerging-Patterns/ezhttp/issues/151)) ([2cea3ec](https://github.com/Emerging-Patterns/ezhttp/commit/2cea3eceda3eb4703738008afc7cbbce1ba3687c))
+
 ## [0.53.0](https://github.com/Emerging-Patterns/ezhttp/compare/v0.52.0...v0.53.0) (2026-12-31)
 
 
