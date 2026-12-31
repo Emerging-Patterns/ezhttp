@@ -127,6 +127,7 @@ import ./expect.bend as Expect
 import ./next.bend as Next
 import ./packed.bend as Packed
 import ./step.bend as Step
+import ./stop.bend as Stop
 import ./wirespec.bend as Spec
 
 # what the handler of an octets serve gets: a request, its head as text
@@ -457,6 +458,15 @@ def server.octets.recv(
 ) -> IO(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>):
   IO.bind(Nat, Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
     IO.now(), now => W.recv.words(sock, server.max(),
+      U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now))))
+
+# the same for a connection's first receive, which waits for a request
+def server.octets.recv.first(
+  sock: Socket,
+  t: Step.Time
+) -> IO(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>):
+  IO.bind(Nat, Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
+    IO.now(), now => Stop.stop.recv(sock, server.max(),
       U32.from_nat(Step.step.time.ms(Step.step.longest(), t, now))))
 
 # the pieces that arrived, the last one first, as one
@@ -940,7 +950,7 @@ def server.read.first(
   most: Nat
 ) -> IO(Socket & Held.Held):
   IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-    Socket & Held.Held, server.octets.recv(sock, t),
+    Socket & Held.Held, server.octets.recv.first(sock, t),
     r => server.octets.got(None{}, [], t, r, s => ps => k =>
       server.begin(s, server.octets.join(ps),
         Step.step.time.heard(t, U32.to_nat(k)), most)))
@@ -1258,7 +1268,7 @@ def server.now(-A: Type, -B: Type, p: Poll<&1, &1, A, B>) -> Bool:
 def server.closing(+open: Chan(Unit), tracked: Bool) -> IO(Bool):
   match tracked:
     case False{}:
-      IO.pure(Bool, False{})
+      Stop.stop.asked()
     case True{}:
       IO.bind(Poll<&1, &1, Maybe<&1, Unit>, Unit>, Bool,
         Chan.try_recv(Unit, open, 0),
@@ -1487,7 +1497,7 @@ def server.idle.recv(
     case 1n+m:
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
         Socket & Maybe<&1, Bytes.Bytes>,
-        W.recv.words(sock, server.max(), U32.from_nat(1n+m)),
+        Stop.stop.recv(sock, server.max(), U32.from_nat(1n+m)),
         r => server.idle.got(r, rest))
 
 # an idle connection that nothing has come over yet: it waits on, unless it
@@ -1667,6 +1677,11 @@ def server.slot.take(+slots: Chan(Unit), limited: Bool) -> IO(Unit):
     case False{}:
       IO.pure(Unit, Unit{})
 
+# say on `done` that something is over
+def server.done.say(+done: Chan(Unit)) -> IO(Unit):
+  IO.bind(Result<&1, &1, Unit, Unit>, Unit, Chan.send(Unit, done, Unit{}),
+    _r => IO.pure(Unit, Unit{}))
+
 # say a fork is done, when the serve waits for its forks
 def server.done(+done: Chan(Unit), tracked: Bool) -> IO(Unit):
   match tracked:
@@ -1674,7 +1689,7 @@ def server.done(+done: Chan(Unit), tracked: Bool) -> IO(Unit):
       IO.bind(Result<&1, &1, Unit, Unit>, Unit, Chan.send(Unit, done, Unit{}),
         _r => IO.pure(Unit, Unit{}))
     case False{}:
-      IO.pure(Unit, Unit{})
+      Stop.stop.leave()
 
 # a connection's fork: serve it, give its slot back, and say it is done
 def server.fork.body(
@@ -1878,22 +1893,128 @@ def server.serve_with(
   server.serve_io_with(~C, ~(c => r => server.lift.with(~C, handle, c, r)), ctx,
     host, port, limit, max)
 
-# the accept loop with no limit: it runs until the process is stopped; its
-# pool is untracked, so its forks never say they are done
+# a stop under way: cut what step.bend says, until nothing is left
+@unsafe def server.stop.go(
+  +limit: U32,
+  +stage: Step.Stage,
+  h: Step.Halt
+) -> IO(Unit):
+  match h:
+    case Step.Halted{}:
+      IO.pure(Unit, Unit{})
+    case Step.Waits{ms}:
+      server.stop.wait(limit, stage, ms)
+    case Step.CutsIdle{}:
+      IO.bind(Unit, Unit, Stop.stop.cut(False{}),
+        _u => server.stop.wait(limit, Step.step.stop.then(stage), 0))
+    case Step.CutsAll{}:
+      IO.bind(Unit, Unit, Stop.stop.cut(True{}),
+        _u => server.stop.wait(limit, Step.step.stop.then(stage), 0))
+
+# wait, then decide again
+@unsafe def server.stop.wait(
+  +limit: U32,
+  +stage: Step.Stage,
+  ms: U32
+) -> IO(Unit):
+  IO.bind(U32 & U32, Unit, Stop.stop.wait(ms),
+    r => server.stop.woke(limit, stage, r))
+
+# what a wait brought
+@unsafe def server.stop.woke(
+  +limit: U32,
+  +stage: Step.Stage,
+  r: U32 & U32
+) -> IO(Unit):
+  (elapsed, open) = r
+  server.stop.go(limit, stage,
+    Step.step.stop.next(stage, limit, elapsed, open))
+
+# watch over one serve that never ends, and say on `done` when its stop is
+# over; a serve that does not stop says so at once, which nobody hears
+@unsafe def server.stop.guard(+limit: U32, +done: Chan(Unit)) -> IO(Unit):
+  IO.bind(Unit, Unit,
+    server.stop.go(limit, Step.Answering{},
+      Bool.pick(Step.Halt, U32.is_eq(limit, 0), Step.Halted{},
+        Step.Waits{0})),
+    _u => server.done.say(done))
+
+# an accept's outcome, and whether it is that of a stop: ECANCELED (125)
+def server.stop.accept.un(
+  r: Listener & Result<&1, &1, U32 & String, Socket>
+) -> IO(Listener & Step.Accept<Socket> & Bool):
+  (lst, res) = r
+  match res:
+    case Fail{(+code, why)}:
+      IO.pure(Listener & Step.Accept<Socket> & Bool, (lst,
+        (Step.step.accepted(Socket, Fail{(code, why)}), U32.is_eq(code, 125))))
+    case Done{sock}:
+      IO.pure(Listener & Step.Accept<Socket> & Bool,
+        (lst, (Step.step.accepted(Socket, Done{sock}), False{})))
+
+# after an accept: a stop closes the listener and waits for the guard;
+# otherwise as any accept loop goes on
+def server.forever.next(
+  stopped: Bool,
+  +pool: Step.Pool,
+  r: Listener & Step.Accept<Socket>,
+  fork: Socket -> IO(Unit),
+  again: Listener -> IO(Unit),
+  idle: Listener -> IO(Unit),
+  missed: Listener -> IO(Unit)
+) -> IO(Unit):
+  match stopped:
+    case True{}:
+      (lst, _got) = r
+      IO.bind(Unit, Unit, Listener.close(lst),
+        _u => server.join(1n, Step.step.pool.done(pool)))
+    case False{}:
+      server.loop.got(pool, False{}, r, fork, again, idle, missed)
+
+# the same, from the accept's answer
+def server.forever.got(
+  +pool: Step.Pool,
+  r: Listener & Step.Accept<Socket> & Bool,
+  fork: Socket -> IO(Unit),
+  again: Listener -> IO(Unit),
+  idle: Listener -> IO(Unit),
+  missed: Listener -> IO(Unit)
+) -> IO(Unit):
+  (lst, (got, stopped)) = r
+  server.forever.next(stopped, pool, (lst, got), fork, again, idle, missed)
+
+# one accept of a serve with no end: bend-kit-wire's own for one that does
+# not stop (`limit` 0)
+def server.stop.accept(
+  listener: Listener,
+  off: Bool
+) -> IO(Listener & Result<&1, &1, U32 & String, Socket>):
+  match off:
+    case True{}:
+      W.accept.deadline(listener, server.wait())
+    case False{}:
+      Stop.stop.accept(listener)
+
+# the accept loop with no limit, which ends only on a signal; its pool is
+# untracked, so its forks do not say they are done
 @unsafe def server.forever.go(
   ~C: Data,
   ~handle: C -> Raw -> IO(Answer),
   ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
   +ctx: C,
   +pool: Step.Pool,
+  +limit: U32,
   listener: Listener
 ) -> IO(Unit):
-  IO.bind(Listener & Step.Accept<Socket>, Unit, server.accept(listener),
-    r => server.loop.got(pool, False{}, r,
+  IO.bind(Listener & Step.Accept<Socket> & Bool, Unit,
+    IO.bind(Listener & Result<&1, &1, U32 & String, Socket>,
+      Listener & Step.Accept<Socket> & Bool, server.stop.accept(listener, U32.is_eq(limit, 0)),
+      server.stop.accept.un),
+    r => server.forever.got(pool, r,
       sock => server.fork(~C, handle, adorn, ctx, sock, pool),
-      l => server.forever.go(~C, handle, adorn, ctx, pool, l),
-      l => server.forever.go(~C, handle, adorn, ctx, pool, l),
-      l => server.forever.go(~C, handle, adorn, ctx, pool, l)))
+      l => server.forever.go(~C, handle, adorn, ctx, pool, limit, l),
+      l => server.forever.go(~C, handle, adorn, ctx, pool, limit, l),
+      l => server.forever.go(~C, handle, adorn, ctx, pool, limit, l)))
 
 # server.serve_forever_octets_within, with `adorn` given every
 # reply the server writes itself
@@ -1918,8 +2039,11 @@ def server.serve_with(
     +slots : Chan(Unit) <- server.slots(max)
     +done : Chan(Unit) <- Chan.new(Unit, 1)
     +open : Chan(Unit) <- Chan.new(Unit, 1)
+    +limit : U32 <- Stop.stop.watch(Step.step.stop.default())
+    IO.spawn(Unit, server.stop.guard(limit, done))
     server.forever.go(~C, handle, adorn, ctx, Step.step.pool.within(
-      Step.step.pool(slots, max, done, False{}, wait, open), most), lst)
+      Step.step.pool(slots, max, done, False{}, wait, open), most),
+      limit, lst)
 
 # the same, the server's replies as it makes them
 @unsafe def server.serve_forever_octets_within(

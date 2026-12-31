@@ -1342,3 +1342,99 @@ def step.woke(res: Result<&1, &1, U32 & String, String>) -> Woke:
 # next connection would wait for one
 def step.leaves(closing: Bool, full: Bool) -> Bool:
   Bool.or(closing, full)
+
+# --- stopping on a signal ---
+
+# the limit a serve that never ends stops within, in ms, when the program
+# names none; 0 would leave signals alone until the program asks
+def step.stop.default() -> U32:
+  8000
+
+# how long, in ms after the signal, a connection that waits for a request is
+# still answered
+def step.stop.grace() -> U32:
+  100
+
+# how long, in ms after the limit, shut connections get to end
+def step.stop.linger() -> U32:
+  500
+
+# how far a stop has got: idle connections are still answered; they have been
+# ended; every connection has been shut
+type Stage is Data:
+  Answering{}
+  Waiting{}
+  Cutting{}
+
+# what a stop does next
+type Halt is Data:
+  Halted{}
+  Waits{ms: U32}
+  CutsIdle{}
+  CutsAll{}
+
+# the first `ms` of a limit
+def step.stop.within(ms: U32, limit: U32, short: Bool) -> U32:
+  match short:
+    case True{}:
+      limit
+    case False{}:
+      ms
+
+# when a stage is over, in ms after the signal: idle connections are answered
+# for the grace, or the whole limit when that is shorter
+def step.stop.over(s: Stage, +limit: U32) -> U32:
+  match s:
+    case Answering{}:
+      step.stop.within(step.stop.grace(), limit,
+        U32.is_lt(limit, step.stop.grace()))
+    case Waiting{}:
+      limit
+    case Cutting{}:
+      U32.add(limit, step.stop.linger())
+
+# what ends a stage
+def step.stop.cuts(s: Stage) -> Halt:
+  match s:
+    case Answering{}:
+      CutsIdle{}
+    case Waiting{}:
+      CutsAll{}
+    case Cutting{}:
+      Halted{}
+
+# the stage after one whose cut is made
+def step.stop.then(s: Stage) -> Stage:
+  match s:
+    case Answering{}:
+      Waiting{}
+    case Waiting{}:
+      Cutting{}
+    case Cutting{}:
+      Cutting{}
+
+# a stage whose time is over, or not
+def step.stop.due(s: Stage, limit: U32, due: Bool) -> Halt:
+  match due:
+    case True{}:
+      step.stop.cuts(s)
+    case False{}:
+      Waits{step.stop.over(s, limit)}
+
+# what a stop does in a stage, with nothing open or not
+def step.stop.act(
+  +s: Stage,
+  +limit: U32,
+  elapsed: U32,
+  none: Bool
+) -> Halt:
+  match none:
+    case True{}:
+      Halted{}
+    case False{}:
+      step.stop.due(s, limit, U32.is_ge(elapsed, step.stop.over(s, limit)))
+
+# what a stop does `elapsed` ms after the signal, with `open` accept loops and
+# connections left (laws/StopsAreBounded.bend)
+def step.stop.next(s: Stage, limit: U32, elapsed: U32, open: U32) -> Halt:
+  step.stop.act(s, limit, elapsed, U32.is_eq(open, 0))

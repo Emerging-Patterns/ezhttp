@@ -122,11 +122,21 @@ let
     import ./one/src/client.bend as OneClient
     import ./two/main.bend as Two
     import ./two/src/client.bend as TwoClient
+    import ./one/src/server.bend as OneServer
+    import ./two/src/server.bend as TwoServer
 
-    def main() -> IO(Unit):
+    def one(_state: Unit, req: OneServer.Raw) -> IO(OneServer.Answer):
+      IO.pure(OneServer.Answer, One.text_reply(200, [], ""))
+
+    def two(_state: Unit, req: TwoServer.Raw) -> IO(TwoServer.Answer):
+      IO.pure(TwoServer.Answer, Two.text_reply(200, [], ""))
+
+    @unsafe def main() -> IO(Unit):
       do IO<Unit>:
         _a : OneClient.Response <- One.http.get("http://127.0.0.1/")
         _b : TwoClient.Response <- Two.http.get("http://127.0.0.1/")
+        One.http.serve_forever_octets(~Unit, ~one, Unit{}, "127.0.0.1", 1, 0, 0)
+        Two.http.serve_forever_octets(~Unit, ~two, Unit{}, "127.0.0.1", 2, 0, 0)
         IO.print("both")
     EOF
     export BEND_LIB=${bendLib}
@@ -169,6 +179,78 @@ let
     bun server.js &
     python heads.py
     kill $!
+    touch $out
+  '';
+
+  # A server told to stop (laws/StopsAreBounded.bend). The laws end at what is
+  # to be done; this asks a running server that it is.
+  stops = pkgs.runCommand "ezhttp-stops" {
+    nativeBuildInputs = [ bend llvm.clang pkgs.bun py ];
+  } ''
+    cp ${self}/main.bend .
+    cp -r ${self}/src src
+    cat > server.bend <<'EOF'
+    import Base
+    import ./main.bend as Http
+    import ./src/server.bend as Server
+
+    @unsafe def spin(n: U32) -> U32:
+      spin(U32.add(n, 1))
+
+    def later(ms: U32) -> IO(Server.Answer):
+      IO.bind(Unit, Server.Answer, IO.sleep(ms),
+        _u => IO.pure(Server.Answer, Http.text_reply(200, [], "slept")))
+
+    @unsafe def route(path: String) -> IO(Server.Answer):
+      match path:
+        case "/short":
+          later(1000)
+        case "/long":
+          later(60000)
+        case "/stuck":
+          IO.pure(Server.Answer,
+            Http.text_reply(200, [], U32.show(spin(0))))
+        case _:
+          IO.pure(Server.Answer, Http.text_reply(200, [], "ok"))
+
+    @unsafe def handle(_state: Unit, req: Server.Raw) -> IO(Server.Answer):
+      Server.Raw{_method, target, _headers, _body} = req
+      route(target)
+
+    @unsafe def serve(+port: U32) -> IO(Unit):
+      do IO<Unit>:
+        Http.http.serve_forever_octets(~Unit, ~handle, Unit{}, "127.0.0.1",
+          port, 0, 60000)
+        IO.print(String.append("returned ", U32.show(port)))
+
+    @unsafe def mode(args: List<String>) -> IO(Unit):
+      match args:
+        case _ <> "off" <> []:
+          do IO<Unit>:
+            Http.http.stop.within(0)
+            serve(3000)
+        case _ <> "short" <> []:
+          do IO<Unit>:
+            Http.http.stop.within(2000)
+            serve(3000)
+        case _ <> "two" <> []:
+          do IO<Unit>:
+            IO.spawn(Unit, serve(3001))
+            serve(3000)
+        case _:
+          serve(3000)
+
+    @unsafe def main() -> IO(Unit):
+      do IO<Unit>:
+        args : List<String> <- IO.args()
+        mode(args)
+    EOF
+    export BEND_LIB=${bendLib}
+    export BEND_NO_TELEMETRY=1
+    export HOME=$TMPDIR CC=${llvm.clang}/bin/clang
+    bend server.bend -o server
+    bend server.bend -o server.js
+    python ${./stops.py} ./server bun server.js
     touch $out
   '';
 
@@ -228,5 +310,7 @@ in
     two-copies = twoCopies;
     expect-continue = expectContinue;
     js-heads = jsHeads;
+  } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+    stops = stops;
   };
 }

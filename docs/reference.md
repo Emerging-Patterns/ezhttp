@@ -83,6 +83,28 @@ The server writes a line to stderr for a connection it loses and for an accept t
 
 `IO.print` and `IO.print_err` are the runtime's own, and do not do this: the program ends when such a write fails, and it waits, every request with it, while a pipe's reader does not read. Send what a server prints with them to something that stays open and keeps reading, and rotate it before the disk fills. Keep to one of the two on a stream, or lines can come out of order or one inside another.
 
+### Stopping
+
+A serve with no end (`http.serve_forever*`) stops cleanly on `SIGTERM` or `SIGINT`, as PID 1 in a container too: it takes no new connections, answers the requests it has begun, ends the connections that wait for one, says `Connection: close` on the rest, and then returns, so the program can go on (close a database, say) and end with status 0.
+
+- It is on by default, with a limit of 8000 ms, under the 10 s Docker waits before it kills. `http.stop.within(ms)`, called before serving, names another limit; `http.stop.within(0)` turns it off, and signals are left alone.
+- A connection that waits for a request is still answered for 100 ms (or the limit, when shorter) and then ended. A request sent just then is lost, which HTTP/1.1 cannot prevent: a client retries an idempotent one (RFC 9112 §9.3.1).
+- At the limit every connection still open is shut (a chunked reply cut there lacks its last chunk, so the client can tell), and 500 ms later the serve returns.
+- 1 s after the limit the process is ended with status 0 if it still runs: a handler stuck in a loop, one that sleeps on, or work after the serve that takes too long. The line `ezhttp: not stopped in time, ending` says so.
+- A second signal ends the process at once, with status 128 plus the signal's number.
+- A signal that the program ignores or handles is left alone. A shell ignores `SIGINT` for what it starts with `&`.
+- **A load balancer or supervisor should stop sending first**, then signal: take the instance out, wait for that to reach the clients, send `SIGTERM`, and wait longer than the limit before it kills. A client whose connection is being set up as the listener closes is reset; on the same machine or network that window is well under a millisecond, far away it is about one round trip, and no wait is added for it.
+- Only Linux stops cleanly. On macOS and in JS builds nothing is caught, and a signal ends the process at once, as before.
+
+The limited serves (`http.serve*` with a `limit`) catch nothing.
+
+What changes for you, if you have a serve with no end on Linux:
+
+- After `SIGTERM` or `SIGINT` the process ends with status 0, where it was killed by the signal. A supervisor that restarts on failure only no longer restarts it, and a shell loop around the server no longer sees Ctrl-C as an interrupt.
+- Code after the serve now runs. Until now a serve with no end never came back.
+- The process no longer ends at once: it waits for the requests under way, and those over the limit are cut with no reply, or with part of one.
+- `http.stop.within(0)` gives the old behaviour.
+
 ## In a proof
 
 Bend refuses a proof that loads foreign code. `main.bend` has sockets behind it, so a law or a proof imports the file a type or a function lives in:

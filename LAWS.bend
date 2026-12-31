@@ -241,6 +241,7 @@ import ./laws/ShortRequestBodyIsBad.bend as ShortRequestBodyIsBad
 import ./laws/ShowReplyOpensWithStatus.bend as ShowReplyOpensWithStatus
 import ./laws/ShowTornIsMarked.bend as ShowTornIsMarked
 import ./laws/SplitAtCharacter.bend as SplitAtCharacter
+import ./laws/StopsAreBounded.bend as StopsAreBounded
 import ./laws/StreamedRepliesAreChunked.bend as StreamedRepliesAreChunked
 import ./laws/TakeDropSplitAtOneOffset.bend as TakeDropSplitAtOneOffset
 import ./laws/TargetSplitsAtQuery.bend as TargetSplitsAtQuery
