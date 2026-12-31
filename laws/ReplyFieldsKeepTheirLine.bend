@@ -1,4 +1,5 @@
-# A header field a handler gives is written on one line of the reply,
+# A header field a handler gives, when it is written at all
+# (laws/ReplyHasOneLength.bend), is written on one line of the reply,
 # whatever its name and value hold: each CR, LF and NUL in either is written
 # as a space, the replacement RFC 9110 §5.5 names, and every other character
 # as it is. So text from a request that a handler puts in a field (a path in

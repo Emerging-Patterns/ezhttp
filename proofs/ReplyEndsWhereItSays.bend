@@ -6,6 +6,7 @@ import ../src/step.bend as Step
 import ../laws/ReplyEndsWhereItSays.bend as Laws
 import ./lemmas/BaseEqualities.bend as M1
 import ./lemmas/ChunksSettled.bend as Settled
+import ./lemmas/FieldNames.bend as N
 import ./lemmas/WalksOverAppendedText.bend as W
 
 # --- which replies end the connection ---
@@ -31,7 +32,8 @@ def Laws.reply_same(n, bare, stream, status, hs, e):
     case Next.Goes{+old, +left}:
       unless_same(Bool.or(Bool.not(Next.next.final(status)),
         Bool.or(Next.next.option(Next.next.values(hs, "connection"), "close"),
-          Bool.not(Next.next.ended(bare, Bool.and(stream, old), hs)))),
+          Bool.not(Next.next.ended(bare, Bool.and(stream, old),
+            Next.next.says(hs))))),
         Next.Goes{old, left}, e)
 
 def Laws.reply_goes(n, bare, status, e):
@@ -56,7 +58,8 @@ def Laws.reply_closes(n, bare, stream, status, hs, e):
     case Next.Goes{+old, +left}:
       +early = Bool.not(Next.next.final(status))
       %e : {Next.next.unless(Bool.or(early, Bool.or(_,
-        Bool.not(Next.next.ended(bare, Bool.and(stream, old), hs)))),
+        Bool.not(Next.next.ended(bare, Bool.and(stream, old),
+            Next.next.says(hs))))),
         Next.Goes{old, left}) == Next.Ends{} : Next.Next}
       Equal.cong(Bool, Next.Next, x => Next.next.unless(x,
         Next.Goes{old, left}), Bool.or(early, True{}), True{}, W.or_true(early))
@@ -106,23 +109,19 @@ def Laws.reply_interim(n, bare, stream, status, hs, e):
     case Next.Goes{+old, +left}:
       %e : {Next.next.unless(Bool.or(Bool.not(_),
         Bool.or(Next.next.option(Next.next.values(hs, "connection"), "close"),
-          Bool.not(Next.next.ended(bare, Bool.and(stream, old), hs)))),
+          Bool.not(Next.next.ended(bare, Bool.and(stream, old),
+            Next.next.says(hs))))),
         Next.Goes{old, left}) == Next.Ends{} : Next.Next}
       {==}
 
 # --- the reply's own fields ---
-
-# a field of a reply that says something of its length
-def framing(+name: String) -> Bool:
-  +n = String.to_lower(Http.blanks.trim(name))
-  Bool.or(String.eq(n, "content-length"), String.eq(n, "transfer-encoding"))
 
 law says_found:
   for before: List<&2, Http.Header>
   for +name: String
   for +value: String
   for +after: List<&2, Http.Header>
-  for +e: {framing(name) == True{} : Bool}
+  for +e: {Next.next.lengthy(Http.blanks.skip(name)) == True{} : Bool}
   {Next.next.says(List.append(&2, Http.Header, before,
     Http.H{name, value} <> after)) == True{} : Bool}
 
@@ -130,31 +129,21 @@ def says_found(before, name, value, after, e):
   match before:
     case []:
       Equal.cong(Bool, Bool, x => Bool.or(x, Next.next.says(after)),
-        framing(name), True{}, e)
+        Next.next.lengthy(Http.blanks.skip(name)), True{}, e)
     case Http.H{+n, +v} <> +t:
       +more = List.append(&2, Http.Header, t, Http.H{name, value} <> after)
-      Equal.trans(Bool, Bool.or(framing(n), Next.next.says(more)),
-        Bool.or(framing(n), True{}), True{},
-        Equal.cong(Bool, Bool, x => Bool.or(framing(n), x),
+      Equal.trans(Bool, Bool.or(Next.next.lengthy(Http.blanks.skip(n)), Next.next.says(more)),
+        Bool.or(Next.next.lengthy(Http.blanks.skip(n)), True{}), True{},
+        Equal.cong(Bool, Bool, x => Bool.or(Next.next.lengthy(Http.blanks.skip(n)), x),
           Next.next.says(more), True{}, says_found(t, name, value, after, e)),
-        W.or_true(framing(n)))
+        W.or_true(Next.next.lengthy(Http.blanks.skip(n))))
 
 def Laws.says_length(before, name, value, after, e):
-  +n = String.to_lower(Http.blanks.trim(name))
-  says_found(before, name, value, after, Equal.cong(Bool, Bool,
-    x => Bool.or(x, String.eq(n, "transfer-encoding")),
-    String.eq(n, "content-length"), True{},
-    Equal.sym(Bool, True{}, String.eq(n, "content-length"), e)))
+  says_found(before, name, value, after, N.says.length(name, e))
 
 def Laws.says_coding(before, name, value, after, e):
-  +n = String.to_lower(Http.blanks.trim(name))
-  +sized = String.eq(n, "content-length")
-  says_found(before, name, value, after, Equal.trans(Bool,
-    Bool.or(sized, String.eq(n, "transfer-encoding")), Bool.or(sized, True{}),
-    True{}, Equal.cong(Bool, Bool, x => Bool.or(sized, x),
-      String.eq(n, "transfer-encoding"), True{},
-      Equal.sym(Bool, True{}, String.eq(n, "transfer-encoding"), e)),
-    W.or_true(sized)))
+  says_found(before, name, value, after, N.says.coding(name, e))
+
 
 def Laws.values_found(name, value, hs, e):
   %e : {Next.next.value(_, value, Next.next.values(hs, "connection"))

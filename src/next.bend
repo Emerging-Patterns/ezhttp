@@ -310,27 +310,61 @@ def next.values(hs: List<&2, Http.Header>, +name: String) -> List<&2, String>:
       next.value(String.eq(String.to_lower(Http.blanks.trim(n)), name), v,
         next.values(t, name))
 
+# a character that may follow a name before its `:`, as the reply writes it:
+# CR, LF and NUL are written as spaces
+def next.name.blank(+c: Char) -> Bool:
+  Bool.or(Http.blank(c), Bool.or(Char.is_eq(c, '\r'),
+    Bool.or(Char.is_eq(c, '\n'), Char.is_eq(c, '\0'))))
+
+# whether what follows a name leaves it the name: nothing, blanks, or a `:`,
+# where a reader ends a name
+def next.name.ends(rest: String) -> Bool:
+  match rest:
+    case SNil{}:
+      True{}
+    case SCon{+c, t}:
+      Bool.or(Char.is_eq(c, ':'), Bool.and(next.name.blank(c),
+        next.name.ends(t)))
+
+# whether a name, so far the one asked for, goes on to be it in any letters:
+# one walk, with nothing built
+def next.name.is(want: String, name: String, ok: Bool) -> Bool:
+  match want name ok:
+    case _ _ False{}:
+      False{}
+    case SNil{} rest True{}:
+      next.name.ends(rest)
+    case SCon{_, _} SNil{} True{}:
+      False{}
+    case SCon{p, ps} SCon{c, cs} True{}:
+      next.name.is(ps, cs, Char.is_eq(Char.to_lower(c), p))
+
+# whether a field's name, without the blanks it starts with, says where a
+# reply ends: it is Content-Length or Transfer-Encoding in any letters
+def next.lengthy(+name: String) -> Bool:
+  Bool.or(next.name.is("content-length", name, True{}),
+    next.name.is("transfer-encoding", name, True{}))
+
 # whether a reply's own fields say something of its length, beside what the
 # server writes of it
 def next.says(hs: List<&2, Http.Header>) -> Bool:
   match hs:
     case []:
       False{}
-    case Http.H{n, v} <> t:
-      +name = String.to_lower(Http.blanks.trim(n))
-      Bool.or(Bool.or(String.eq(name, "content-length"),
-        String.eq(name, "transfer-encoding")), next.says(t))
+    case Http.H{name, v} <> t:
+      Bool.or(next.lengthy(Http.blanks.skip(name)), next.says(t))
 
 # whether a client can tell where a reply ends: a bare one (step.bare) ends
 # with its head; another by what the server writes of its length, unless the
-# reply's own fields say something of it too, or it is chunked and the client
-# is one that does not know chunks (HTTP/1.0, RFC 9112 §6.1)
-def next.ended(bare: Bool, unknown: Bool, hs: List<&2, Http.Header>) -> Bool:
+# reply's own fields say something of it too (`said`, what `next.says` says of
+# them), or it is chunked and the client is one that does not know chunks
+# (HTTP/1.0, RFC 9112 §6.1)
+def next.ended(bare: Bool, unknown: Bool, said: Bool) -> Bool:
   match bare:
     case True{}:
       True{}
     case False{}:
-      Bool.and(Bool.not(unknown), Bool.not(next.says(hs)))
+      Bool.and(Bool.not(unknown), Bool.not(said))
 
 # whether a status is one a reply ends with: 1xx has another reply to come
 # (RFC 9110 §15.2)
@@ -345,14 +379,15 @@ def next.unless(ends: Bool, n: Next) -> Next:
     case False{}:
       n
 
-# what comes after a reply with this status and these fields: whether it is
-# `bare`, and whether it is a `stream` of chunks
-def next.reply(
+# `next.reply`, given what `next.says` said of the fields: the server asks it
+# once a reply and hands the answer to what writes the head too
+def next.reply.said(
   n: Next,
   bare: Bool,
   stream: Bool,
   +status: U32,
-  +hs: List<&2, Http.Header>
+  hs: List<&2, Http.Header>,
+  said: Bool
 ) -> Next:
   match n:
     case Ends{}:
@@ -360,8 +395,19 @@ def next.reply(
     case Goes{+old, left}:
       next.unless(Bool.or(Bool.not(next.final(status)),
         Bool.or(next.option(next.values(hs, "connection"), "close"),
-          Bool.not(next.ended(bare, Bool.and(stream, old), hs)))),
+          Bool.not(next.ended(bare, Bool.and(stream, old), said)))),
         Goes{old, left})
+
+# what comes after a reply with this status and these fields: whether it is
+# `bare`, and whether it is a `stream` of chunks
+def next.reply(
+  n: Next,
+  bare: Bool,
+  stream: Bool,
+  status: U32,
+  +hs: List<&2, Http.Header>
+) -> Next:
+  next.reply.said(n, bare, stream, status, hs, next.says(hs))
 
 # whether the connection goes on
 def next.on(n: Next) -> Bool:

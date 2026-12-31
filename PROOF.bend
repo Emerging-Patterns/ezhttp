@@ -174,6 +174,7 @@ import ./proofs/ReasonPhrasesFollowRfc.bend as PReasonPhrasesFollowRfc
 import ./proofs/RedirectsFollowLocation.bend as PRedirectsFollowLocation
 import ./proofs/RelativeLocationsMerge.bend as PRelativeLocationsMerge
 import ./proofs/ReplyFieldsKeepTheirLine.bend as PReplyFieldsKeepTheirLine
+import ./proofs/ReplyHasOneLength.bend as PReplyHasOneLength
 import ./proofs/ReplyHeadFramesBody.bend as PReplyHeadFramesBody
 import ./proofs/ReplyHeadWrittenOnce.bend as PReplyHeadWrittenOnce
 import ./proofs/RequestBodyNeverGuessed.bend as PRequestBodyNeverGuessed
