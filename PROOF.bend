@@ -250,4 +250,5 @@ import ./proofs/ConnectionsMakeRoom.bend as PConnectionsMakeRoom
 import ./proofs/IdleConnectionIsClosed.bend as PIdleConnectionIsClosed
 import ./proofs/ReplyEndsWhereItSays.bend as PReplyEndsWhereItSays
 import ./proofs/RequestsTakenInTurn.bend as PRequestsTakenInTurn
+import ./proofs/WhatFollowsIsHandedOn.bend as PWhatFollowsIsHandedOn
 import ./proofs/UnclearRequestEndsConnection.bend as PUnclearRequestEndsConnection

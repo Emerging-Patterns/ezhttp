@@ -117,7 +117,36 @@ def drip():
     return got[9:12].decode("latin1")
 
 
+# many requests sent at once on one connection: each costs the same however
+# many wait behind it, so all are answered soon (they took minutes when each
+# read all that was waiting)
+def pipeline():
+    one = b"GET /x HTTP/1.1\r\nHost: h\r\n\r\n"
+    n = (1 << 18) // len(one)
+    s = connect()
+    end = time.time() + 40
+    got = 0
+    tail = b""
+    try:
+        s.sendall(one * (n - 1) + b"GET /x HTTP/1.1\r\n" + END + b"\r\n")
+        while time.time() < end:
+            x = s.recv(65536)
+            if not x:
+                break
+            y = tail + x
+            got += y.count(b"HTTP/1.1 200") - tail.count(b"HTTP/1.1 200")
+            tail = y[-11:]
+    except OSError:
+        pass
+    s.close()
+    return got, n
+
+
 failed = 0
+got, sent = pipeline()
+if got != sent:
+    print(f"requests on one connection: {got} of {sent} answered in 40 s")
+    failed += 1
 status = drip()
 if status != "200":
     print(f"a body an octet at a time: {status!r}, not '200'")

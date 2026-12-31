@@ -40,7 +40,12 @@
 # `find` and read at its first 3 and last 3 octets
 # (laws/HeadSearchedInItsOctets.bend). Once it ends they are put together and
 # the request is one whose head arrived whole, as is one that starts with what
-# the request before it left (`from_string` keeps each character's octet).
+# the request before it left. What follows a request read from its octets is
+# kept beside it as octets (`Taken`), its text never made: the request is read
+# with nothing left, and the next one starts with those octets
+# (laws/WhatFollowsIsHandedOn.bend says the two readings differ in nothing
+# else). What follows a request read as text is its text, turned back with
+# `from_string`, which keeps each character's octet.
 #
 # Trusted, not proved: Base's `Chan.try_send` and `Chan.try_recv` with a
 # timeout of 0 answer at once, the first with `Ready` when the channel has
@@ -267,14 +272,23 @@ def server.turn(-A: Type, rest: IO(A)) -> IO(A):
 
 # --- reading a request ---
 
+# what is held of a request, and the octets after it that were not made text:
+# the next one starts with them, or with what `held` says is left, never both
+type Taken is Type:  # noqa: L001 it holds Bytes; the reading of a request fills it
+  Taken{held: Held.Held, rest: Bytes.Bytes}
+
+# held with no octets beside it
+def server.taken(sock: Socket, held: Held.Held) -> IO(Socket & Taken):
+  IO.pure(Socket & Taken, (sock, Taken{held, Bytes.new(0)}))
+
 # what was heard when it is no request: nothing is answered for it that the
 # client's version would change
 def server.told(
   r: Socket & Step.Heard,
   +seen: String
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (sock, heard) = r
-  IO.pure(Socket & Held.Held, (sock, Held.Told{heard, False{}, seen, seen}))
+  server.taken(sock, Held.Told{heard, False{}, seen, seen})
 
 # the request once it has all arrived (or is refused, the peer closed, or the
 # receives ran out): its pieces put together and parsed, and what is left of
@@ -285,10 +299,10 @@ def server.read.done(
   ps: List<&2, String>,
   t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   +raw = Spec.wire.join(ps)
-  IO.pure(Socket & Held.Held, (sock, Held.Told{Step.step.asked.within(most,
-    raw, Step.step.time.octets(t)), Step.step.old.text(raw), raw, raw}))
+  server.taken(sock, Held.Told{Step.step.asked.within(most, raw,
+    Step.step.time.octets(t)), Step.step.old.text(raw), raw, raw})
 
 # octets that arrived: stop when nothing more is needed, else read again
 def server.read.more(
@@ -297,8 +311,8 @@ def server.read.more(
   +w: Step.Reading,
   +t: Step.Time,
   done: Bool,
-  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match done:
     case True{}:
       server.read.done(sock, ps, t, Step.step.read.most(w))
@@ -311,8 +325,8 @@ def server.read.add(
   +ps: List<&2, String>,
   +w: Step.Reading,
   t: Step.Time,
-  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   server.read.more(sock, ps, w, t, Step.step.read.done(w), rest)
 
 # octets that arrived, and where the request stands with them: the interim
@@ -323,9 +337,9 @@ def server.read.heard(
   +w: Step.Reading,
   +t: Step.Time,
   asks: Bool,
-  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
-  server.continue(Held.Held, sock, t, Step.step.continues(w, asks),
+  rest: Socket -> List<&2, String> -> Step.Reading -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
+  server.continue(Taken, sock, t, Step.step.continues(w, asks),
     s => server.read.add(s, ps, w, t, rest))
 
 # octets that arrived and are not all there is to do: where the request stands
@@ -336,8 +350,8 @@ def server.read.seen(
   +r: Step.Reading,
   +t: Step.Time,
   +text: String,
-  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   server.read.heard(sock, text <> ps,
     Step.step.read.more(r, text, Step.step.time.octets(t)), t,
     Expect.expect.text(Step.step.read.wait(r), text),
@@ -353,8 +367,8 @@ def server.read.piece(
   +t: Step.Time,
   +text: String,
   quiet: Bool,
-  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match quiet:
     case True{}:
       rest(sock)(text <> ps)(Step.step.stand.more(st, text))(t)
@@ -370,8 +384,8 @@ def server.read.text(
   +t: Step.Time,
   +text: String,
   closed: Bool,
-  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match closed:
     case True{}:
       server.read.done(sock, ps, t, Step.step.stand.most(st))
@@ -388,8 +402,8 @@ def server.read.got(
   st: Step.Stand,
   t: Step.Time,
   r: Socket & Result<&1, &1, U32 & String, String>,
-  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&2, String> -> Step.Stand -> Step.Time -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
@@ -415,13 +429,13 @@ def server.read.go(
   +ps: List<&2, String>,
   +st: Step.Stand,
   +t: Step.Time
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match fuel:
     case 0n:
       server.read.done(sock, ps, t, Step.step.stand.most(st))
     case 1n+f:
       IO.bind(Socket & Result<&1, &1, U32 & String, String>,
-        Socket & Held.Held,
+        Socket & Taken,
         server.read.recv(sock, t),
         r => server.read.got(ps, st, t, r,
           s => p => v => u => server.read.go(f, s, p, v, u)))
@@ -434,7 +448,7 @@ def server.text.at(
   +w: Step.Reading,
   +t: Step.Time,
   done: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match done:
     case True{}:
       server.read.done(sock, [text], t, Step.step.read.most(w))
@@ -448,9 +462,9 @@ def server.text.go(
   +text: String,
   +t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   +w = Step.step.read.of(most, text, Step.step.time.octets(t))
-  server.continue(Held.Held, sock, t,
+  server.continue(Taken, sock, t,
     Step.step.continues(w, Expect.expect.text(Step.Head{""}, text)),
     s => server.text.at(s, text, w, t, Step.step.read.done(w)))
 
@@ -501,31 +515,25 @@ def server.octets.join(parts: List<&1, Bytes.Bytes>) -> Bytes.Bytes:
 def server.octets.short(
   sock: Socket,
   parts: List<&1, Bytes.Bytes>
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   +raw = Bytes.to_string(server.octets.join(parts))
-  IO.pure(Socket & Held.Held, (sock, Held.Told{Step.step.closed(raw),
-    Step.step.old.text(raw), raw, raw}))
+  server.taken(sock, Held.Told{Step.step.closed(raw), Step.step.old.text(raw),
+    raw, raw})
 
-# a request whose body has been cut out, with the octets after it
-def server.octets.left(
-  sock: Socket,
-  w: Held.Want,
-  r: Bytes.Bytes & String,
-  body: Bytes.Bytes
-) -> IO(Socket & Held.Held):
-  (_b, left) = r
-  IO.pure(Socket & Held.Held, (sock, Held.held.whole(w, body, left)))
-
-# what is after the body, `more` octets from `end` on, as text
+# a request whose body has been cut out, `more` octets from `end` on being
+# what is after it: kept in their octets, so that requests sent one after
+# another cost no more the more of them wait
+# (laws/WhatFollowsIsHandedOn.bend)
 def server.octets.cut(
   sock: Socket,
   w: Held.Want,
   +end: U32,
   +more: U32,
   r: Bytes.Bytes & Bytes.Bytes
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, body) = r
-  server.octets.left(sock, w, Packed.packed.text(b, end, more), body)
+  IO.pure(Socket & Taken, (sock,
+    Taken{Held.held.whole(w, body, ""), Packed.packed.copy(b, end, more)}))
 
 # a request whose body has all arrived, among `have` octets
 def server.octets.whole(
@@ -533,7 +541,7 @@ def server.octets.whole(
   w: Held.Want,
   have: Nat,
   parts: List<&1, Bytes.Bytes>
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   Held.Want{+before, +ls, +at, +size} = w
   +n = U32.from_nat(size)
   server.octets.cut(sock, Held.Want{before, ls, at, size}, U32.add(at, n),
@@ -547,8 +555,8 @@ def server.octets.some(
   +n: U32,
   words: Array<U32>,
   closed: Bool,
-  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match closed:
     case True{}:
       server.octets.short(sock, parts)
@@ -561,8 +569,8 @@ def server.octets.got(
   parts: List<&1, Bytes.Bytes>,
   t: Step.Time,
   r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  rest: Socket -> List<&1, Bytes.Bytes> -> U32 -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
@@ -579,7 +587,7 @@ def server.octets.body(
   parts: List<&1, Bytes.Bytes>,
   +t: Step.Time,
   there: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match fuel there:
     case _ True{}:
       server.octets.whole(sock, w, Step.step.time.octets(t), parts)
@@ -587,7 +595,7 @@ def server.octets.body(
       server.octets.short(sock, parts)
     case 1n+f False{}:
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-        Socket & Held.Held,
+        Socket & Taken,
         server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
           server.octets.recv(sock, t)),
         r => server.octets.got(Some{w}, parts, t, r, s => ps => k =>
@@ -601,54 +609,57 @@ def server.octets.from(
   +w: Held.Want,
   b: Bytes.Bytes,
   +t: Step.Time
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   server.octets.body(server.reads(), sock, w, [b], t,
     Held.held.there(w, Step.step.time.octets(t)))
 
 # --- the head (RFC 9112 §2.1) ---
 
 # what is told of a request read from a head with nothing after it to wait
-# for: a bad one with the text of its octets, for its method
-# (laws/RefusedHeadHasNoBody.bend)
+# for, `rest` being the octets after it: a bad one with the text of its
+# octets, for its method (laws/RefusedHeadHasNoBody.bend)
 def server.head.asked(
   sock: Socket,
   req: Http.Request,
   next: Next.Next,
   old: Bool,
-  b: Bytes.Bytes
-) -> IO(Socket & Held.Held):
+  b: Bytes.Bytes,
+  rest: Bytes.Bytes
+) -> IO(Socket & Taken):
   match req:
     case Http.Bad{why}:
-      IO.pure(Socket & Held.Held, (sock, Held.Told{
-        Step.Asked{Http.Bad{why}, next}, old, "", Bytes.to_string(b)}))
+      server.taken(sock, Held.Told{Step.Asked{Http.Bad{why}, next}, old, "",
+        Bytes.to_string(b)})
     case Http.Request{method, target, headers, body}:
-      IO.pure(Socket & Held.Held, (sock, Held.Told{Step.Asked{
-        Http.Request{method, target, headers, body}, next}, old, "", ""}))
+      IO.pure(Socket & Taken, (sock, Taken{Held.Told{Step.Asked{
+        Http.Request{method, target, headers, body}, next}, old, "", ""},
+        rest}))
 
 # the same of what was heard, which is always a request
 def server.head.told(
   sock: Socket,
   heard: Step.Heard,
   old: Bool,
-  b: Bytes.Bytes
-) -> IO(Socket & Held.Held):
+  b: Bytes.Bytes,
+  rest: Bytes.Bytes
+) -> IO(Socket & Taken):
   match heard:
     case Step.Asked{req, next}:
-      server.head.asked(sock, req, next, old, b)
+      server.head.asked(sock, req, next, old, b, rest)
     case other:
-      IO.pure(Socket & Held.Held, (sock, Held.Told{other, old, "", ""}))
+      server.taken(sock, Held.Told{other, old, "", ""})
 
 # a request with nothing after its head to wait for: what there is after it is
-# the next one's
+# the next one's, and is kept in its octets (laws/WhatFollowsIsHandedOn.bend)
 def server.head.alone(
   sock: Socket,
   h: Held.Head,
-  r: Bytes.Bytes & String
-) -> IO(Socket & Held.Held):
+  r: Bytes.Bytes & Bytes.Bytes
+) -> IO(Socket & Taken):
   Held.Head{before, +ls, fault} = h
-  (b, +after) = r
-  server.head.told(sock, Held.held.alone.of(Held.Head{before, ls, fault},
-    after), Step.step.old(ls), b)
+  (b, rest) = r
+  server.head.told(sock, Held.held.alone.of(Held.Head{before, ls, fault}, ""),
+    Step.step.old(ls), b, rest)
 
 # --- a chunked body in its octets (src/chunkscan.bend) ---
 #
@@ -670,7 +681,7 @@ def server.chunked.refused(
   sock: Socket,
   w: Held.Want,
   status: U32
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   server.told((sock, Step.Refused{Step.step.refuse.reply(status)}),
     Held.held.read(w))
 
@@ -681,7 +692,7 @@ def server.chunked.torn(
   w: Held.Want,
   tail: String,
   t: Step.Time
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   server.read.done(sock, [Held.held.read(w) ++ tail], t, 0n)
 
 # nothing more will come, and what that makes of the body
@@ -691,15 +702,14 @@ def server.chunked.ended(
   out: Bytes.Bytes,
   t: Step.Time,
   v: Held.Verdict
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match v:
     case Held.Refuse{status}:
       server.chunked.refused(sock, w, status)
     case Held.Torn{tail}:
       server.chunked.torn(sock, w, tail, t)
     case _:
-      IO.pure(Socket & Held.Held,
-        (sock, Held.held.chunked.whole(w, out, None{})))
+      server.taken(sock, Held.held.chunked.whole(w, out, None{}))
 
 # nothing more will come: after the last chunk the body is there, its trailer
 # section cut off or not
@@ -709,23 +719,24 @@ def server.chunked.over(
   f: Chunk.Feed,
   +t: Step.Time,
   +most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   Chunk.Feed{s, out, _walked, _plain, _stop} = f
   +total = server.chunked.total(w, t)
   server.chunked.ended(sock, w, out, t,
     Held.held.chunk.over(s, Step.step.large(most, total), total))
 
-# the octets after the body, when the follow would take them as what is next
+# the octets after the body, kept as they are, when they may be taken as what
+# is next (laws/WhatFollowsIsHandedOn.bend)
 def server.chunked.left(
   sock: Socket,
   w: Held.Want,
-  r: Bytes.Bytes & String,
+  r: Bytes.Bytes & Bytes.Bytes,
   out: Bytes.Bytes,
   keep: Bool
-) -> IO(Socket & Held.Held):
-  (_b, left) = r
-  IO.pure(Socket & Held.Held,
-    (sock, Held.held.chunked.whole(w, out, Held.held.chunk.left(keep, left))))
+) -> IO(Socket & Taken):
+  (_b, rest) = r
+  IO.pure(Socket & Taken, (sock, Taken{Held.held.chunked.whole(w, out,
+    Held.held.chunk.left(keep, "")), rest}))
 
 # the whole body is there, ending at `stop` of the piece in hand
 def server.chunked.done(
@@ -735,9 +746,9 @@ def server.chunked.done(
   +stop: U32,
   out: Bytes.Bytes,
   keep: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, len) = r
-  server.chunked.left(sock, w, Packed.packed.text(b, stop, (len - stop : U32)),
+  server.chunked.left(sock, w, Bytes.slice(b, stop, (len - stop : U32)),
     out, keep)
 
 # a piece walked, and what it makes of the body: the request is decided, or
@@ -748,8 +759,8 @@ def server.chunked.judged(
   f: Chunk.Feed,
   piece: Bytes.Bytes,
   v: Held.Verdict,
-  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   Chunking{w, t, most} = c
   Chunk.Feed{s, out, walked, +plain, stop} = f
   match v:
@@ -767,8 +778,8 @@ def server.chunked.look(
   sock: Socket,
   c: Chunking,
   r: Chunk.Feed & Bytes.Bytes,
-  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   Chunking{+w, +t, +most} = c
   (f, piece) = r
   Chunk.Feed{+s, out, +walked, plain, stop} = f
@@ -785,8 +796,8 @@ def server.chunked.some(
   +n: U32,
   words: Array<U32>,
   closed: Bool,
-  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   Chunking{w, +t, most} = c
   match closed:
     case True{}:
@@ -801,7 +812,7 @@ def server.chunked.failed(
   c: Chunking,
   code: U32,
   why: String
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   Chunking{w, t, _most} = c
   server.told((sock, Step.step.heard(code, why, t)), Held.held.read(w))
 
@@ -809,8 +820,8 @@ def server.chunked.got(
   c: Chunking,
   f: Chunk.Feed,
   r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> Chunking -> Chunk.Feed -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
@@ -823,7 +834,7 @@ def server.chunked.go(
   sock: Socket,
   c: Chunking,
   f: Chunk.Feed
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match fuel:
     case 0n:
       Chunking{w, t, most} = c
@@ -831,7 +842,7 @@ def server.chunked.go(
     case 1n+n:
       Chunking{w, +t, most} = c
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-        Socket & Held.Held,
+        Socket & Taken,
         server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
           server.octets.recv(sock, t)),
         r => server.chunked.got(Chunking{w, t, most}, f, r,
@@ -844,9 +855,9 @@ def server.chunked.first(
   +t: Step.Time,
   most: Nat,
   asks: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (f, b) = r
-  server.continue(Held.Held, sock, t, asks,
+  server.continue(Taken, sock, t, asks,
     s => server.chunked.look(s, Chunking{w, t, most}, (f, b),
       s2 => c => g => server.chunked.go(server.reads(), s2, c, g)))
 
@@ -858,7 +869,7 @@ def server.chunked.if(
   +t: Step.Time,
   most: Nat,
   chunked: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match chunked:
     case False{}:
       server.text.go(sock, Bytes.to_string(b), t, most)
@@ -878,13 +889,13 @@ def server.head.sized(
   +t: Step.Time,
   asks: Bool,
   large: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match large:
     case True{}:
       server.told((sock, Step.Refused{Step.step.refuse.reply(413)}),
         Held.held.read(w))
     case False{}:
-      server.continue(Held.Held, sock, t, asks,
+      server.continue(Taken, sock, t, asks,
         s => server.octets.from(s, w, b, t))
 
 # a head that ends at `i` of `len` octets, and what comes after it
@@ -896,10 +907,10 @@ def server.head.ahead(
   +t: Step.Time,
   a: Held.Ahead,
   +most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match a:
     case Held.Alone{}:
-      server.head.alone(sock, h, Packed.packed.text(b, U32.add(i, 4),
+      server.head.alone(sock, h, Bytes.slice(b, U32.add(i, 4),
         U32.sub(U32.from_nat(Step.step.time.octets(t)), U32.add(i, 4))))
     case Held.Measured{+size}:
       +w = {Held.held.want(h, U32.add(i, 4), size) : Held.Want}
@@ -917,7 +928,7 @@ def server.head.text(
   t: Step.Time,
   r: Bytes.Bytes & String,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, text) = r
   +before = Http.head.open(text)
   +ls = String.lines(before)
@@ -963,7 +974,7 @@ def server.head.found(
   b: Bytes.Bytes,
   most: Nat,
   past: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match past:
     case True{}:
       server.text.go(sock, Bytes.to_string(b), t, most)
@@ -972,15 +983,15 @@ def server.head.found(
 
 # the reply to a head that is over a size this build takes; nothing of it has
 # been made text
-def server.head.narrow(sock: Socket, status: U32) -> IO(Socket & Held.Held):
+def server.head.narrow(sock: Socket, status: U32) -> IO(Socket & Taken):
   server.told((sock, Step.Refused{Step.step.narrow.reply(status)}), "")
 
 # go on with `keep`, unless this build refuses a head of these sizes
 def server.head.judged(
   sock: Socket,
   r: Maybe<&2, U32>,
-  keep: Socket -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match r:
     case Some{status}:
       server.head.narrow(sock, status)
@@ -994,13 +1005,13 @@ def server.head.judge(
   head: Nat,
   line: Nat,
   asks: Bool,
-  keep: Socket -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   match asks:
     case False{}:
       keep(sock)
     case True{}:
-      IO.bind(U32, Socket & Held.Held, Limit.limit.narrow(0),
+      IO.bind(U32, Socket & Taken, Limit.limit.narrow(0),
         n => server.head.judged(sock,
           Step.step.narrow(U32.is_ne(n, 0), head, line), keep))
 
@@ -1012,7 +1023,7 @@ def server.head.lined(
   +t: Step.Time,
   r: Bytes.Bytes & Maybe<&2, U32>,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, at) = r
   server.head.judge(sock, U32.to_nat(U32.add(i, 4)),
     U32.to_nat(Maybe.default(&2, U32, at, i)), True{},
@@ -1028,7 +1039,7 @@ def server.head.gate(
   b: Bytes.Bytes,
   most: Nat,
   asks: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match asks:
     case False{}:
       server.head.found(sock, i, t, b, most, False{})
@@ -1042,7 +1053,7 @@ def server.unended.ended(
   r: Bytes.Bytes & Maybe<&2, U32>,
   +t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, at) = r
   match at:
     case None{}:
@@ -1060,8 +1071,8 @@ def server.unended.judge(
   r: Bytes.Bytes & String,
   u: Unended,
   quiet: Bool,
-  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (b, +end) = r
   Unended{+tail, +t, +most} = u
   match quiet:
@@ -1082,8 +1093,8 @@ def server.unended.looked(
   found: Bool,
   u: Unended,
   n: U32,
-  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (b, head) = r
   Unended{+tail, +t, +most} = u
   server.unended.judge(sock, parts, server.unended.end(b, n),
@@ -1097,8 +1108,8 @@ def server.unended.searched(
   r: Bytes.Bytes & Maybe<&2, U32>,
   u: Unended,
   +n: U32,
-  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (b, at) = r
   server.unended.looked(sock, parts,
     Packed.packed.text(b, 0, server.unended.few(n)), Maybe.is_some(&2, U32, at),
@@ -1112,8 +1123,8 @@ def server.unended.some(
   +n: U32,
   words: Array<U32>,
   closed: Bool,
-  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   Unended{tail, +t, most} = u
   match closed:
     case True{}:
@@ -1128,8 +1139,8 @@ def server.unended.got(
   parts: List<&1, Bytes.Bytes>,
   u: Unended,
   r: Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Held.Held)
-) -> IO(Socket & Held.Held):
+  keep: Socket -> List<&1, Bytes.Bytes> -> Unended -> IO(Socket & Taken)
+) -> IO(Socket & Taken):
   (sock, res) = r
   match res:
     case Fail{(code, why)}:
@@ -1145,7 +1156,7 @@ def server.unended.go(
   sock: Socket,
   parts: List<&1, Bytes.Bytes>,
   u: Unended
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match fuel:
     case 0n:
       Unended{_tail, t, most} = u
@@ -1153,7 +1164,7 @@ def server.unended.go(
     case 1n+f:
       Unended{+tail, +t, +most} = u
       IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-        Socket & Held.Held,
+        Socket & Taken,
         server.turn(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
           server.octets.recv(sock, t)),
         r => server.unended.got(parts, Unended{tail, t, most}, r,
@@ -1165,7 +1176,7 @@ def server.unended.from(
   r: Bytes.Bytes & String,
   t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, end) = r
   server.unended.go(server.reads(), sock, [b], Unended{end, t, most})
 
@@ -1177,7 +1188,7 @@ def server.unended.first(
   +t: Step.Time,
   most: Nat,
   open: Bool
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   match open:
     case False{}:
       server.text.go(sock, Bytes.to_string(b), t, most)
@@ -1191,7 +1202,7 @@ def server.head.at(
   +t: Step.Time,
   r: Bytes.Bytes & Maybe<&2, U32>,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (b, at) = r
   match at:
     case None{}:
@@ -1209,7 +1220,7 @@ def server.begin(
   b: Bytes.Bytes,
   t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   server.head.at(sock, t, Bytes.find(b, "\r\n\r\n"), most)
 
 # receive then parse a request nothing of which has arrived
@@ -1217,17 +1228,17 @@ def server.read.first(
   sock: Socket,
   +t: Step.Time,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   IO.bind(Socket & Result<&1, &1, U32 & String, U32 & Array<U32>>,
-    Socket & Held.Held, server.octets.recv.first(sock, t),
+    Socket & Taken, server.octets.recv.first(sock, t),
     r => server.octets.got(None{}, [], t, r, s => ps => k =>
       server.begin(s, server.octets.join(ps),
         Step.step.time.heard(t, U32.to_nat(k)), most)))
 
 # a connection's first request (RFC 9112 §3), of a client that gets `wait` ms,
 # counted from now, whose body may have `most` octets (0: any number)
-def server.read(sock: Socket, wait: Nat, most: Nat) -> IO(Socket & Held.Held):
-  IO.bind(Nat, Socket & Held.Held, IO.now(),
+def server.read(sock: Socket, wait: Nat, most: Nat) -> IO(Socket & Taken):
+  IO.bind(Nat, Socket & Taken, IO.now(),
     now => server.read.first(sock, Step.Time{wait, now, 0n}, most))
 
 # --- writing a reply ---
@@ -1762,21 +1773,24 @@ def server.conn.got(
   ~adorn: List<&2, Http.Header> -> Http.Reply -> Http.Reply,
   +ctx: C,
   +pool: Step.Pool,
-  r: Socket & Held.Held,
-  more: Socket -> String -> IO(Unit)
+  r: Socket & Taken,
+  more: Socket -> String -> Bytes.Bytes -> IO(Unit)
 ) -> IO(Unit):
-  (sock, held) = r
+  (sock, taken) = r
+  Taken{held, rest} = taken
   match held:
     case Held.Held{+req, body, after, old, line}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Step.step.method.asked(req, line), old}, body, after,
-        Step.step.of.adorned(~adorn, "", Step.step.text.quick(req)), more)
+        Step.step.of.adorned(~adorn, "", Step.step.text.quick(req)),
+        s => l => more(s)(l)(rest))
     case Held.Told{Step.Asked{+req, after}, old, seen, line}:
       server.step(handle(ctx), sock, pool,
         Step.Client{Step.step.method.asked(req, line), old},
         Bytes.from_string(Step.step.octets(req)), after,
         Step.step.of.adorned(~adorn, seen,
-          Step.step.text.quick(Held.held.bare(req))), more)
+          Step.step.text.quick(Held.held.bare(req))),
+        s => l => more(s)(l)(rest))
     case Held.Told{Step.Failed{line}, _old, _seen, _line}:
       server.lose(sock, line)
     case Held.Told{Step.Late{reply}, _old, +seen, _line}:
@@ -1881,39 +1895,74 @@ def server.woke(
   wait: Nat,
   r: Socket & Maybe<&1, Bytes.Bytes>,
   most: Nat
-) -> IO(Socket & Held.Held):
+) -> IO(Socket & Taken):
   (sock, m) = r
   match m:
     case None{}:
       server.told((sock, Step.Over{}), "")
     case Some{Bytes.Bytes{+n, words}}:
-      IO.bind(Nat, Socket & Held.Held, IO.now(),
+      IO.bind(Nat, Socket & Taken, IO.now(),
         now => server.begin(sock, Bytes.Bytes{n, words},
           Step.Time{wait, now, U32.to_nat(n)}, most))
 
-# the next request on a connection, of which `left` has arrived. The other
-# forks have their turn first (server.turn), whether or not some has: a client
-# that sends one request on the heels of another would keep them waiting
-# otherwise.
+# what has arrived of the next request: the octets kept beside the last one,
+# or, with none kept, those of the text it said was left, of which each
+# character is one
+def server.waiting(
+  left: String,
+  rest: Bytes.Bytes,
+  none: Bool
+) -> Bytes.Bytes:
+  match none:
+    case True{}:
+      rest
+    case False{}:
+      Bytes.from_string(left)
+
+# the next request on a connection, some of which has arrived or none. The
+# other forks have their turn first (server.turn), whether or not some has: a
+# client that sends one request on the heels of another would keep them
+# waiting otherwise.
+def server.next.of(
+  sock: Socket,
+  +pool: Step.Pool,
+  r: Bytes.Bytes & U32,
+  none: Bool
+) -> IO(Socket & Taken):
+  (b, +n) = r
+  match none:
+    case False{}:
+      server.turn(Socket & Taken,
+        IO.bind(Nat, Socket & Taken, IO.now(),
+          now => server.begin(sock, b,
+            Step.step.time.heard(
+              Step.Time{Step.step.pool.wait(pool), now, 0n}, U32.to_nat(n)),
+            Step.step.pool.most(pool))))
+    case True{}:
+      server.turn(Socket & Taken,
+        IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Taken,
+          server.idle.go(Step.step.pool.idle(pool), sock, pool, 0n),
+          r => server.woke(Step.step.pool.wait(pool), r,
+            Step.step.pool.most(pool))))
+
+# the same, its octets counted
+def server.next.counted(
+  sock: Socket,
+  +pool: Step.Pool,
+  r: Bytes.Bytes & U32
+) -> IO(Socket & Taken):
+  (b, +n) = r
+  server.next.of(sock, pool, (b, n), U32.is_eq(n, 0))
+
+# the next request on a connection, after one that left `left` or `rest`
 def server.next(
   sock: Socket,
   +pool: Step.Pool,
   +left: String,
-  none: Bool
-) -> IO(Socket & Held.Held):
-  match none:
-    case False{}:
-      server.turn(Socket & Held.Held,
-        IO.bind(Nat, Socket & Held.Held, IO.now(),
-          now => server.begin(sock, Bytes.from_string(left),
-            Step.step.time.more(Step.Time{Step.step.pool.wait(pool), now, 0n},
-              left), Step.step.pool.most(pool))))
-    case True{}:
-      server.turn(Socket & Held.Held,
-        IO.bind(Socket & Maybe<&1, Bytes.Bytes>, Socket & Held.Held,
-          server.idle.go(Step.step.pool.idle(pool), sock, pool, 0n),
-          r => server.woke(Step.step.pool.wait(pool), r,
-            Step.step.pool.most(pool))))
+  rest: Bytes.Bytes
+) -> IO(Socket & Taken):
+  server.next.counted(sock, pool,
+    Bytes.length(server.waiting(left, rest, String.is_empty(left))))
 
 # a connection's requests, one after another, from one the server has heard
 def server.conn.go(
@@ -1923,17 +1972,15 @@ def server.conn.go(
   +ctx: C,
   fuel: Nat,
   +pool: Step.Pool,
-  r: Socket & Held.Held
+  r: Socket & Taken
 ) -> IO(Unit):
   match fuel:
     case 0n:
       (sock, _heard) = r
       Socket.close(sock)
     case 1n+f:
-      server.conn.got(~C, handle, adorn, ctx, pool, r, s => l =>
-        +left = l
-        IO.bind(Socket & Held.Held, Unit,
-          server.next(s, pool, left, String.is_empty(left)),
+      server.conn.got(~C, handle, adorn, ctx, pool, r, s => l => rest =>
+        IO.bind(Socket & Taken, Unit, server.next(s, pool, l, rest),
           q => server.conn.go(~C, handle, adorn, ctx, f, pool, q)))
 
 # one connection of a loop, whose sends leave at once (src/nodelay.bend):
@@ -1948,7 +1995,7 @@ def server.conn.of(
   +pool: Step.Pool
 ) -> IO(Unit):
   IO.bind(Socket, Unit, Sock.socket.nodelay(sock), s =>
-    IO.bind(Socket & Held.Held, Unit,
+    IO.bind(Socket & Taken, Unit,
       server.read(s, Step.step.pool.wait(pool), Step.step.pool.most(pool)),
       r => server.conn.go(~C, handle, adorn, ctx, server.requests(), pool, r)))
 
